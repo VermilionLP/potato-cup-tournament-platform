@@ -25,7 +25,7 @@ export function registrationActions(ctx) {
       // Players registering themselves are asked to join the Discord server
       // (the dialog says 报名成功); an admin adding someone gets the toast.
       const self = !ctx.isAdmin() && id === userState.id;
-      if (!(self && promptDiscordAfterRegistering({ name: t?.name, checkin: t?.checkin?.enabled }))) toast.success(`选手 ${id} 报名成功`);
+      if (!(self && (await promptDiscordAfterRegistering({ name: t?.name, checkin: t?.checkin?.enabled, banpick: t?.banpick_enabled !== false })))) toast.success(`选手 ${id} 报名成功`);
       await ctx.load();
       if (ctx.isAdmin()) await ctx.refreshPreview();
       return true;

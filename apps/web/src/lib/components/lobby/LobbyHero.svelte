@@ -58,7 +58,7 @@
     busy = true;
     try {
       await API.register(t.id, userState.id);
-      if (!promptDiscordAfterRegistering({ name: t.name, checkin: t.checkin_enabled ?? t.checkin?.enabled })) toast.success("报名成功");
+      if (!(await promptDiscordAfterRegistering({ name: t.name, checkin: t.checkin_enabled ?? t.checkin?.enabled, banpick: t.banpick_enabled !== false }))) toast.success("报名成功");
       detail = await API.getTournament(t.id).catch(() => detail);
       await onchanged?.();
     } catch (e) {

@@ -54,14 +54,14 @@
 
   const statsharkProblem = (v) => (normalizeStatsharkId(v) === null ? "Statshark ID 应为数字，或者粘贴你的 Statshark 个人页面链接" : "");
 
-  export async function openDialog() {
+  export async function openDialog(startTab = "basic") {
     idInput = userState.id || "";
     contactInput = userState.qqGroup || "";
     contactError = "";
     flagError = "";
     flag = "";
     // A device without this ID's key opens on the key tab.
-    tab = userState.id && userState.keyConflict ? "key" : "basic";
+    tab = userState.id && userState.keyConflict ? "key" : startTab;
     open = true;
 
     if (userState.id) {

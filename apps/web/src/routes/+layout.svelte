@@ -3,7 +3,7 @@
   // and profile buttons) around every page except the OBS overlay. The
   // dialogs and header parts live in #lib/components/layout.
   import "../app.css";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { Toaster, toast } from "svelte-sonner";
   import { page } from "$app/state";
   import { ModeWatcher, mode, toggleMode } from "mode-watcher";
@@ -34,11 +34,16 @@
   let adminOpen = $state(false);
   let AdminDialog = $state(null);
   let JoinDiscordDialog = $state(null);
-  async function openProfileDialog() {
+  async function openProfileDialog(tab = "basic") {
     if (!ProfileDialog) ProfileDialog = (await import("#lib/components/layout/ProfileDialog.svelte")).default;
     await tick(); // mounted, profileDialog bound
-    profileDialog?.openDialog();
+    profileDialog?.openDialog(tab);
   }
+  // Asked from elsewhere (the "报名成功" dialog's 绑定 Statshark).
+  $effect(() => {
+    const { n, tab } = discord.profile;
+    if (n) untrack(() => openProfileDialog(tab));
+  });
   $effect(() => {
     if (adminOpen && !AdminDialog) import("#lib/components/layout/AdminDialog.svelte").then((m) => (AdminDialog = m.default));
   });
@@ -52,7 +57,7 @@
       const player = await API.getPlayer(playerId);
       if (player && contactIsEmpty(parseContact(player.battle_tags))) {
         toast.warning("还没有填写 QQ / Discord 联系方式，报名和投票前需要先填写。", {
-          action: { label: "立即完善", onClick: openProfileDialog },
+          action: { label: "立即完善", onClick: () => openProfileDialog() },
           duration: 10000,
         });
       }
@@ -171,7 +176,7 @@
           <!-- Profile button -->
           <button
             id="header-profile-button"
-            onclick={openProfileDialog}
+            onclick={() => openProfileDialog()}
             class="flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-muted/60 transition-colors text-sm cursor-pointer group"
           >
             <div data-no-i18n
