@@ -15,6 +15,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 // sentences are in the dictionary (checked in i18n.test.js). Runtime values
 // show as "1" here.
 const ALLOWED = new Set([
+  "先完成 Ban/Pick · 1",
   "1可不限次移出",
   "1不可移出",
   "1可移出 1 次",
