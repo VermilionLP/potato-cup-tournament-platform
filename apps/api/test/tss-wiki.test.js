@@ -220,3 +220,16 @@ test('no bracket yet: the page says so instead of failing', () => {
   // Prize places from the stage numbers alone.
   assert.ok(text.includes('|{{Slot|place=3-4|freetext1=200}}\n|{{Slot|place=5-8|freetext1=100}}\n|{{Slot|place=9-16}}\n|{{Slot|place=17-32}}'));
 });
+
+test('a bracket TSS sends with rounds as numbered objects (26500) reads like one with arrays', async () => {
+  const { normalizeBracket, listOf } = await import('../lib/tss/client.js');
+  const data = load(26300);
+  const asObjects = (rounds) => Object.fromEntries(rounds.map((r, i) => [String(i), Object.fromEntries(r.map((m, j) => [String(j), m]))]));
+  const raw = {};
+  for (const [side, sections] of Object.entries(data.bracket)) raw[side] = Object.fromEntries(Object.entries(sections).map(([k, v]) => [k, asObjects(v)]));
+  const objects = { ...data, bracket: normalizeBracket(raw) };
+  assert.deepEqual(objects.bracket, data.bracket);
+  assert.equal(buildTssWikiPage(objects, settings()).text, buildTssWikiPage(data, settings()).text);
+  assert.deepEqual(listOf({ 10: 'c', 2: 'b', 0: 'a' }), ['a', 'b', 'c']);
+  assert.deepEqual(listOf(null), []);
+});
