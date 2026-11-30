@@ -371,9 +371,11 @@
       {tid}
       playerId={userState.id}
       {matchOrder}
+      banpick={banpickEnabled && Boolean(data.bpTemplate)}
       roundLabel={matchRoundLabel}
       {playerName}
       {needsIdentity}
+      onbanpick={(m) => matchReport?.openBanPick(m)}
       onreport={(m) => matchReport?.report(m)}
       onconfirm={(m) => matchReport?.confirmReport(m)}
       ondispute={(m) => matchReport?.disputeReport(m)}
@@ -481,8 +483,10 @@
     order={matchOrder}
     canSignUp={tournament.status === "registration" && !tournament.source_url}
     {isRegistered}
+    banpick={banpickEnabled && Boolean(data.bpTemplate)}
     {needsIdentity}
     onregister={() => doRegister("")}
+    onbanpick={(m) => matchReport?.openBanPick(m)}
     onreport={(m) => matchReport?.report(m)}
     onreload={load}
   />

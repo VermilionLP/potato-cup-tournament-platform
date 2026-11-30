@@ -9,9 +9,9 @@
   import { playerAction } from "#lib/my-match.js";
   import { Button } from "#lib/components/ui/button/index.js";
 
-  let { tournament, tid, playerId = "", order = null, canSignUp = false, isRegistered = false, needsIdentity = () => false, onregister, onreport, onreload } = $props();
+  let { tournament, tid, playerId = "", order = null, canSignUp = false, isRegistered = false, banpick = false, needsIdentity = () => false, onregister, onbanpick = undefined, onreport, onreload } = $props();
 
-  const action = $derived(playerAction(tournament, playerId, { order, canSignUp, isRegistered }));
+  const action = $derived(playerAction(tournament, playerId, { order, canSignUp, isRegistered, banpick }));
   // The element whose button this bar repeats.
   const targetId = $derived(action?.kind === "register" ? "registration-card" : "my-match-card");
 
@@ -43,6 +43,7 @@
     if (!a) return;
     if (a.kind === "register") return onregister?.();
     if (a.kind === "report") return onreport?.(a.match);
+    if (a.kind === "banpick") return onbanpick?.(a.match);
     if (a.kind === "confirm") {
       document.getElementById("my-match-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;

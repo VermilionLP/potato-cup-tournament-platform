@@ -65,3 +65,17 @@ test("the phone action bar: register, check in, report, confirm", async () => {
   assert.match(confirm.title, /0 : 2/);
   assert.equal(playerAction(run, "nobody"), null);
 });
+
+test("Ban / Pick in my match: done before the score, the vehicle shown; the phone bar asks for it first", async () => {
+  const { playerAction, banPickView } = await import("../src/lib/my-match.js");
+  const todo = event({ matches: [m({})] });
+  assert.equal(myMatchInfo(todo, "a").bp, null, "Ban / Pick off: nothing");
+  assert.deepEqual(myMatchInfo(todo, "a", { banpick: true }).bp, { done: false, started: false, vehicle: null, group: null });
+  assert.equal(playerAction(todo, "a", { banpick: true }).kind, "banpick");
+  assert.equal(playerAction(todo, "a").kind, "report", "without Ban / Pick: report");
+  const done = event({ matches: [m({ banpick: { log: [{}, {}], state: { phase: "done", group: "La", vehicle: "La-5FN" } } })] });
+  assert.deepEqual(myMatchInfo(done, "a", { banpick: true }).bp, { done: true, started: true, vehicle: "La-5FN", group: "La" });
+  assert.equal(playerAction(done, "a", { banpick: true }).kind, "report");
+  assert.equal(myMatchInfo(event({ matches: [m({ player2_id: null })] }), "a", { banpick: true }).bp, null, "no opponent yet");
+  assert.equal(banPickView(null).done, false);
+});

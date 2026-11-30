@@ -16,6 +16,10 @@
 //   idle          no match right now (between Swiss rounds, or done)
 //   out           eliminated (lost an elimination match, nothing pending)
 //   forfeited     kept in the event without checking in: every match is lost
+//
+// With Ban / Pick on (`banpick`), a playable match also carries
+// bp: { done, vehicle, group, started }: the vehicle is decided before the
+// match is played and reported.
 
 const decided = (m) => m.status === "completed" || m.status === "walkover";
 const GROUP_STAGE = new Set(["sw", "gse", "gwb", "glb"]);
@@ -39,8 +43,15 @@ export function reportView(match, playerId) {
   return { ...flip(r), mine: r.by === playerId, counter: flip(r.counter) };
 }
 
+/** The Ban / Pick of a match: { done, started, vehicle, group }. */
+export function banPickView(match) {
+  const r = match?.banpick;
+  const st = r?.state || {};
+  return { done: st.phase === "done", started: (r?.log?.length || 0) > 0, vehicle: st.vehicle || null, group: st.group || null };
+}
+
 /** @returns {Record<string, any>} */
-export function myMatchInfo(t, playerId, { order = null } = {}) {
+export function myMatchInfo(t, playerId, { order = null, banpick = false } = {}) {
   if (!t || !playerId) return null;
   const me = (t.players || []).find((p) => p.id === playerId);
   if (!me) return null;
@@ -68,7 +79,7 @@ export function myMatchInfo(t, playerId, { order = null } = {}) {
 
   const opponentId = match.player1_id === playerId ? match.player2_id : match.player1_id;
   const opponent = opponentId ? (t.players || []).find((p) => p.id === opponentId) || { id: opponentId, display_name: opponentId } : null;
-  const base = { me, match, opponentId, opponent };
+  const base = { me, match, opponentId, opponent, bp: banpick && opponentId ? banPickView(match) : null };
   if (!opponentId) return { ...base, state: "waiting" };
 
   const report = reportView(match, playerId);
@@ -83,18 +94,20 @@ export function myMatchInfo(t, playerId, { order = null } = {}) {
  * action bar (PlayerActionBar): { kind, title, label, match? } or null.
  *   register  sign-ups are open and the player isn't in yet
  *   checkin   check-in is open and they haven't checked in
+ *   banpick   their match can be played and its Ban / Pick isn't done
  *   report    their match can be played: report the score after it
  *   confirm   the opponent reported a score: confirm or dispute it
  */
-export function playerAction(t, playerId, { order = null, canSignUp = false, isRegistered = false } = {}) {
+export function playerAction(t, playerId, { order = null, canSignUp = false, isRegistered = false, banpick = false } = {}) {
   if (!t) return null;
   if (t.status === "registration" && canSignUp && !isRegistered) {
     return { kind: "register", title: "报名进行中", label: "立即报名" };
   }
-  const info = myMatchInfo(t, playerId, { order });
+  const info = myMatchInfo(t, playerId, { order, banpick });
   if (!info) return null;
   if (info.state === "checkin") return { kind: "checkin", title: "签到已开放", label: "立即签到" };
   const vs = info.opponent ? `对手 ${info.opponent.display_name || info.opponentId}` : "";
+  if (info.state === "play" && info.bp && !info.bp.done) return { kind: "banpick", title: `先完成 Ban/Pick · ${vs}`, label: "进行 Ban/Pick", match: info.match };
   if (info.state === "play") return { kind: "report", title: `轮到你比赛了 · ${vs}`, label: "填报比分", match: info.match };
   if (info.state === "confirm") return { kind: "confirm", title: `对手已报分 · ${info.report.myScore} : ${info.report.theirScore}`, label: "去确认", match: info.match };
   return null;
