@@ -102,6 +102,31 @@ export function createTssClient({ fetch: fetchImpl = globalThis.fetch, base = pr
 
 const ttlOf = (data) => (data.detail.tournamentStatus === 'past' ? TTL_PAST_MS : TTL_LIVE_MS);
 
+/** A list TSS sent as an array or as an object keyed "0", "1", … (in key order). */
+export function listOf(value) {
+  if (Array.isArray(value)) return value;
+  if (!value || typeof value !== 'object') return [];
+  return Object.keys(value)
+    .sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b))
+    .map((k) => value[k]);
+}
+
+/**
+ * The bracket with every section (winner.Winner, winner.Final, loser.Looser
+ * …) a list of rounds and every round a list of matches: some events come
+ * from TSS with them as objects keyed by number (26500).
+ */
+export function normalizeBracket(bracket) {
+  if (!bracket || typeof bracket !== 'object') return null;
+  const out = {};
+  for (const [side, sections] of Object.entries(bracket)) {
+    if (!sections || typeof sections !== 'object') continue;
+    out[side] = {};
+    for (const [key, rounds] of Object.entries(sections)) out[side][key] = listOf(rounds).map(listOf);
+  }
+  return out;
+}
+
 /**
  * Everything the export needs about one tournament: the TSS detail, its
  * bracket and/or Swiss / group stage, and the vehicle class (asked from one
@@ -132,7 +157,7 @@ export async function loadTournament(client, id) {
   };
   const ttl = ttlOf(data);
   const br = await client.bracket(id, ttl).catch(() => null);
-  if (br?.status === 'OK' && br.data?.bracket) data.bracket = br.data.bracket;
+  if (br?.status === 'OK' && br.data?.bracket) data.bracket = normalizeBracket(br.data.bracket);
   if (type === 'swiss' || Number(detail.groupType) > 0 || Number(detail.teamInGroup) > 0) {
     for (let g = 1; g <= 32; g += 1) {
       const r = await (type === 'swiss' ? client.swiss(id, g, ttl) : client.groups(id, g, ttl)).catch(() => null);
