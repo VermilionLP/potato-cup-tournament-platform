@@ -9,14 +9,16 @@
   import UploadIcon from "@lucide/svelte/icons/upload";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
 
-  /** @type {{ settings: any, id: string | number, logo?: string, tssUrl?: string }} */
-  let { settings = $bindable(), id, logo = "", tssUrl = "" } = $props();
-
-  // As the server writes it (lib/tss/settings.js fileName): ".png" when the name has no extension.
-  const withExt = (s) => {
+  /** @type {{ settings: any, id: string | number, logo?: string, uploaded?: any, tssUrl?: string }} */
+  let { settings = $bindable(), id, logo = "", uploaded = null, tssUrl = "" } = $props();
+  // The file names the uploaded-logos list has for this TSS logo, while the setting is still them.
+  let listed = $derived(!!uploaded && withExt(settings.image) === uploaded.image);
+  function withExt(s) {
     const n = String(s || "").trim().replace(/^(file|image)\s*:/i, "");
     return !n || /\.(png|jpe?g|gif|svg|webp)$/i.test(n) ? n : `${n}.png`;
-  };
+  }
+
+  // As the server writes it (lib/tss/settings.js fileName): ".png" when the name has no extension.
   let file = $derived(withExt(settings.image));
   let dark = $derived(withExt(settings.imagedark));
   let downloadHref = $derived(`/api/tss/${encodeURIComponent(id)}/logo?name=${encodeURIComponent(file || logo)}`);
@@ -37,7 +39,7 @@
         写入 logo（Infobox 的 image）
       </label>
       <p class="text-small text-muted-foreground">
-        {#if logo}Liquipedia 只能显示上传到 Liquipedia 的图片：下载 TSS 上的 logo，用下面的文件名上传。同一个 logo 再次导出时会自动沿用这里的文件名。{:else}TSS 上这场比赛没有 logo；如果 Liquipedia 上已有图片，可以直接填它的文件名。{/if}
+        {#if listed}<span class="font-semibold text-win">这个 logo 已经上传到 Liquipedia</span>（在「已上传的 logo」清单里），直接用下面的文件名即可。{:else if logo}Liquipedia 只能显示上传到 Liquipedia 的图片：下载 TSS 上的 logo，用下面的文件名上传。同一个 logo 再次导出时会自动沿用这里的文件名。{:else}TSS 上这场比赛没有 logo；如果 Liquipedia 上已有图片，可以直接填它的文件名。{/if}
       </p>
     </div>
   </div>
@@ -46,7 +48,7 @@
     <label class="block space-y-1"><span class={label}>深色模式另用的图片（一般不填）</span><input class={field} bind:value={settings.imagedark} placeholder="Series darkmode.png" /></label>
     {#if file}
       <div class="flex flex-wrap gap-x-4 gap-y-1 text-small">
-        {#if logo}
+        {#if logo && !listed}
           <a href={downloadHref} download={file} class={link}><DownloadIcon class="h-3.5 w-3.5" />下载 logo</a>
           <a href={uploadUrl(file, tssUrl)} target="_blank" rel="noopener" class={link}><UploadIcon class="h-3.5 w-3.5" />上传到 Liquipedia</a>
         {/if}

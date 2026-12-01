@@ -267,6 +267,9 @@ export const API = {
   getTssExports: () => request('/tss'),
   getTss: (tssId) => request(`/tss/${enc(tssId)}`),
   saveTssWiki: (tssId, settings) => request(`/tss/${enc(tssId)}/wiki`, { method: 'PUT', body: JSON.stringify({ settings }) }),
+  getTssLogos: () => request('/tss/logos'),
+  addTssLogos: (text) => request('/tss/logos', { method: 'POST', body: JSON.stringify({ text }) }),
+  deleteTssLogo: (image) => request(`/tss/logos/${enc(image)}`, { method: 'DELETE' }),
   getWikiScript: (tournamentId) => request(`/tournaments/${enc(tournamentId)}/wiki`),
   saveWikiSettings: (tournamentId, meta) =>
     request(`/tournaments/${enc(tournamentId)}/wiki`, { method: 'PUT', body: JSON.stringify({ meta }) }),

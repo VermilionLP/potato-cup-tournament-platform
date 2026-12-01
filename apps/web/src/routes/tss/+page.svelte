@@ -9,6 +9,7 @@
   import TssGuide from "#lib/components/tss/TssGuide.svelte";
   import TssDraftLink from "#lib/components/tss/TssDraftLink.svelte";
   import TssLogo from "#lib/components/tss/TssLogo.svelte";
+  import TssLogoList from "#lib/components/tss/TssLogoList.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { onMount } from "svelte";
   import { page } from "$app/state";
@@ -29,7 +30,7 @@
   let recent = $state([]);
   let loading = $state(false);
   let building = $state(false);
-  let info = $state(null); // { summary, matches, saved }
+  let info = $state(null); // { summary, matches, saved, uploaded }
   let draft = $state(null); // settings being edited
   let text = $state("");
   let warnings = $state([]);
@@ -207,6 +208,8 @@
       </section>
     {/if}
 
+    {#if !info}<TssLogoList {isAdmin} />{/if}
+
     {#if info && draft}
       <section class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card/40 px-4 py-3 text-xs">
         <span class="text-sm font-bold text-foreground">{summary.name}</span>
@@ -236,7 +239,7 @@
               </label>
               <label class="space-y-1"><span class={label}>等级类型</span><input class={field} bind:value={draft.tiertype} placeholder="Weekly / Qualifier / Showmatch" /></label>
             </div>
-            <TssLogo bind:settings={draft} id={summary.id} logo={summary.logo} tssUrl="https://tss.warthunder.com/index.php?action=tournament&id={summary.id}" />
+            <TssLogo bind:settings={draft} id={summary.id} logo={summary.logo} uploaded={info.uploaded} tssUrl="https://tss.warthunder.com/index.php?action=tournament&id={summary.id}" />
           </section>
 
           <section class="space-y-2">

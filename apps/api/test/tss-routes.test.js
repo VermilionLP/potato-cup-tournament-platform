@@ -122,6 +122,61 @@ test('GET /tss/:id/logo: the TSS logo, saved under the Liquipedia file name; the
   assert.equal(put.payload.data.settings.tssIcon, '06ab8d9df63b836129099247301c038b.png', 'saved with the TSS logo it names');
 });
 
+test('POST /tss/logos: the uploaded logos list, through Liquipedia pages to TSS logos; the export uses it', async () => {
+  const { client } = fakeTss();
+  const saved = [];
+  const db = fakeDb();
+  const query = db.query;
+  db.query = async (sql, params) => {
+    if (/INSERT INTO axsuck\.tss_logos/.test(sql)) {
+      saved.push(params);
+      return { rows: [], rowCount: 1 };
+    }
+    if (/FROM axsuck\.tss_logos WHERE icon = \$1/.test(sql)) {
+      const hit = saved.find((p) => p[2] === params[0]);
+      return { rows: hit ? [{ image: hit[0], imagedark: hit[1] }] : [], rowCount: hit ? 1 : 0 };
+    }
+    if (/FROM axsuck\.tss_exports\s+WHERE tss_id = \$1/.test(sql)) return { rows: [], rowCount: 0 };
+    return query(sql, params);
+  };
+  const readPages = async (titles) => new Map(titles.map((t) => [t, {
+    'Jet Duel RB/1x1/2023/Weekly/43': '{{Infobox league\n|bracket=https://tss.warthunder.com/index.php?action=tournament&id=23359\n}}',
+    'No TSS': '{{Infobox league\n}}',
+  }[t] ?? null]));
+  const { inject } = await buildRoutes([(f) => tssRoutes(f, { client, readPages })], db);
+  const text = [
+    'Blitz_Tournament_1х1_RB_Allmode.png, Jet_Duel_RB/1x1/2023/Weekly/43',
+    'Wt14_lightmode.png, ',
+    'Wt14_darkmode.png, ',
+    'a.png, No_TSS',
+    'b.png, Missing_page',
+    'c.png, 999',
+  ].join('\n');
+  assert.equal((await inject({ method: 'POST', url: '/tss/logos', headers: {}, body: { text } })).statusCode, 401, 'admins only');
+  const res = await inject({ method: 'POST', url: '/tss/logos', headers: ADMIN, body: { text } });
+  assert.equal(res.statusCode, 200, res.error?.message);
+  assert.deepEqual(res.payload.data.results.map((r) => [r.image, r.status, r.tss_id, r.icon]), [
+    ['Blitz_Tournament_1х1_RB_Allmode.png', 'ok', '23359', '06ab8d9df63b836129099247301c038b.png'],
+    ['Wt14_lightmode.png', 'no_source', null, ''],
+    ['a.png', 'no_tss', null, ''],
+    ['b.png', 'page_missing', null, ''],
+    ['c.png', 'tss_missing', '999', ''],
+  ]);
+  assert.equal(saved.length, 5);
+  assert.deepEqual(saved[1].slice(0, 2), ['Wt14_lightmode.png', 'Wt14_darkmode.png']);
+  // The export of an event with that TSS logo takes the listed file name.
+  const got = await inject({ method: 'GET', url: '/tss/23359' });
+  assert.equal(got.payload.data.settings.image, 'Blitz_Tournament_1х1_RB_Allmode.png');
+  assert.equal(got.payload.data.uploaded.image, 'Blitz_Tournament_1х1_RB_Allmode.png');
+
+  // Liquipedia out of reach: the files are kept, the pages reported.
+  const down = await buildRoutes([(f) => tssRoutes(f, { client, readPages: async () => { throw Object.assign(new Error('Liquipedia 返回了错误（HTTP 429）'), { code: 'LIQUIPEDIA' }); } })], db);
+  const r2 = await down.inject({ method: 'POST', url: '/tss/logos', headers: ADMIN, body: { text: 'd.png, Some/Page' } });
+  assert.equal(r2.payload.data.results[0].status, 'liquipedia_failed');
+  assert.match(r2.payload.data.liquipedia_error, /429/);
+  assert.equal((await inject({ method: 'GET', url: '/tss/logos' })).statusCode, 200);
+});
+
 test('TSS out of reach: 502 with a readable message', async () => {
   const client = createTssClient({ fetch: async () => { throw new Error('ECONNREFUSED'); }, base: 'https://tss.test' });
   const { inject } = await buildRoutes([(f) => tssRoutes(f, { client })], fakeDb());

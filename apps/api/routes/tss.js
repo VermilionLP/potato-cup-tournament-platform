@@ -8,16 +8,20 @@
 // (lib/rate-limit.js), as every page reads TSS. The site's own events have
 // their export in routes/wiki.js.
 
-import { getRequesterId, isAdminRequest } from '../lib/admin.js';
-import { createTssClient, loadTournament, loadRosters, loadMatchTimes, TssError } from '../lib/tss/client.js';
+import { getRequesterId, isAdminRequest, requireAdmin } from '../lib/admin.js';
+import { createTssClient, loadTournament, loadRosters, loadMatchTimes, mapLimited, TssError } from '../lib/tss/client.js';
 import { buildTssWikiPage, exportedMatches, matchIndex, participantTeams, suggestedLogoFile, tssLogo, tssSummary } from '../lib/tss/wiki.js';
 import { defaultTssSettings, fileName, normalizeTssSettings } from '../lib/tss/settings.js';
 import { TssExportRepo } from '../repositories/tss-export-repo.js';
+import { TssLogoRepo } from '../repositories/tss-logo-repo.js';
+import { parseLogoList, readLiquipediaPages, tssIdOfPage } from '../lib/tss/logos.js';
 
 const TSS_ID = /^[1-9][0-9]{0,9}$/;
 
 export default async function tssRoutes(fastify, opts = {}) {
   const repo = TssExportRepo(fastify.db);
+  const logos = TssLogoRepo(fastify.db);
+  const readPages = opts.readPages || readLiquipediaPages;
   const client = opts.client || createTssClient();
 
   function idOf(req) {
@@ -42,23 +46,97 @@ export default async function tssRoutes(fastify, opts = {}) {
   const read = (id) => fromTss(() => loadTournament(client, id), id);
 
   // Saved settings, or the last saved ones of the same kind (1v1 / teams).
-  // The logo's file name: the saved one, else the one saved for another
-  // event with the same TSS logo, else a suggested one.
+  // The logo's file name: the saved one, else the one in the list of
+  // uploaded logos, else the one saved for another event with the same TSS
+  // logo, else a suggested one. `uploaded`: the names this TSS logo has in
+  // the list ({ image, imagedark }) or null.
   async function settingsFor(id, data, solo) {
     const row = await repo.get(id);
     const settings = row ? normalizeTssSettings(row.settings) : defaultTssSettings(await repo.latestOfKind(solo, id));
     const icon = tssLogo(data.detail);
+    const uploaded = icon ? await logos.byIcon(icon) : null;
     if (icon && settings.logo && !settings.image) {
-      const same = await repo.logoOf(icon, id);
+      const same = uploaded || (await repo.logoOf(icon, id));
       settings.image = fileName(same?.image) || suggestedLogoFile(data.detail, settings);
       if (same) settings.imagedark = fileName(same.imagedark);
     }
-    return { settings, saved: Boolean(row) };
+    return { settings, saved: Boolean(row), uploaded };
   }
 
   // Recently exported TSS events, for picking one again.
   fastify.get('/tss', async () => {
     return { data: await repo.recent(20) };
+  });
+
+  // The list of logos uploaded to Liquipedia (everyone: the export page shows it).
+  fastify.get('/tss/logos', async () => {
+    return { data: await logos.list() };
+  });
+
+  // Admins: add a pasted list of uploaded logos ("<file>, <TSS event or
+  // Liquipedia page>" a line). Liquipedia pages are read for their TSS
+  // event, and every TSS event for its logo. Returns what each line became.
+  fastify.post('/tss/logos', async (req) => {
+    requireAdmin(fastify, req);
+    const text = String(req.body?.text || '');
+    if (text.length > 50_000) throw fastify.httpErrors.badRequest('清单太长了，请分几次添加');
+    const { logos: list, problems } = parseLogoList(text);
+    if (!list.length && !problems.length) throw fastify.httpErrors.badRequest('清单是空的');
+    if (list.length > 300) throw fastify.httpErrors.badRequest('一次最多 300 个 logo，请分几次添加');
+
+    // Liquipedia pages -> TSS events.
+    const pages = [...new Set(list.filter((l) => l.kind === 'page').map((l) => l.page))];
+    let wikitext = new Map();
+    let liquipediaError = '';
+    if (pages.length) {
+      try {
+        wikitext = await readPages(pages);
+      } catch (err) {
+        fastify.log?.warn({ err }, 'Liquipedia pages for TSS logos');
+        liquipediaError = err.code === 'LIQUIPEDIA' ? err.message : '无法连接 Liquipedia';
+      }
+    }
+    for (const l of list) {
+      if (l.kind !== 'page') continue;
+      if (liquipediaError) l.status = 'liquipedia_failed';
+      else if (wikitext.get(l.page) == null) l.status = 'page_missing';
+      else if (!(l.tssId = tssIdOfPage(wikitext.get(l.page)) || undefined)) l.status = 'no_tss';
+    }
+
+    // TSS events -> their logos.
+    const ids = [...new Set(list.filter((l) => l.tssId && !l.status).map((l) => l.tssId))];
+    const details = await mapLimited(ids, 4, (tid) => client.detail(tid));
+    // TSS event -> its logo; null: TSS did not answer; undefined: no such event.
+    const iconOf = new Map(ids.map((tid, i) => [tid, !details[i] ? null : details[i].tournamentID ? tssLogo(details[i]) : undefined]));
+    for (const l of list) {
+      if (l.status || !l.tssId) {
+        l.status ||= 'no_source';
+        continue;
+      }
+      const icon = iconOf.get(l.tssId);
+      l.icon = icon || '';
+      l.status = icon === null ? 'tss_failed' : icon === undefined ? 'tss_missing' : icon ? 'ok' : 'no_logo';
+    }
+
+    const by = getRequesterId(req);
+    for (const l of list) {
+      await logos.save({ image: l.image, imagedark: l.imagedark, icon: l.icon || '', tssId: l.tssId || null, source: l.source, updatedBy: by });
+    }
+    return {
+      data: {
+        results: list.map((l) => ({ image: l.image, imagedark: l.imagedark, source: l.source, tss_id: l.tssId || null, icon: l.icon || '', status: l.status })),
+        problems,
+        liquipedia_error: liquipediaError,
+      },
+    };
+  });
+
+  // Admins: drop a logo from the list (by its file name).
+  fastify.delete('/tss/logos/:image', async (req) => {
+    requireAdmin(fastify, req);
+    const removed = await logos.remove(String(req.params.image || ''));
+    if (!removed) throw fastify.httpErrors.notFound('清单里没有这个 logo');
+    return { data: { removed: true } };
   });
 
   // The event as the export page shows it before generating: name, format,
@@ -67,8 +145,8 @@ export default async function tssRoutes(fastify, opts = {}) {
     const id = idOf(req);
     const data = await read(id);
     const summary = tssSummary(data);
-    const { settings, saved } = await settingsFor(id, data, summary.solo);
-    return { data: { summary, matches: matchIndex(data, settings), settings, saved } };
+    const { settings, saved, uploaded } = await settingsFor(id, data, summary.solo);
+    return { data: { summary, matches: matchIndex(data, settings), settings, saved, uploaded } };
   });
 
   // The event's TSS logo, for the page's preview and for saving it under
