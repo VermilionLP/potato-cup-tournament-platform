@@ -23,6 +23,8 @@ export const ACTIONS = {
   'POST /tournaments/:id/import': 'event.import',
   'PUT /tournaments/:id/wiki': 'event.wiki',
   'PUT /tss/:id/wiki': 'tss.wiki',
+  'POST /tss/logos': 'tss.logos',
+  'DELETE /tss/logos/:image': 'tss.logo_delete',
   'POST /tournaments/:id/seeds': 'seeds.manual',
   'POST /tournaments/:id/seeds/auto': 'seeds.auto',
   'POST /tournaments/:id/seeds/randomize': 'seeds.random',

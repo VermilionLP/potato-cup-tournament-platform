@@ -7,6 +7,7 @@
 //   GetArrayGroupData       POST  round-robin groups (id_group)
 //   infoTeam                POST  a team's players (and the vehicle class)
 //   getInfoMatch            GET   one match: its scheduled time
+// and the event's logo, /icon_tournament/<icon_name> (DetailTournament).
 // Answers are cached briefly (an export makes up to a few hundred requests
 // for a large event) and a finished event's answers for longer.
 
@@ -16,6 +17,7 @@ const CONCURRENCY = 6;
 const TTL_LIVE_MS = 60_000;
 const TTL_PAST_MS = 30 * 60_000;
 const CACHE_MAX = 2000;
+const LOGO_MAX = 5 * 1024 * 1024;
 
 /** Thrown when TSS cannot be reached or answers with something unreadable. */
 export class TssError extends Error {
@@ -89,6 +91,32 @@ export function createTssClient({ fetch: fetchImpl = globalThis.fetch, base = pr
     return value;
   }
 
+  // Logos: { type, body } by icon_name (TSS names them by a hash, so one
+  // name is one picture). A few kept, as they are a few dozen KB each.
+  const logos = new Map();
+  async function logo(name) {
+    if (!/^[\w-]{1,80}\.(png|jpe?g|gif|webp)$/i.test(String(name || ''))) throw new TssError('TSS 上没有这个 logo', { code: 'TSS_NOT_FOUND' });
+    if (logos.has(name)) return logos.get(name);
+    let res;
+    try {
+      res = await fetchImpl(`${root}/icon_tournament/${name}`, {
+        headers: { accept: 'image/*', 'user-agent': 'PotatoCup-TSS-Export/1.0 (+liquipedia wiki export)' },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (err) {
+      throw new TssError('无法连接 TSS（tss.warthunder.com），请稍后再试', { cause: err });
+    }
+    if (res.status === 404) throw new TssError('TSS 上没有这个 logo', { code: 'TSS_NOT_FOUND' });
+    const type = String(res.headers?.get?.('content-type') || '').split(';')[0].trim();
+    if (!res.ok || !type.startsWith('image/')) throw new TssError(`TSS 没有返回图片（HTTP ${res.status}）`, { code: 'TSS_BAD_RESPONSE' });
+    const body = Buffer.from(await res.arrayBuffer());
+    if (body.length > LOGO_MAX) throw new TssError('TSS 的 logo 太大', { code: 'TSS_BAD_RESPONSE' });
+    if (logos.size >= 50) logos.delete(logos.keys().next().value);
+    const value = { type, body };
+    logos.set(name, value);
+    return value;
+  }
+
   return {
     detail: (id, ttl) => call('GET', { id, action: 'DetailTournament' }, ttl),
     bracket: (id, ttl) => call('POST', { tournamentID: id, action: 'GetArrayBracketData' }, ttl),
@@ -96,7 +124,11 @@ export function createTssClient({ fetch: fetchImpl = globalThis.fetch, base = pr
     groups: (id, group, ttl) => call('POST', { tournamentID: id, action: 'GetArrayGroupData', id_group: group }, ttl),
     team: (id, teamId, ttl) => call('POST', { tournamentID: id, teamID: teamId, action: 'infoTeam' }, ttl),
     match: (id, matchId, type, ttl) => call('GET', { tournamentID: id, idMatch: matchId, action: 'getInfoMatch', typeMatch: type || '' }, ttl),
-    clear: () => cache.clear(),
+    logo: (name) => logo(name),
+    clear: () => {
+      cache.clear();
+      logos.clear();
+    },
   };
 }
 

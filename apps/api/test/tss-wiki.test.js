@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
   buildTssWikiPage, bracketStructure, cleanTeamName, defaultStandingsBg, exportedMatches,
-  goldenEagles, matchIndex, modeOf, parseRanges, placements, tssSummary,
+  goldenEagles, logoFiles, matchIndex, modeOf, parseRanges, placements, suggestedLogoFile, tssLogo, tssLogoUrl, tssSummary,
 } from '../lib/tss/wiki.js';
-import { normalizeTssSettings, defaultTssSettings } from '../lib/tss/settings.js';
+import { normalizeTssSettings, defaultTssSettings, fileName } from '../lib/tss/settings.js';
 import { parseBracketTemplate } from '../lib/liquipedia/bracket-template.js';
 import { DOUBLE_ELIM_TEMPLATE_MATCHES } from '../lib/liquipedia/de-templates.js';
 import { parseTemplates } from '../lib/liquipedia/wikitext.js';
@@ -78,6 +78,38 @@ test('settings: anything in, a complete bounded object out; a new event takes ov
   assert.equal(next.tier, '5');
   assert.equal(next.title, '');
   assert.equal(next.startRound, 0);
+  // The logo switch carries over; its file names belong to the TSS logo.
+  const after = defaultTssSettings({ logo: false, image: 'a.png', tssIcon: 'abc.png' });
+  assert.equal(after.logo, false);
+  assert.equal(after.image, '');
+  assert.equal(after.tssIcon, '');
+  assert.equal(normalizeTssSettings({ tssIcon: '../../etc/passwd' }).tssIcon, '');
+});
+
+test('logo: the TSS logo is written under a Liquipedia file name; set, dark and off', () => {
+  const data = load(24850);
+  assert.equal(tssLogo(data.detail), '69ed4d71a5dbbef1843fa5b1693050d1.png');
+  assert.equal(tssLogoUrl(tssLogo(data.detail)), 'https://tss.warthunder.com/icon_tournament/69ed4d71a5dbbef1843fa5b1693050d1.png');
+  assert.equal(tssLogo({ icon_tournament: false, icon_name: 'a.png' }), '');
+  assert.equal(tssLogo({ icon_name: '../x.png' }), '');
+  assert.equal(suggestedLogoFile(data.detail), 'The Dino Labs RB allmode.png');
+  assert.equal(suggestedLogoFile(data.detail, { series: 'The Labs' }), 'The Labs allmode.png');
+  assert.equal(suggestedLogoFile({ nameEN: 'Air Weekly 2026-11-15' }), 'Air Weekly allmode.png');
+  // The file name of the page this event is on: 2026 the labs allmode.png.
+  const set = settings({ image: 'File:2026 the labs allmode.png' });
+  assert.deepEqual(logoFiles(data, set), { image: '2026 the labs allmode.png', imagedark: '' });
+  assert.match(buildTssWikiPage(data, set).text, /\|image=2026 the labs allmode\.png\n/);
+  assert.deepEqual(logoFiles(data, settings({ image: 'a light', imagedark: 'a dark.png' })), { image: 'a light.png', imagedark: 'a dark.png' });
+  assert.deepEqual(logoFiles(data, settings({ logo: false, image: 'a.png' })), { image: '', imagedark: '' });
+  assert.match(buildTssWikiPage(data, settings({ logo: false })).text, /\|image=\n/);
+  // No logo on TSS: nothing suggested, a name set is still written.
+  const bare = { ...data, detail: { ...data.detail, icon_tournament: false } };
+  assert.deepEqual(logoFiles(bare, settings()), { image: '', imagedark: '' });
+  assert.deepEqual(logoFiles(bare, settings({ image: 'x.png' })), { image: 'x.png', imagedark: '' });
+  assert.equal(tssSummary(data).logo, '69ed4d71a5dbbef1843fa5b1693050d1.png');
+  assert.equal(fileName('[[File:A|b]] <x>'), 'A b x.png');
+  assert.equal(fileName('logo.svg'), 'logo.svg');
+  assert.equal(fileName(''), '');
 });
 
 test('1v1 single elimination: the layout of Jet_Duel_RB/1x1/2025/Weekly/48 (TSS 23359)', () => {
@@ -85,7 +117,8 @@ test('1v1 single elimination: the layout of Jet_Duel_RB/1x1/2025/Weekly/48 (TSS 
   const { text, warnings } = buildTssWikiPage(data, settings({ startRound: 2, title: 'Jet Duel RB 1x1 - 2025 Week 48', tier: '5', tiertype: 'Weekly' }));
   assert.match(text, /\|name=Jet Duel RB 1x1 - 2025 Week 48\n/);
   assert.match(text, /\|series=Jet Duel RB 1x1\n/);
-  assert.match(text, /\|server=Europe\n\|type=Online\n\|format=1v1\n\|mode=RB\n\|vehicle=Aviation\n\|date=2025-11-26\n\|liquipediatier=5 \|liquipediatiertype=Weekly\n/);
+  assert.match(text, /\|image=Jet Duel RB 1x1 allmode\.png\n\|icon=\n\|series=/);
+  assert.match(text, /\|server=Europe\n\|type=Online\n\|format=1v1\n\|mode=RB\n\|vehicle=Aviation\n\|date=2025-11-26\n\|player_number=15\n\|liquipediatier=5 \|liquipediatiertype=Weekly\n/);
   assert.match(text, /==Format==\n\* Single-elimination Bracket:\n\* All matches are Bo1\./);
   // Places with Golden Eagles get freetext1; 9-16 have boosters only.
   assert.ok(text.includes([
@@ -151,6 +184,9 @@ test('team double elimination: slots follow the commons template 8U4L2DSL1D (TSS
   const { text } = buildTssWikiPage(data, settings({ rosters: false }));
   assert.match(text, /\{\{Bracket\|Bracket\/8U4L2DSL1D\|id=\w{10}\n/);
   assert.match(text, /\|mode=RBm\n\|vehicle=Ground\n/);
+  assert.match(text, /\|image=GRAND FINAL 26 allmode\.png\n\|icon=\n\|imagedark=\n/);
+  assert.match(text, /\|server=Europe\n\|type=Online\n/);
+  assert.match(text, /\|team_number=8\n/);
   assert.match(text, /\* {2}Double Elimination Bracket\n\*\* All stages are \{\{Abbr\/Bo5\}\}\.\n\*\* Tank RBm\n\*\* 4v4\n\*\* 4 Spawns/);
   const ours = slots(text);
   const template = parseBracketTemplate(DOUBLE_ELIM_TEMPLATE_MATCHES['8U4L2DSL1D'].split(' ').map((p) => `{{TemplateMatch|${p}}}`).join('')).matches;
