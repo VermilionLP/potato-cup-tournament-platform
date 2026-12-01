@@ -46,3 +46,17 @@ export function draftTitle(user, page, date = "") {
 
 /** The edit page of a Liquipedia page (creates it when it doesn't exist). */
 export const editUrl = (title) => `${WIKI}/index.php?title=${encodeURIComponent(title).replace(/%2F/g, "/").replace(/%3A/g, ":")}&action=edit`;
+
+// Liquipedia keeps every wiki's images on Liquipedia Commons.
+const COMMONS = "https://liquipedia.net/commons";
+const fileTitle = (file) => encodeURIComponent(`File:${wikiTitle(file)}`).replace(/%3A/g, ":");
+
+/** A file's page on Liquipedia Commons (shows whether it is uploaded already). */
+export const fileUrl = (file) => `${COMMONS}/${fileTitle(file)}`;
+
+/** Commons' upload form with the file name (and where it came from) filled in. */
+export function uploadUrl(file, source = "") {
+  const q = new URLSearchParams({ wpDestFile: String(file || "").trim() });
+  if (source) q.set("wpUploadDescription", `Logo from ${source}`);
+  return `${COMMONS}/Special:Upload?${q}`;
+}

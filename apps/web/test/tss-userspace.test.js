@@ -14,3 +14,12 @@ test("the TSS export's draft goes to the user's own Liquipedia space", () => {
   assert.equal(editUrl("User:Potato/Cup_2026"), "https://liquipedia.net/warthunder/index.php?title=User:Potato/Cup_2026&action=edit");
   assert.match(editUrl("User:土豆/杯"), /title=User:%E5%9C%9F%E8%B1%86\/%E6%9D%AF&action=edit$/);
 });
+
+test("logo links: the file's page and the upload form on Liquipedia Commons", async () => {
+  const { fileUrl, uploadUrl } = await import("../src/lib/tss-userspace.js");
+  assert.equal(fileUrl("The Labs allmode.png"), "https://liquipedia.net/commons/File:The_Labs_allmode.png");
+  const u = new URL(uploadUrl("The Labs allmode.png", "https://tss.warthunder.com/index.php?action=tournament&id=24850"));
+  assert.equal(u.origin + u.pathname, "https://liquipedia.net/commons/Special:Upload");
+  assert.equal(u.searchParams.get("wpDestFile"), "The Labs allmode.png");
+  assert.equal(u.searchParams.get("wpUploadDescription"), "Logo from https://tss.warthunder.com/index.php?action=tournament&id=24850");
+});

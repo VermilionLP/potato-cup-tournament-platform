@@ -10,8 +10,8 @@
 
 import { getRequesterId, isAdminRequest } from '../lib/admin.js';
 import { createTssClient, loadTournament, loadRosters, loadMatchTimes, TssError } from '../lib/tss/client.js';
-import { buildTssWikiPage, exportedMatches, matchIndex, participantTeams, tssSummary } from '../lib/tss/wiki.js';
-import { defaultTssSettings, normalizeTssSettings } from '../lib/tss/settings.js';
+import { buildTssWikiPage, exportedMatches, matchIndex, participantTeams, suggestedLogoFile, tssLogo, tssSummary } from '../lib/tss/wiki.js';
+import { defaultTssSettings, fileName, normalizeTssSettings } from '../lib/tss/settings.js';
 import { TssExportRepo } from '../repositories/tss-export-repo.js';
 
 const TSS_ID = /^[1-9][0-9]{0,9}$/;
@@ -26,9 +26,10 @@ export default async function tssRoutes(fastify, opts = {}) {
     return id;
   }
 
-  async function read(id) {
+  // A TSS request; TSS errors become 404 (no such event) or 502.
+  async function fromTss(fn, id) {
     try {
-      return await loadTournament(client, id);
+      return await fn();
     } catch (err) {
       if (err instanceof TssError && err.code === 'TSS_NOT_FOUND') throw fastify.httpErrors.notFound(err.message);
       if (err instanceof TssError) {
@@ -38,12 +39,21 @@ export default async function tssRoutes(fastify, opts = {}) {
       throw err;
     }
   }
+  const read = (id) => fromTss(() => loadTournament(client, id), id);
 
   // Saved settings, or the last saved ones of the same kind (1v1 / teams).
-  async function settingsFor(id, solo) {
+  // The logo's file name: the saved one, else the one saved for another
+  // event with the same TSS logo, else a suggested one.
+  async function settingsFor(id, data, solo) {
     const row = await repo.get(id);
-    if (row) return { settings: normalizeTssSettings(row.settings), saved: true };
-    return { settings: defaultTssSettings(await repo.latestOfKind(solo, id)), saved: false };
+    const settings = row ? normalizeTssSettings(row.settings) : defaultTssSettings(await repo.latestOfKind(solo, id));
+    const icon = tssLogo(data.detail);
+    if (icon && settings.logo && !settings.image) {
+      const same = await repo.logoOf(icon, id);
+      settings.image = fileName(same?.image) || suggestedLogoFile(data.detail, settings);
+      if (same) settings.imagedark = fileName(same.imagedark);
+    }
+    return { settings, saved: Boolean(row) };
   }
 
   // Recently exported TSS events, for picking one again.
@@ -57,8 +67,26 @@ export default async function tssRoutes(fastify, opts = {}) {
     const id = idOf(req);
     const data = await read(id);
     const summary = tssSummary(data);
-    const { settings, saved } = await settingsFor(id, summary.solo);
+    const { settings, saved } = await settingsFor(id, data, summary.solo);
     return { data: { summary, matches: matchIndex(data, settings), settings, saved } };
+  });
+
+  // The event's TSS logo, for the page's preview and for saving it under
+  // the Liquipedia file name (?name=) to upload it there.
+  fastify.get('/tss/:id/logo', async (req, reply) => {
+    const id = idOf(req);
+    const icon = tssLogo(await fromTss(() => client.detail(id), id));
+    if (!icon) throw fastify.httpErrors.notFound('这场比赛在 TSS 上没有 logo');
+    const logo = await fromTss(() => client.logo(icon), id);
+    const name = fileName(req.query?.name) || icon;
+    const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+    reply.header('content-type', logo.type);
+    reply.header('cache-control', 'public, max-age=86400');
+    reply.header('x-content-type-options', 'nosniff');
+    if (req.query?.name !== undefined) {
+      reply.header('content-disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    }
+    return logo.body;
   });
 
   // Returns the page made with the settings; an admin's settings are saved.
@@ -80,6 +108,7 @@ export default async function tssRoutes(fastify, opts = {}) {
     }
     if (pageMatches.length) await loadMatchTimes(client, data, pageMatches, settings.timeField);
     const { text, warnings } = buildTssWikiPage(data, settings);
+    settings.tssIcon = tssLogo(data.detail);
     const saved = isAdminRequest(req);
     if (saved) await repo.save(id, { name: summary.name, solo: summary.solo, settings, updatedBy: getRequesterId(req) });
     return { data: { wikiScript: text, warnings, settings, saved } };

@@ -19,6 +19,21 @@ export function TssExportRepo(db) {
       return r.rows[0]?.settings || null;
     },
 
+    /**
+     * The logo file names saved for another event with the same TSS logo
+     * (weekly cups of one series share theirs), or null.
+     */
+    async logoOf(tssIcon, exceptId) {
+      if (!tssIcon) return null;
+      const r = await db.query(
+        `SELECT settings->>'image' AS image, settings->>'imagedark' AS imagedark FROM axsuck.tss_exports
+         WHERE settings->>'tssIcon' = $1 AND tss_id <> $2 AND COALESCE(settings->>'image', '') <> ''
+         ORDER BY updated_at DESC LIMIT 1`,
+        [String(tssIcon), String(exceptId)],
+      );
+      return r.rows[0]?.image ? r.rows[0] : null;
+    },
+
     async recent(limit = 20) {
       const r = await db.query(
         'SELECT tss_id, name, solo, updated_at FROM axsuck.tss_exports ORDER BY updated_at DESC LIMIT $1',

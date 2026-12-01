@@ -10,17 +10,37 @@ const int = (v, min, max, fallback) => {
   return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
 };
 const oneOf = (v, list, fallback) => (list.includes(v) ? v : fallback);
+/**
+ * A Liquipedia file name ("File:Potato Cup allmode.png" -> "Potato Cup
+ * allmode.png"), without the characters a MediaWiki title can't have and
+ * with an image extension (".png" when it has none).
+ */
+export function fileName(v) {
+  const name = text(v, 150)
+    .replace(/^\s*\[*\s*(file|image)\s*:/i, '')
+    .replace(/[\]\[{}|#<>]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (!name) return '';
+  return /\.(png|jpe?g|gif|svg|webp)$/i.test(name) ? name : `${name}.png`;
+}
 
 export const OPPONENTS = ['auto', 'team', 'literal', 'solo'];
 export const SECTIONS = ['format', 'prize', 'maps', 'participants', 'results', 'description', 'trailer'];
 const SECTION_DEFAULTS = { format: true, prize: true, maps: true, participants: true, results: true, description: false, trailer: true };
 
 // Settings a new event takes over from the last saved one of the same kind.
-const CARRIED = ['series', 'tier', 'tiertype', 'opponent', 'qualifiers', 'participantsTop', 'rosters', 'goldenEagles', 'cleanNames', 'exactTimes', 'timeField', 'lang', 'sections'];
+// The logo's file names are not: they come with the TSS logo (tssIcon), so
+// an event with the same logo as a saved one takes its names (routes/tss.js).
+const CARRIED = ['logo', 'series', 'tier', 'tiertype', 'opponent', 'qualifiers', 'participantsTop', 'rosters', 'goldenEagles', 'cleanNames', 'exactTimes', 'timeField', 'lang', 'sections'];
 
 export function defaultTssSettings(previous = null) {
   const base = {
     title: '',
+    logo: true,
+    image: '',
+    imagedark: '',
+    tssIcon: '',
     series: '',
     tier: '',
     tiertype: '',
@@ -50,6 +70,10 @@ export function normalizeTssSettings(raw) {
   for (const k of SECTIONS) sections[k] = bool(s.sections?.[k], SECTION_DEFAULTS[k]);
   return {
     title: text(s.title),
+    logo: bool(s.logo, true),
+    image: fileName(s.image),
+    imagedark: fileName(s.imagedark),
+    tssIcon: /^[\w-]{1,80}\.(png|jpe?g|gif|webp)$/i.test(String(s.tssIcon || '')) ? String(s.tssIcon) : '',
     series: text(s.series),
     tier: text(s.tier, 10),
     tiertype: text(s.tiertype, 40),

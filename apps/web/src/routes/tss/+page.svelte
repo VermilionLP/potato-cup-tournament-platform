@@ -8,6 +8,7 @@
   import PageHeader from "#lib/components/PageHeader.svelte";
   import TssGuide from "#lib/components/tss/TssGuide.svelte";
   import TssDraftLink from "#lib/components/tss/TssDraftLink.svelte";
+  import TssLogo from "#lib/components/tss/TssLogo.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { onMount } from "svelte";
   import { page } from "$app/state";
@@ -235,6 +236,7 @@
               </label>
               <label class="space-y-1"><span class={label}>等级类型</span><input class={field} bind:value={draft.tiertype} placeholder="Weekly / Qualifier / Showmatch" /></label>
             </div>
+            <TssLogo bind:settings={draft} id={summary.id} logo={summary.logo} tssUrl="https://tss.warthunder.com/index.php?action=tournament&id={summary.id}" />
           </section>
 
           <section class="space-y-2">
@@ -384,6 +386,9 @@
             <section class="space-y-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-xs">
               <p class="font-semibold">下一步：先粘贴到你自己的用户空间，预览核对后再移到正式页面，不要直接创建正式页面。</p>
               <TssDraftLink page={pageName} date={pageDate} />
+              {#if draft.logo && draft.image && summary.logo}
+                <p class="text-small text-muted-foreground">Liquipedia 上还没有这个 logo 文件的话，用左边的「下载 logo」和「上传到 Liquipedia」传上去：<span class="num text-foreground">{draft.image}</span></p>
+              {/if}
             </section>
           {/if}
         </div>

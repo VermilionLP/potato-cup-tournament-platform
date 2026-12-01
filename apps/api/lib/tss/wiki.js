@@ -14,6 +14,7 @@
 // - dateBattle.playOffTime has a slot per round (double elimination: upper round j -> j, lower round i -> i + 1)
 
 import { doubleElimTemplate, wikiId } from '../liquipedia/export.js';
+import { fileName } from './settings.js';
 
 // ------------------------------------------------------------------ helpers
 
@@ -46,6 +47,40 @@ export function tssDay(unix) {
 export function pageTitle(d, settings = {}) {
   return settings.title || [d.nameEN || d.tournamentNameShort, tssDay(d.dateStartTournament)].filter(Boolean).join(' ');
 }
+/**
+ * The event's logo on TSS (a PNG, 512 x 512 for the ones seen so far):
+ * DetailTournament's icon_name, under /icon_tournament/ as TSS's own page
+ * shows it; '' when the event has none.
+ */
+export const TSS_ICON = /^[\w-]{1,80}\.(png|jpe?g|gif|webp)$/i;
+export function tssLogo(d) {
+  const name = String(d?.icon_name || '');
+  return d?.icon_tournament !== false && TSS_ICON.test(name) ? name : '';
+}
+export const tssLogoUrl = (name) => (name ? `https://tss.warthunder.com/icon_tournament/${name}` : '');
+
+/**
+ * The Liquipedia file name the logo is suggested under: the series (or the
+ * TSS name, without a date) and "allmode", as on Liquipedia's pages
+ * ("2026 the labs allmode.png"): one picture for light and dark mode.
+ */
+export function suggestedLogoFile(d, settings = {}) {
+  const base = String(settings.series || d.tournamentNameShort || d.nameEN || '')
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, '')
+    .replace(/[/\\:*?"]+/g, ' ');
+  return base.trim() ? fileName(`${base} allmode.png`) : '';
+}
+
+/**
+ * The infobox's image / imagedark: the file names set, else the suggested
+ * name when TSS has a logo to upload under it; none with the logo off.
+ */
+export function logoFiles(data, settings = {}) {
+  if (settings.logo === false) return { image: '', imagedark: '' };
+  const image = settings.image || (tssLogo(data.detail) ? suggestedLogoFile(data.detail, settings) : '');
+  return { image, imagedark: image ? settings.imagedark || '' : '' };
+}
+
 /** "2026-09-19 19:15 {{abbr/UTC}}" from TSS unix seconds. */
 export function tssTime(unix) {
   const day = tssDay(unix);
@@ -111,6 +146,8 @@ export function modeOf(d) {
 
 const teamSizeOf = (d) => Number(d.teamSize || d.maxTeamSize || 1) || 1;
 const teamsOf = (d) => (Array.isArray(parseMaybe(d.listTeams)) ? parseMaybe(d.listTeams) : []);
+/** Confirmed teams (players in 1v1): TSS's count, else the team list; '' for none. */
+const entrants = (d) => Number(d.countAllTeamsConfirm) || teamsOf(d).length || '';
 
 // ---------------------------------------------------------------- opponents
 
@@ -381,19 +418,22 @@ function infoboxTeam(data, settings) {
   const d = data.detail;
   const discord = (/discord\.gg\/([\w-]+)/.exec(String(d.discussion_EN || d.discussion || '')) || [])[1] || '';
   const url = tssUrl(data.id);
+  const logo = logoFiles(data, settings);
   return [
     '{{Infobox league',
     `|name=${esc(pageTitle(d, settings))}`,
-    '|image=', '|icon=', '|imagedark=', '|icondark=',
+    `|image=${esc(logo.image)}`, '|icon=', `|imagedark=${esc(logo.imagedark)}`, '|icondark=',
     `|series=${esc(settings.series)}`,
     '|tickername=',
     '|organizer=Gaijin',
     '|sponsor=',
+    `|server=${esc(SERVERS[d.cluster] || d.cluster || '')}`,
     '|type=Online',
     '|country=world',
     `|liquipediatier=${esc(settings.tier)}|liquipediatiertype=${esc(settings.tiertype)}`,
     `|sdate=${tssDay(d.dateStartTournament)}`,
     `|edate=${tssDay(d.dateEndTournament)}`,
+    `|team_number=${entrants(d)}`,
     `|mode=${modeOf(d)}`,
     `|vehicle=${vehicleOf(data)}`,
     '|website=https://tss.warthunder.com/index.php',
@@ -410,10 +450,12 @@ function infoboxSolo(data, settings) {
   const s = tssDay(d.dateStartTournament);
   const e = tssDay(d.dateEndTournament);
   const size = teamSizeOf(d);
+  const logo = logoFiles(data, settings);
   return [
     '{{Infobox league',
     `|name=${esc(pageTitle(d, settings))}`,
-    '|image=', '|icon=',
+    `|image=${esc(logo.image)}`, '|icon=',
+    ...(logo.imagedark ? [`|imagedark=${esc(logo.imagedark)}`] : []),
     `|series=${esc(settings.series || d.tournamentNameShort || d.nameEN)}`,
     '|abbreviation=',
     '|tickername=',
@@ -425,6 +467,7 @@ function infoboxSolo(data, settings) {
     `|mode=${modeOf(d)}`,
     `|vehicle=${vehicleOf(data)}`,
     ...(s && s === e ? [`|date=${s}`] : [`|sdate=${s}`, `|edate=${e}`]),
+    `|player_number=${entrants(d)}`,
     `|liquipediatier=${esc(settings.tier)} |liquipediatiertype=${esc(settings.tiertype)}`,
     `|bracket=${tssUrl(data.id)}`,
     '}}',
@@ -667,6 +710,7 @@ export function tssSummary(data) {
     has_standings: Boolean(data.swiss?.length || data.groups?.length),
     upper_rounds: S ? S.ub.map((r, i) => ({ round: i + 1, teams: r.length * 2, left: S.ub.length - i })) : [],
     double: Boolean(S?.de),
+    logo: tssLogo(d),
   };
 }
 

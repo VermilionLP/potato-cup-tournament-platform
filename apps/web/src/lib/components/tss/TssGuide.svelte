@@ -30,6 +30,7 @@
     { name: "页面名称", what: "页面顶部显示的标题和信息框（Infobox）里的比赛名称。", how: "留空用 TSS 上的英文名加开赛日期（例如 Realistic Air Weekly 2026-11-15），因为 TSS 的周赛大多同名、没有届数。要改就照 Liquipedia 上同系列比赛的写法。它不决定页面地址。" },
     { name: "系列 series", what: "信息框里的系列名，同一系列的比赛在 Liquipedia 上会归在一起。", how: "同一系列的比赛都填一样的名称；不确定就照搬同系列已有页面的写法。" },
     { name: "Liquipedia 等级", what: "信息框里的 liquipediatier（Tier 1 最高，5 最低），决定比赛出现在哪一级赛事列表里。", how: "按 Liquipedia 的等级标准选；不确定就选「不填」，交给 Liquipedia 的编辑来定。" },
+    { name: "Logo", what: "信息框里的 image：比赛的 logo。TSS 上的 logo 会自动读出来，文件名默认是「系列名 allmode.png」（一张图同时用于浅色和深色模式）。", how: "Liquipedia 只能显示上传到 Liquipedia 的图片：点「下载 logo」，再点「上传到 Liquipedia」用同一个文件名上传。先点「查看是否已上传」，同系列已经有 logo 的话直接填它的文件名，不要重复上传；之后用同一个 TSS logo 的比赛会自动沿用这个文件名。" },
     { name: "等级类型", what: "信息框里的 liquipediatiertype，标出特殊性质的比赛。", how: "周赛填 Weekly，预选赛填 Qualifier，表演赛填 Showmatch；普通比赛留空。" },
   ];
 </script>

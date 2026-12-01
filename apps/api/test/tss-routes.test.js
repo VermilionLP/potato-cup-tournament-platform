@@ -33,7 +33,17 @@ function fakeTss() {
         return { status: 'ERROR' };
     }
   };
-  const fetch = async (url, init) => {
+  const fetch = async (url, init = {}) => {
+    if (String(url).includes('/icon_tournament/')) {
+      calls.push('logo');
+      const found = String(url).endsWith(`/${raw.detail.icon_name}`);
+      return {
+        ok: found,
+        status: found ? 200 : 404,
+        headers: new Headers({ 'content-type': found ? 'image/png' : 'text/html' }),
+        arrayBuffer: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer,
+      };
+    }
     const params = init.method === 'POST' ? new URLSearchParams(init.body) : new URL(url).searchParams;
     return { ok: true, status: 200, text: async () => JSON.stringify(answer(params)) };
   };
@@ -51,6 +61,8 @@ test('GET /tss/:id: the event, its rounds and numbered matches; bad ids and unkn
   assert.deepEqual(summary.upper_rounds.map((r) => r.teams), [16, 8, 4, 2]);
   assert.equal(matches.length, 15);
   assert.equal(settings.opponent, 'auto');
+  assert.equal(summary.logo, '06ab8d9df63b836129099247301c038b.png');
+  assert.equal(settings.image, 'Jet Duel RB 1x1 allmode.png', 'a file name is suggested for the TSS logo');
   assert.equal((await inject({ method: 'GET', url: '/tss/abc', headers: ADMIN })).statusCode, 400);
   assert.equal((await inject({ method: 'GET', url: '/tss/1', headers: ADMIN })).statusCode, 404);
   assert.equal((await inject({ method: 'GET', url: '/tss/23359', headers: {} })).statusCode, 200, 'open to everyone');
@@ -80,6 +92,34 @@ test('PUT /tss/:id/wiki: builds the page with match times, saves the settings', 
   assert.ok(!db.writes.slice(before).some((w) => w.includes('tss_exports')), 'a visitor\'s settings are not saved');
   const bad = await inject({ method: 'PUT', url: '/tss/23359/wiki', headers: ADMIN, body: { settings: { filter: { ranges: 'x-y' } } } });
   assert.equal(bad.statusCode, 400);
+});
+
+test('GET /tss/:id/logo: the TSS logo, saved under the Liquipedia file name; the same logo takes its saved name', async () => {
+  const { client, calls } = fakeTss();
+  const { inject } = await buildRoutes([(f) => tssRoutes(f, { client })], fakeDb());
+  const res = await inject({ method: 'GET', url: '/tss/23359/logo', query: { name: 'File:Jet Duel allmode' } });
+  assert.equal(res.statusCode, 200, res.error?.message);
+  assert.ok(Buffer.isBuffer(res.payload));
+  assert.deepEqual([...res.payload], [0x89, 0x50, 0x4e, 0x47]);
+  await inject({ method: 'GET', url: '/tss/23359/logo' });
+  assert.equal(calls.filter((c) => c === 'logo').length, 1, 'kept after the first download');
+  assert.equal((await inject({ method: 'GET', url: '/tss/1/logo' })).statusCode, 404);
+
+  // Another event with this TSS logo was saved with its own file name.
+  const db = fakeDb();
+  const query = db.query;
+  db.query = async (sql, params) => {
+    if (/FROM axsuck\.tss_exports\s+WHERE tss_id = \$1/.test(sql)) return { rows: [], rowCount: 0 };
+    if (/settings->>'tssIcon'/.test(sql)) return { rows: [{ image: 'Jet Duel 2025 allmode.png', imagedark: '' }], rowCount: 1 };
+    if (/WHERE solo = \$1/.test(sql)) return { rows: [], rowCount: 0 };
+    return query(sql, params);
+  };
+  const again = await buildRoutes([(f) => tssRoutes(f, { client })], db);
+  const got = await again.inject({ method: 'GET', url: '/tss/23359' });
+  assert.equal(got.payload.data.settings.image, 'Jet Duel 2025 allmode.png');
+  const put = await again.inject({ method: 'PUT', url: '/tss/23359/wiki', headers: ADMIN, body: { settings: got.payload.data.settings } });
+  assert.match(put.payload.data.wikiScript, /\|image=Jet Duel 2025 allmode\.png\n/);
+  assert.equal(put.payload.data.settings.tssIcon, '06ab8d9df63b836129099247301c038b.png', 'saved with the TSS logo it names');
 });
 
 test('TSS out of reach: 502 with a readable message', async () => {
