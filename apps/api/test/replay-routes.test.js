@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import replayRoutes, { summaryOfParts } from '../routes/replays.js';
 import { createServerReplays } from '../lib/server-replays.js';
 import { buildRoutes, fakeDb } from './helpers/route-harness.js';
-import { buildReplay, clientResults, serverResults } from './helpers/wrpl-writer.js';
+import { buildReplay, clientResults, killStream, serverResults } from './helpers/wrpl-writer.js';
 import { readReplayHeader, replayRanges } from '@potato-cup/shared/wrpl.js';
 
 const players = [
@@ -27,6 +27,11 @@ test('a client replay is summarised from the parts the browser sends', () => {
   assert.throws(() => summaryOfParts({ header: b64(file.subarray(0, 100)) }), /文件头不完整/);
   assert.throws(() => summaryOfParts(partsOf(buildReplay({}))), /没有结算数据/);
   assert.throws(() => summaryOfParts({ header: '<script>' }), /格式不对/);
+  // The kill packets the page picked out of the stream: read again here.
+  const events = killStream([{ time: 61.5, killer: 7, victim: 9, team: 1, vehicle: 'f_15e', weapon: 'us_aim_9m', killerId: 11 }]);
+  const withKills = summaryOfParts({ ...partsOf(file), events: b64(events) });
+  assert.deepEqual(withKills.kills.map((k) => [k.time, k.killer.name, k.weapon]), [[61.5, 'Alpha', 'us_aim_9m']]);
+  assert.throws(() => summaryOfParts({ ...partsOf(file), events: 'A'.repeat(400 * 1024) }), /格式不对/);
 });
 
 // A fake CDN with `count` parts; the last has the results. Honors Range.

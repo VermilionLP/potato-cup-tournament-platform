@@ -1,12 +1,13 @@
 // War Thunder replays on the page (/replay and the replays attached to a
 // match): reading a .wrpl file in the browser and saying what the summary
-// means. The file is never uploaded whole: only the header, the mission
-// settings and the results (a few KB of a file of several MB) are read
-// from it, and those are what the server receives when a replay is
-// attached to a match. Parsing is @potato-cup/shared/wrpl.js.
+// means. The file is never uploaded whole: the header, the mission
+// settings, the results and the packets with the kills (a few KB of a file
+// of several MB; the packet stream is unpacked here to find them) are what
+// the server receives when a replay is attached to a match. Parsing is
+// @potato-cup/shared/wrpl.js.
 
 import {
-  HEADER_SIZE, ReplayError, readReplayHeader, replayRanges, summaryFromParts,
+  HEADER_SIZE, ReplayError, eventPackets, readReplayHeader, replayRanges, streamCompression, streamStart, summaryFromParts,
 } from "@potato-cup/shared/wrpl.js";
 import { timeLabel, weatherLabel } from "#lib/missions.js";
 
@@ -34,9 +35,34 @@ export async function readReplayFile(file) {
     header: headerBytes,
     settings: ranges.settings ? await slice(file, ...ranges.settings) : null,
     results: ranges.results ? await slice(file, ranges.results[0], file.size) : null,
+    events: null,
   };
+  if (parts.results) parts.events = await readEvents(file, header, parts.settings);
   const summary = summaryFromParts(header, parts);
   return { summary, parts };
+}
+
+/**
+ * The kill packets of a client replay (`eventPackets`), or null when the
+ * stream cannot be unpacked (the summary is shown without a timeline).
+ */
+async function readEvents(file, header, settings) {
+  try {
+    const start = header.settingsSize > 0 ? (settings ? streamStart(header, settings) : null) : HEADER_SIZE;
+    if (start == null || header.resultsOffset <= start) return null;
+    const raw = await slice(file, start, header.resultsOffset);
+    const kind = streamCompression(raw);
+    let stream;
+    if (kind === "zstd") {
+      const { decompress } = await import("fzstd");
+      stream = decompress(raw);
+    } else if (kind === "zlib") {
+      stream = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+    } else return null;
+    return eventPackets(stream);
+  } catch {
+    return null;
+  }
 }
 
 /** Bytes → base64 (in chunks: large arrays overflow String.fromCharCode). */
@@ -51,7 +77,7 @@ export function toBase64(bytes) {
 export function attachBody(read, fileName = "") {
   const p = read.parts;
   return {
-    parts: { header: toBase64(p.header), settings: toBase64(p.settings), results: toBase64(p.results) },
+    parts: { header: toBase64(p.header), settings: toBase64(p.settings), results: toBase64(p.results), events: toBase64(p.events) },
     file_name: fileName || undefined,
   };
 }
@@ -158,3 +184,24 @@ const TYPE_LABELS = {
 };
 /** "战斗机" for "fighter"; unknown classes as they are. */
 export const vehicleTypeLabel = (type) => TYPE_LABELS[type] || String(type || "");
+
+/** "1:44" for 104.11 seconds: a moment in the battle. */
+export const clockLabel = (seconds) => durationLabel(Math.floor(Number(seconds) || 0));
+
+const COUNTRY_PREFIX = /^(us|usa|jp|japan|ussr|ru|uk|gb|britain|germ|ger|de|fr|it|cn|sw|sv|il|isr)_/;
+const CANNON_TOKENS = /^(ap|he|hei|api|apds|apfsds|apcr|aphe|apc|i|t|ti|fi|frag|sap|sapi|mg|hvap|apit|heit|hef|tp|tracer|ball|hefi|default|universal|stealth|ground|air|targets|armor)$/;
+
+/**
+ * A weapon id in words: missiles and bombs as the game writes them
+ * ("us_aim_120a_default" → "AIM-120A", "jp_aam4" → "AAM-4"), gun belts as
+ * 机炮 ("ap_i_t" → "机炮 AP-I-T").
+ */
+export function weaponLabel(id) {
+  const raw = String(id || "").toLowerCase();
+  if (!raw) return "";
+  const tokens = raw.replace(COUNTRY_PREFIX, "").replace(/_default$/, "").split("_").filter(Boolean);
+  if (tokens.length && tokens.every((t) => CANNON_TOKENS.test(t))) return `机炮 ${tokens.join("-").toUpperCase()}`;
+  return tokens
+    .map((t) => t.toUpperCase().replace(/^([A-Z]+)(\d)/, "$1-$2"))
+    .join("-");
+}

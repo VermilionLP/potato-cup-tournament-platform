@@ -1,7 +1,8 @@
 // War Thunder replays (.wrpl): previews and replays attached to matches.
 // The parsing is packages/shared/wrpl.js; the website reads client replay
 // files itself (/replay) and sends only the bytes a summary needs (header,
-// mission settings, results: a few KB of a multi-MB file), which the server
+// mission settings, results and the packets with the kills: a few KB of a
+// multi-MB file), which the server
 // reads again here, so a stored summary is always what the file says.
 // Server replays are read from Gaijin's CDN by session id
 // (lib/server-replays.js); anyone may preview one (rate-limited).
@@ -9,7 +10,7 @@
 //   GET    /replays/server/:id                         preview a server replay
 //   GET    /tournaments/:id/replays                    replays per match: { [matchId]: count }
 //   GET    /tournaments/:id/matches/:matchId/replays   a match's replays
-//   POST   /tournaments/:id/matches/:matchId/replays   attach: { parts: { header, settings, results } (base64), file_name } or { server: id }
+//   POST   /tournaments/:id/matches/:matchId/replays   attach: { parts: { header, settings, results, events } (base64), file_name } or { server: id }
 //   DELETE /tournaments/:id/matches/:matchId/replays/:replayId
 
 import { getRequesterId, isAdminRequest, requireMatchPlayerOrAdmin, requireSelfOrAdmin } from '../lib/admin.js';
@@ -20,6 +21,7 @@ import { ReplayRepo } from '../repositories/replay-repo.js';
 
 const MAX_SETTINGS = 512 * 1024;
 const MAX_RESULTS = 2 * 1024 * 1024;
+const MAX_EVENTS = 256 * 1024;
 const MAX_PER_MATCH = 20;
 
 /** Base64 → bytes, or null; refuses anything over `max` bytes. */
@@ -39,6 +41,7 @@ export function summaryOfParts(parts = {}) {
   const summary = summaryFromParts(head, {
     settings: bytesOf(parts.settings, MAX_SETTINGS),
     results: bytesOf(parts.results, MAX_RESULTS),
+    events: bytesOf(parts.events, MAX_EVENTS),
   }, zstdOptions());
   if (!summary.hasResults) throw new ReplayError('这个录像文件没有结算数据：服务器录像请用最后一段，或者粘贴录像链接');
   return summary;
