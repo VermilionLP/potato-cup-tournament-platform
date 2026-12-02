@@ -3165,6 +3165,7 @@ export default {
   "斜视": "Angled",
   "侧视": "Side",
   "俯视": "Top",
+  "播放速度": "Playback speed",
   "高度放大": "Height ×",
   "回合（{0}）": "Rounds ({0})",
   "当前回合": "This round",
