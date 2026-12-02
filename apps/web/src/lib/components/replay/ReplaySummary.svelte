@@ -3,10 +3,12 @@
   // @potato-cup/shared/wrpl.js): the battle (map, mode, time, length, who
   // won), both teams' players with kills, deaths, assists, score and
   // vehicles (a player's row opens their whole lineup), and the kills in
-  // order when the replay's packets were read (ReplayTimeline). `highlight` marks
+  // order and the flight paths when the replay's packets were read
+  // (ReplayTimeline, ReplayTracks; picking a kill moves the paths there). `highlight` marks
   // replay players who are the match's players ({ [replay id]: site id }).
   import Tag from "#lib/components/ui/tag/tag.svelte";
   import ReplayTimeline from "#lib/components/replay/ReplayTimeline.svelte";
+  import ReplayTracks from "#lib/components/replay/ReplayTracks.svelte";
   import { formatInZone } from "#lib/datetime.js";
   import { loadUnitIndex, slotImage, slotImageDirect, wikiPage } from "#lib/wt-units.js";
   import {
@@ -25,6 +27,7 @@
   const vehicleName = (unit) => names.get(unit) || unit;
 
   let open = $state({});
+  let at = $state(0); // the flight paths' moment (s)
   const TEAM_DOT = { 1: "bg-sky-500", 2: "bg-rose-500" };
   const outcome = $derived(outcomeLabel(summary));
   const facts = $derived(
@@ -165,8 +168,17 @@
         </section>
       {/each}
     </div>
+    {#if summary.tracks?.length}
+      <ReplayTracks tracks={summary.tracks} kills={summary.kills || []} duration={summary.duration} bind:at {highlight} />
+    {/if}
     {#if summary.kills?.length}
-      <ReplayTimeline kills={summary.kills} duration={summary.duration} {highlight} {vehicleName} />
+      <ReplayTimeline
+        kills={summary.kills}
+        duration={summary.duration}
+        {highlight}
+        {vehicleName}
+        onpick={summary.tracks?.length ? (t) => (at = t) : null}
+      />
     {/if}
   {/if}
 </div>

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   decodeBlk, eventPackets, isReplay, parseReplay, readPackets, readReplayHeader, replayRanges, serverReplayId, serverReplayUrl,
-  streamCompression, streamEvents, streamStart, summaryFromParts, writePackets, ReplayError,
+  readFlight, streamCompression, streamEvents, streamStart, summaryFromParts, writePackets, ReplayError,
 } from '@potato-cup/shared/wrpl.js';
 import { zstdCompressSync, zstdDecompressSync, deflateSync } from 'node:zlib';
-import { buildReplay, clientResults, encodeBlk, killStream, serverResults } from './helpers/wrpl-writer.js';
+import { buildReplay, clientResults, encodeBlk, flightPacket, killStream, serverResults } from './helpers/wrpl-writer.js';
 
 // Made-up players; the layout is the one real client and server replays have.
 const players = [
@@ -169,4 +169,46 @@ test('kills without reward packets: slots named by kill counts', () => {
   assert.deepEqual(s.kills.map((k) => [k.killer?.name ?? null, k.victim?.name]), [['Alpha', 'Bravo'], ['Bravo', 'Alpha'], ['Bravo', 'Alpha'], [null, 'Alpha']]);
   // unreadable event bytes leave the timeline out
   assert.equal(summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: Uint8Array.from([0xff, 1, 2]) }).kills, undefined);
+});
+
+// Two aircraft (slots 3 and 4, as in duelKills) flying for 60 s, 4 packets
+// a second; slot 3 respawns far away at 40 s.
+const flight = Array.from({ length: 240 }, (_, i) => {
+  const t = 30 + i / 4;
+  const back = t >= 70 ? 20000 : 0;
+  return {
+    time: t,
+    aircraft: [
+      { slot: 3, pos: [1000 + 200 * (t - 30) + back, 5000 + (t - 30), -50], weapons: [2, 0] },
+      { slot: 4, pos: [-1000 - 200 * (t - 30), 4000, 75.4] },
+    ],
+  };
+});
+
+test('flight state: positions per slot, paths per player, thinned for sending', () => {
+  assert.deepEqual(readFlight(flightPacket([{ slot: 7, pos: [1.5, 2, -3] }, { slot: 9, pos: [4, 5, 6], weapons: [3] }])), [
+    { slot: 7, pos: [1.5, 2, -3] },
+    { slot: 9, pos: [4, 5, 6] },
+  ]);
+  assert.throws(() => readFlight(flightPacket([{ slot: 7, pos: [1, 2, 3] }]).subarray(0, 10)), ReplayError);
+
+  const stream = killStream(duelKills, flight);
+  const kept = eventPackets(stream);
+  const flights = [];
+  readPackets(kept, (p) => p.type === 2 && p.time < 90 && flights.push(p.time));
+  assert.ok(flights.length >= 59 && flights.length <= 61, `about one a second: ${flights.length}`);
+
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: kept });
+  assert.deepEqual(s.tracks.map((t) => [t.name, t.team]), [['Bravo', 2], ['Alpha', 1]], 'slot 3 is Bravo, 4 is Alpha (from the kills)');
+  const bravo = s.tracks[0].points;
+  assert.deepEqual(bravo[0], [30, 1000, -50, 5000], '[t, x, z, altitude]');
+  assert.equal(bravo.filter((p) => p === null).length, 1, 'a break at the respawn');
+  assert.deepEqual(s.tracks[1].points[0], [30, -1000, 75, 4000]);
+
+  // Flight only, no kills: paths by slot, no kill list.
+  const only = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: killStream([], flight.slice(0, 8)) });
+  assert.equal(only.kills, undefined);
+  assert.deepEqual(only.tracks.map((t) => [t.slot, t.team]), [[3, null], [4, null]]);
 });
