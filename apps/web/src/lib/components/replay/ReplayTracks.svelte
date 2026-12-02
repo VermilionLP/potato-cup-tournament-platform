@@ -230,13 +230,15 @@
     zoom = 1;
   }
 
-  // Playing: 20 battle seconds a second.
+  // Playing: `rate` battle seconds a second (1× is real time).
+  const RATES = [1, 2, 5, 10, 20];
+  let rate = $state(5);
   let playing = $state(false);
   let frame = 0;
   let last = 0;
   function step(ts) {
     if (!playing) return;
-    if (last) at = Math.min(end, at + ((ts - last) / 1000) * 20);
+    if (last) at = Math.min(end, at + ((ts - last) / 1000) * rate);
     last = ts;
     if (at >= end) playing = false;
     else frame = requestAnimationFrame(step);
@@ -329,6 +331,17 @@
             class="cursor-pointer rounded-md border px-2 py-0.5 hover:bg-muted {stretch === k ? 'border-primary text-foreground' : 'border-border text-muted-foreground'}"
             aria-pressed={stretch === k}
             onclick={() => (stretch = k)}>{`×${k}`}</button
+          >
+        {/each}
+      </div>
+      <div class="flex flex-wrap items-center gap-1 text-small">
+        <span class="text-muted-foreground">播放速度</span>
+        {#each RATES as k (k)}
+          <button
+            type="button"
+            class="cursor-pointer rounded-md border px-2 py-0.5 hover:bg-muted {rate === k ? 'border-primary text-foreground' : 'border-border text-muted-foreground'}"
+            aria-pressed={rate === k}
+            onclick={() => (rate = k)}>{`${k}×`}</button
           >
         {/each}
       </div>
