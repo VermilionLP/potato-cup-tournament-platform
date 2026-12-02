@@ -18,7 +18,7 @@
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, untrack } from "svelte";
   import { loadFlightTable } from "#lib/wt-units.js";
-  import { airData, flapsLimit, attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
+  import { airData, flapsLimit, attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, modelFor, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -910,9 +910,11 @@
     if (!att) return null;
     const q = project(me.x, me.alt, me.z);
     if (q[2] < NEAR) return null;
-    const across = px * 26 * planeScale;
-    const size = camera ? Math.max(planeScale, (across * q[2]) / (FOCAL * SPAN)) : across / SPAN;
-    const m = planeModel(att, size);
+    // its own outline (F-15, Rafale, MiG-15 / 17, Yak-3, Bf 109) or a generic fighter, about as wide on screen
+    const model = modelFor(unitOf(i));
+    const across = px * 26 * planeScale * (model.span / SPAN);
+    const size = camera ? Math.max(planeScale, (across * q[2]) / (FOCAL * model.span)) : across / model.span;
+    const m = planeModel(att, size, model);
     const flat = camera ? 1 : 1 / stretch; // not stretched up with the heights
     const points = (list) => {
       const out = [];
@@ -923,8 +925,8 @@
       }
       return out.join(" ");
     };
-    const parts = { section: points(m.section), side: points(m.side), body: points(m.body), fin: points(m.fin) };
-    return Object.values(parts).every(Boolean) ? parts : null;
+    const parts = { section: points(m.section), side: points(m.side), body: points(m.body), fins: m.fins.map(points) };
+    return parts.section && parts.side && parts.body && parts.fins.every(Boolean) ? parts : null;
   }
   const pastKills = $derived(
     kills
@@ -1154,7 +1156,9 @@
                 <polygon points={pts} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px} stroke-linejoin="round" />
               {/each}
               <polygon points={shape.body} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.2} stroke-linejoin="round" />
-              <polygon points={shape.fin} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px} stroke-linejoin="round" />
+              {#each shape.fins as pts, m (m)}
+                <polygon points={pts} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px} stroke-linejoin="round" />
+              {/each}
             {:else}
               <circle cx={q[0]} cy={q[1]} r={px * 5 * planeScale} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.5} />
             {/if}

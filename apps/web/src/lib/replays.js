@@ -425,28 +425,110 @@ export function attitude(a, b, dt) {
   return { f, r: r0.map((x, i) => x * c - u0[i] * s), u: u0.map((x, i) => x * c + r0[i] * s) };
 }
 
-// A fighter seen from above, metres: [right, forward] around its middle
-// (the left half is mirrored); its fin and fuselage from the side: [up,
-// forward]; the fuselage's cross-section (what shows from behind): [right, up].
-const SIDE = [[0, 5.2], [0.55, 3], [0.95, 0.6], [0.6, -1.4], [0.25, -5], [-0.15, -5], [-0.65, -1.2], [-0.6, 2.5]];
-const SECTION = Array.from({ length: 8 }, (_, i) => [0.7 * Math.cos((i * Math.PI) / 4), 0.15 + 0.7 * Math.sin((i * Math.PI) / 4)]);
-const WING = [[0, 5.2], [0.7, 1.4], [5.6, -0.2], [5.6, -1.2], [0.7, -1.6], [0.45, -3.8], [2.2, -4.4], [2.2, -5], [0, -5]];
-const FIN = [[0, -3], [2.1, -4.5], [2.1, -5.1], [0, -5]];
+// Aircraft outlines, metres around the middle: `wing` the right half seen
+// from above, [right, forward], nose to tail (the left half is mirrored),
+// wings and tailplanes in one; `fins` [{ x: right, pts: [[up, forward], ...] }];
+// `tail` a tailplane up on the fin, { up, pts } (as `wing`);
+// `side` the fuselage from the side, [up, forward]; `section` its
+// cross-section (what shows from behind): half width, half height, how far
+// up its middle is; `span` (m). Simple shapes after the real ones (sizes
+// from their published dimensions); `GENERIC` for any other aircraft.
+const GENERIC = {
+  span: 11.2,
+  wing: [[0, 5.2], [0.7, 1.4], [5.6, -0.2], [5.6, -1.2], [0.7, -1.6], [0.45, -3.8], [2.2, -4.4], [2.2, -5], [0, -5]],
+  fins: [{ x: 0, pts: [[0, -3], [2.1, -4.5], [2.1, -5.1], [0, -5]] }],
+  side: [[0, 5.2], [0.55, 3], [0.95, 0.6], [0.6, -1.4], [0.25, -5], [-0.15, -5], [-0.65, -1.2], [-0.6, 2.5]],
+  section: [0.7, 0.7, 0.15],
+};
+export const PLANE_MODELS = {
+  generic: GENERIC,
+  // F-15: 13.05 m span, 19.4 m long; wide body with intakes, twin fins
+  f15: {
+    span: 13.05,
+    wing: [[0, 9.7], [0.55, 7.2], [0.85, 4.6], [1.75, 3.6], [1.85, 1.0], [6.52, -3.1], [6.52, -4.2], [1.95, -3.7], [1.95, -5.4], [4.35, -7.9], [4.35, -9.0], [1.6, -8.6], [1.1, -9.7], [0, -9.7]],
+    fins: [{ x: -1.6, pts: [[0, -5.7], [3.0, -8.4], [3.0, -9.5], [0, -9.3]] }, { x: 1.6, pts: [[0, -5.7], [3.0, -8.4], [3.0, -9.5], [0, -9.3]] }],
+    side: [[0, 9.7], [0.45, 7.6], [1.0, 5.6], [1.45, 4.3], [1.05, 2.4], [0.7, -9.4], [-0.3, -9.7], [-0.8, -6], [-1.0, 3], [-0.6, 6.5]],
+    section: [1.9, 0.8, 0.1],
+  },
+  // Rafale: 10.9 m span, 15.3 m long; delta wing and canards, one fin
+  rafale: {
+    span: 10.9,
+    wing: [[0, 7.6], [0.5, 5.5], [0.8, 3.4], [1.0, 2.9], [2.7, 1.7], [2.7, 1.2], [1.0, 1.4], [1.05, 0.7], [5.45, -4.5], [5.45, -5.3], [1.2, -5.5], [0.6, -7.6], [0, -7.6]],
+    fins: [{ x: 0, pts: [[0, -2.4], [3.4, -6.3], [3.4, -7.2], [0, -7.4]] }],
+    side: [[0, 7.6], [0.4, 5.5], [0.95, 4.3], [1.2, 3.0], [0.8, 0.9], [0.5, -7.4], [-0.4, -7.6], [-0.75, -3], [-0.8, 2], [-0.4, 5]],
+    section: [1.1, 0.8, 0],
+  },
+  // MiG-15: 10.08 m span, 10.1 m long; 35° swept wing, high tailplane on a big swept fin
+  mig15: {
+    span: 10.08,
+    wing: [[0, 4.8], [0.6, 4.3], [0.68, 0.9], [5.04, -2.2], [5.04, -3.3], [0.72, -1.6], [0.5, -4.0], [0.35, -5.3], [0, -5.3]],
+    fins: [{ x: 0, pts: [[0, -2.6], [2.5, -5.0], [2.6, -5.9], [0.3, -5.4]] }],
+    tail: { up: 2.0, pts: [[0, -4.6], [1.7, -5.2], [1.7, -5.7], [0, -5.6]] },
+    side: [[0, 4.8], [0.6, 4.6], [0.7, 2.6], [1.15, 1.8], [0.75, -0.2], [0.4, -5.2], [-0.3, -5.3], [-0.7, -1], [-0.65, 3.5], [-0.5, 4.6]],
+    section: [0.72, 0.75, 0],
+  },
+  // MiG-17: 9.63 m span, 11.26 m long; more sweep (45° inboard), longer
+  mig17: {
+    span: 9.63,
+    wing: [[0, 5.4], [0.6, 4.9], [0.68, 1.4], [3.0, -1.4], [4.82, -2.6], [4.82, -3.5], [0.72, -1.4], [0.5, -4.6], [0.35, -5.9], [0, -5.9]],
+    fins: [{ x: 0, pts: [[0, -3.0], [2.6, -5.7], [2.7, -6.5], [0.3, -6.0]] }],
+    tail: { up: 2.1, pts: [[0, -5.2], [1.6, -5.9], [1.6, -6.3], [0, -6.2]] },
+    side: [[0, 5.4], [0.6, 5.2], [0.7, 3.0], [1.15, 2.2], [0.75, 0.2], [0.4, -5.8], [-0.3, -5.9], [-0.7, -1], [-0.65, 3.9], [-0.5, 5.2]],
+    section: [0.72, 0.75, 0],
+  },
+  // Yak-3: 9.2 m span, 8.5 m long; tapered wing with round tips
+  yak3: {
+    span: 9.2,
+    wing: [[0, 3.0], [0.45, 2.6], [0.6, 1.8], [0.65, 1.0], [3.6, 0.6], [4.35, 0.25], [4.6, -0.2], [4.4, -0.6], [0.7, -1.0], [0.45, -3.8], [1.65, -4.5], [1.7, -5.0], [0.2, -5.3], [0, -5.5]],
+    fins: [{ x: 0, pts: [[0, -3.9], [1.5, -4.8], [1.55, -5.3], [0, -5.5]] }],
+    side: [[0, 3.0], [0.5, 2.7], [0.6, 0.2], [1.0, -0.3], [0.7, -1.8], [0.3, -5.4], [-0.2, -5.5], [-0.7, -0.5], [-0.6, 2.4]],
+    section: [0.6, 0.65, 0.1],
+  },
+  // Bf 109: 9.92 m span, 9.0 m long; squarer tips, strut-braced tailplane high on the fin
+  bf109: {
+    span: 9.92,
+    wing: [[0, 3.4], [0.5, 3.0], [0.6, 1.4], [4.6, 0.55], [4.96, 0.25], [4.96, -0.4], [4.7, -0.7], [0.65, -0.9], [0.4, -4.1], [1.6, -4.6], [1.6, -5.2], [0.2, -5.4], [0, -5.6]],
+    fins: [{ x: 0, pts: [[0, -4.2], [1.7, -5.0], [1.75, -5.5], [0, -5.6]] }],
+    side: [[0, 3.4], [0.5, 3.1], [0.6, 0.5], [0.95, 0.0], [0.65, -1.6], [0.3, -5.5], [-0.2, -5.6], [-0.75, -0.4], [-0.6, 2.6]],
+    section: [0.6, 0.7, 0.05],
+  },
+};
+
+/** Which model an aircraft (a unit id such as "f_15j_kai", "bf-109f-4") is drawn as. */
+export function modelFor(unit) {
+  const u = String(unit || "").toLowerCase().replace(/-/g, "_");
+  if (/^f_15/.test(u)) return PLANE_MODELS.f15;
+  if (/rafale/.test(u)) return PLANE_MODELS.rafale;
+  if (/^mig_15/.test(u)) return PLANE_MODELS.mig15;
+  if (/^mig_17/.test(u)) return PLANE_MODELS.mig17;
+  if (/^yak_3(?!\d)/.test(u)) return PLANE_MODELS.yak3;
+  if (/^bf_109/.test(u)) return PLANE_MODELS.bf109;
+  return GENERIC;
+}
 
 /**
  * An aircraft's outline as offsets [x, altitude, z] in metres from where it
- * is: { body (wings and tailplane), fin, side (the fuselage from the side),
- * section (its cross-section) }, from `attitude`, `size` times the real size.
+ * is: { body (wings and tailplane), fins: [polygon], side (the fuselage
+ * from the side), section (its cross-section) }, from `attitude`, `size`
+ * times the real size, as `model` (see PLANE_MODELS) or a generic fighter.
  */
-export function planeModel(att, size = 1) {
+export function planeModel(att, size = 1, model = GENERIC) {
   const at = (right, up, fwd) => [0, 1, 2].map((i) => (att.r[i] * right + att.u[i] * up + att.f[i] * fwd) * size);
-  const half = WING.map(([x, y]) => at(x, 0, y));
-  const mirror = WING.slice(1, -1).reverse().map(([x, y]) => at(-x, 0, y));
+  const half = model.wing.map(([x, y]) => at(x, 0, y));
+  const mirror = model.wing.slice(1, -1).reverse().map(([x, y]) => at(-x, 0, y));
+  const [w, h, dy] = model.section;
+  const mid = model.side.reduce((a, p) => Math.max(a, p[1]), -Infinity) * 0.12;
+  const fins = model.fins.map(({ x, pts }) => pts.map(([up, y]) => at(x, up, y)));
+  if (model.tail) {
+    const { up, pts } = model.tail;
+    fins.push([...pts.map(([x, y]) => at(x, up, y)), ...pts.slice(1, -1).reverse().map(([x, y]) => at(-x, up, y))]);
+  }
   return {
     body: [...half, ...mirror],
-    fin: FIN.map(([up, y]) => at(0, up, y)),
-    side: SIDE.map(([up, y]) => at(0, up, y)),
-    section: SECTION.map(([x, up]) => at(x, up, 0.6)),
+    fins,
+    fin: fins[0],
+    side: model.side.map(([up, y]) => at(0, up, y)),
+    section: Array.from({ length: 10 }, (_, i) => at(w * Math.cos((i * Math.PI) / 5), dy + h * Math.sin((i * Math.PI) / 5), mid)),
   };
 }
 
