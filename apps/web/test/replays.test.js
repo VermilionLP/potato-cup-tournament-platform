@@ -259,3 +259,27 @@ test("duelSeries: range, closure, nose and tail angles, who is on whose tail", a
   assert.equal(duelPair([{ team: 1, points: [] }]), null);
   assert.equal(piecesOf([[0], null, [1], [2]]).length, 2);
 });
+
+test("energySeries / energyTotals: energy height, excess power, turn rate, load factor", async () => {
+  const { energySeries, energyTotals } = await import("../src/lib/replays.js");
+  // a level circle at 100 m/s and 10°/s (radius v/ω), then a straight climb trading speed for height
+  const w = (10 * Math.PI) / 180;
+  const r = 100 / w;
+  const circle = Array.from({ length: 41 }, (_, i) => [i * 0.5, r * Math.sin(w * i * 0.5), r * (1 - Math.cos(w * i * 0.5)), 2000]);
+  const s = energySeries({ points: circle }, 0.5);
+  const mid = s[Math.floor(s.length / 2)];
+  assert.ok(Math.abs(mid.turn - 10) < 0.5, `turn ${mid.turn}`);
+  assert.ok(Math.abs(mid.speed - 360) < 5);
+  assert.ok(Math.abs(mid.ps) < 1, "level, steady: no energy change");
+  const n = Math.hypot(1, (100 * w) / 9.81);
+  assert.ok(Math.abs(mid.g - n) < 0.1, `g ${mid.g} vs ${n}`);
+  assert.ok(Math.abs(mid.es - (2000 + 100 * 100 / 19.62)) < 10);
+  // losing 20 m/s of energy height every second while turning
+  const fake = Array.from({ length: 10 }, (_, i) => ({ t: i * 0.5, speed: 300, alt: 1000, es: 0, ps: -20, turn: 15, g: 3 }));
+  const tot = energyTotals(fake, 0.5);
+  assert.equal(tot.turned, 75);
+  assert.equal(tot.turnLost, 100);
+  assert.equal(tot.efficiency, 75);
+  assert.equal(tot.sustained, 0);
+  assert.equal(tot.maxG, 3);
+});

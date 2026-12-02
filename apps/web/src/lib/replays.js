@@ -879,3 +879,116 @@ export function duelPair(tracks = []) {
   for (const i of flying) for (const j of flying) if (j > i && tracks[i].team && tracks[j].team && tracks[i].team !== tracks[j].team) return [i, j];
   return [flying[0], flying[1]];
 }
+
+// Energy: what each aircraft did with its speed and height.
+
+const G0 = 9.81;
+/**
+ * An aircraft's energy and manoeuvring every `step` seconds while it flies:
+ * [{ t, speed (km/h), alt (m), es (specific energy, m: height + v²/2g),
+ * ps (specific excess power, m/s: how fast es changes), turn (°/s, how
+ * fast the flight path turns), g (load factor) }]. Place and velocity
+ * come from a straight-line fit through the raw samples within ±`w` s
+ * (the samples' times jitter: two a fifth of a second apart can be a few
+ * metres apart, which a curve through them turns into spikes), and
+ * accelerations from the velocities ±`span` s apart.
+ */
+export function energySeries(track, step = 0.5, span = 1, w = 1) {
+  const pieces = piecesOf(track?.points);
+  const out = [];
+  for (const piece of pieces) {
+    const from = piece[0][0] + span;
+    const to = piece[piece.length - 1][0] - span;
+    if (to <= from) continue;
+    const firstAt = (t) => {
+      let lo = 0;
+      let hi = piece.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (piece[mid][0] < t) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+    // [place [x, alt, z], velocity] at t from the samples around it, or null
+    const fit = (t, ww = w) => {
+      const i0 = firstAt(t - ww);
+      let n = 0;
+      let st = 0;
+      let stt = 0;
+      const sp = [0, 0, 0];
+      const stp = [0, 0, 0];
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = i0; i < piece.length && piece[i][0] <= t + ww; i++) {
+        const p = piece[i];
+        const dt = p[0] - t;
+        const c = [p[1], p[3], p[2]];
+        n++;
+        lo = Math.min(lo, dt);
+        hi = Math.max(hi, dt);
+        st += dt;
+        stt += dt * dt;
+        for (let k = 0; k < 3; k++) (sp[k] += c[k]), (stp[k] += dt * c[k]);
+      }
+      const den = n * stt - st * st;
+      // sparse samples (straight flight): two far enough apart will do, else look wider
+      if (n < 2 || hi - lo < 0.8 || !(den > 1e-6)) return ww < 2 * w ? fit(t, 2 * w) : null;
+      const v = sp.map((_, k) => (n * stp[k] - st * sp[k]) / den);
+      const p = sp.map((_, k) => (sp[k] - v[k] * st) / n);
+      return [p, v];
+    };
+    const es = ([p, v]) => p[1] + (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) / (2 * G0);
+    for (let t = Math.ceil(from / step) * step; t <= to; t += step) {
+      const a = fit(t - span);
+      const m = fit(t);
+      const b = fit(t + span);
+      if (!a || !m || !b) continue;
+      const v = Math.hypot(...m[1]);
+      const acc = [0, 1, 2].map((i) => (b[1][i] - a[1][i]) / (2 * span));
+      const turn = v > 20 ? (angleBetween(a[1], b[1]) ?? 0) / (2 * span) : 0;
+      const g = Math.hypot(acc[0], acc[1] + G0, acc[2]) / G0;
+      const ps = (es(b) - es(a)) / (2 * span);
+      if (g > 15 || Math.abs(ps) > 300) continue; // a jump in the path, not flying
+      out.push({ t: Math.round(t * 100) / 100, speed: v * 3.6, alt: m[0][1], es: es(m), ps, turn, g });
+    }
+  }
+  return out;
+}
+
+/** Turning faster than this (°/s) counts as turning in `energyTotals`. */
+export const TURNING = 6;
+
+/**
+ * Totals over an energy series: { time, gained, lost (m of specific energy),
+ * turned (degrees while turning), turnLost (energy lost while turning),
+ * efficiency (degrees turned per 100 m lost while turning, null if none
+ * lost), sustained (share of turning time with ps ≥ −10 m/s: turning
+ * without bleeding energy), turnTime, maxG, avgSpeed, avgAlt }.
+ */
+export function energyTotals(series, step = 0.5) {
+  const out = { time: 0, gained: 0, lost: 0, turned: 0, turnLost: 0, turnTime: 0, sustainedTime: 0, maxG: 0, avgSpeed: 0, avgAlt: 0 };
+  for (const s of series) {
+    out.time += step;
+    const d = s.ps * step;
+    if (d > 0) out.gained += d;
+    else out.lost -= d;
+    if (s.turn >= TURNING) {
+      out.turnTime += step;
+      out.turned += s.turn * step;
+      if (d < 0) out.turnLost -= d;
+      if (s.ps >= -10) out.sustainedTime += step;
+    }
+    out.maxG = Math.max(out.maxG, s.g);
+    out.avgSpeed += s.speed;
+    out.avgAlt += s.alt;
+  }
+  const n = series.length || 1;
+  out.avgSpeed /= n;
+  out.avgAlt /= n;
+  return {
+    ...out,
+    efficiency: out.turnLost > 1 ? (out.turned / out.turnLost) * 100 : null,
+    sustained: out.turnTime ? out.sustainedTime / out.turnTime : null,
+  };
+}
