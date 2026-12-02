@@ -304,7 +304,7 @@ export function cameraPacket({ q, off, local, aim = [0, 0, 1], unit, zoom = 1 })
 
 /**
  * A flight state packet's data (FMSync, see packages/shared/wrpl.js):
- * aircraft: [{ slot, pos: [x, altitude, z], weapons, flaps, airbrake, euler }] (flaps
+ * aircraft: [{ slot, pos: [x, altitude, z], ammo, weapons, decoys, flaps, airbrake, euler }] (flaps
  * and airbrake 0-15), the least the game
  * writes for each (no engines, sensors or targets).
  */
@@ -317,12 +317,16 @@ export function flightPacket(aircraft) {
     w.bit(0); w.bit(0);
     w.bit(0); w.u32(0xdeadbeef); w.bit(1);
     w.bit(0); // no extra flags
-    // weapons: n extra values each (ammo 1); ammo: rounds per gun (below 64)
+    // ammo: rounds per gun (below 64), first as the game lists guns;
+    // weapons: missiles after them, n extra values each (ammo 1)
     const weapons = a.weapons || [];
     const ammo = a.ammo || [];
-    w.byte((weapons.length + ammo.length) * 2); // zigzag count
-    for (const n of weapons) { w.byte(2); w.byte(n * 2); for (let i = 0; i < n; i++) w.byte(6); }
+    // decoys: countermeasure launchers' rounds (below 64), last
+    const decoys = a.decoys || [];
+    w.byte((weapons.length + ammo.length + decoys.length) * 2); // zigzag count
     for (const n of ammo) { w.byte(n * 2); w.byte(0); }
+    for (const n of weapons) { w.byte(2); w.byte(n * 2); for (let i = 0; i < n; i++) w.byte(6); }
+    for (const n of decoys) { w.byte(n * 2); w.byte(0); }
     for (const v of a.pos) w.f32(v);
     w.u32(a.euler ?? 0); w.u32(2); // which way it points (pack_euler), its velocity
     w.align();
