@@ -283,3 +283,37 @@ test("energySeries / energyTotals: energy height, excess power, turn rate, load 
   assert.equal(tot.sustained, 0);
   assert.equal(tot.maxG, 3);
 });
+
+test("duelMerges / energyAngles: a head-on pass, both turning the same way, then one behind", async () => {
+  const { duelSeries, duelMerges, energyAngles, angleAdvantage, energySeries } = await import("../src/lib/replays.js");
+  // A flies north, B south, 200 m apart sideways; they pass at t = 10 and both turn right (clockwise): two circles
+  const turnRight = (x0, z0, heading, from, to, rate) =>
+    Array.from({ length: (to - from) * 2 + 1 }, (_, i) => {
+      const t = from + i / 2;
+      const dt = Math.max(0, t - 10);
+      const h = heading + ((rate * Math.PI) / 180) * dt;
+      // straight until 10 s, then a circle of radius v/ω
+      const v = 150;
+      const w = (rate * Math.PI) / 180;
+      const before = Math.min(t, 10);
+      const sx = x0 + v * Math.sin(heading) * before;
+      const sz = z0 + v * Math.cos(heading) * before;
+      const r = v / w;
+      return [t, sx + r * (Math.cos(heading) - Math.cos(h)), sz + r * (Math.sin(h) - Math.sin(heading)), 3000];
+    });
+  const a = { id: "1", team: 1, points: turnRight(0, -1500, 0, 0, 30, 15) };
+  const b = { id: "2", team: 2, points: turnRight(200, 1500, Math.PI, 0, 30, 15) };
+  const s = duelSeries(a, b, 0.5);
+  const m = duelMerges(s, energySeries(a), energySeries(b));
+  assert.equal(m.length, 1);
+  assert.ok(Math.abs(m[0].t - 10) <= 1, `merge at ${m[0].t}`);
+  assert.ok(m[0].cross > 170);
+  assert.equal(m[0].kind, "two");
+  assert.ok(m[0].turn.a > 100 && m[0].turn.b > 100);
+  // angle advantage: right behind and pointing at it is +180, head on 0
+  assert.equal(angleAdvantage({ a: { ata: 0, aot: 0 }, b: { ata: 180, aot: 180 } }), 180);
+  assert.equal(angleAdvantage({ a: { ata: 0, aot: 180 }, b: { ata: 0, aot: 180 } }), 0);
+  const ea = energyAngles(s, energySeries(a), energySeries(b), 0.5);
+  assert.ok(ea.points.length > 10);
+  assert.ok(ea.time.even > 0, "same speed and height, head on: even");
+});

@@ -8,7 +8,7 @@
   // round the moment is in.
   import { clockLabel, energySeries, energyTotals, trackRounds, TURNING } from "#lib/replays.js";
 
-  let { tracks = [], duration = null, at = $bindable(0), highlight = {} } = $props();
+  let { tracks = [], duration = null, at = $bindable(0), highlight = {}, bare = false } = $props();
 
   const STEP = 0.5;
   const nameOf = (t) => (t.name ? (highlight[t.id] && highlight[t.id] !== t.name ? `${t.name}（${highlight[t.id]}）` : t.name) : `#${t.slot}`);
@@ -140,9 +140,9 @@
 </script>
 
 {#if planes.length}
-  <section class="rounded-xl border border-border bg-card/40">
+  <section class={bare ? "" : "rounded-xl border border-border bg-card/40"}>
     <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
-      <span class="text-sm font-bold text-foreground">能量机动</span>
+      <span class="text-sm font-bold text-foreground">{bare ? "" : "能量机动"}</span>
       <span class="flex flex-wrap gap-x-3 gap-y-0.5 text-small text-muted-foreground">
         {#each planes as p (p.t.id ?? p.t.slot)}
           <span class="flex items-center gap-1"><span class="h-2 w-2 rounded-full" style="background:{p.color}"></span>{nameOf(p.t)}</span>
