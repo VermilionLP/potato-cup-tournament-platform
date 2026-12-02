@@ -199,6 +199,19 @@ test('flight state: positions per slot, paths per player, sent compactly', () =>
     { slot: 9, pos: [4, 5, 6], ammo: [1], flaps: 0, airbrake: 0, euler: 0 },
   ]);
   assert.throws(() => readFlight(flightPacket([{ slot: 7, pos: [1, 2, 3] }]).subarray(0, 10)), ReplayError);
+  // older replays (2026, version 101374): each weapon its rounds alone, no countermeasures byte
+  const older = flightPacket([{ slot: 2, pos: [3297, 1497, 2797], ammo: [60, 60, 30, 30] }, { slot: 3, pos: [1, 2, 3], ammo: [60, 60, 30, 30] }], { old: true });
+  assert.deepEqual(readFlight(older, true).map((a) => [a.slot, a.ammo, a.pos]), [[2, [60, 60, 30, 30], [3297, 1497, 2797]], [3, [60, 60, 30, 30], [1, 2, 3]]]);
+  assert.throws(() => readFlight(older), ReplayError, 'not in the newer layout');
+  const oldEvents = streamEvents(writePackets([{ type: 2, time: 1, data: older }, { type: 2, time: 1.25, data: older }]));
+  assert.deepEqual(oldEvents.flight.map((f) => [f.time, f.slot, f.ammo.length]), [[1, 2, 4], [1, 3, 4], [1.25, 2, 4], [1.25, 3, 4]], 'the stream finds the older layout');
+  // older still (2025, version 101301): no sensors byte either; kills with a 2-byte compressed id
+  const oldest = flightPacket([{ slot: 1, pos: [-19975, 1501, 7333], ammo: [55, 55, 10, 10] }], { old: 2 });
+  assert.deepEqual(readFlight(oldest, 2).map((a) => [a.slot, a.ammo, a.pos]), [[1, [55, 55, 10, 10], [-19975, 1501, 7333]]]);
+  const oldestStream = killStream([{ time: 68.13, killer: 2, victim: 3, team: 1, vehicle: 'j2m2', weapon: 'he_frag_t', shortId: true }], [{ time: 60, aircraft: [{ slot: 1, pos: [-19975, 1501, 7333], ammo: [55, 55, 10, 10] }] }]);
+  const oldestEvents = streamEvents(oldestStream);
+  assert.deepEqual(oldestEvents.kills.map((k) => [k.killer, k.victim, k.vehicle, k.weapon]), [[2, 3, 'j2m2', 'he_frag_t']]);
+  assert.deepEqual(streamEvents(writePackets([{ type: 2, time: 1, data: oldest }])).flight.map((f) => [f.slot, f.pos]), [[1, [-19975, 1501, 7333]]]);
 
   const hits = [{ time: 40, victim: 4 }, { time: 41, victim: 4 }, { time: 42.5, victim: 3 }, { time: 80, victim: 4 }];
   const stream = killStream(duelKills, flight, hits);
@@ -220,6 +233,10 @@ test('flight state: positions per slot, paths per player, sent compactly', () =>
   assert.deepEqual(s.tracks.map((t) => [t.shots, t.hitsTaken]), [[25, 1], [undefined, 3]], 'rounds fired from the ammo (not the refill), hits by the slot hit');
   assert.deepEqual(s.tracks[0].decoys, { load: [30, 30], drops: [[51, 1], [52, 3], [53, 1]] }, 'decoys apart from the guns, not counted as shots');
   assert.equal(s.tracks[1].decoys, undefined);
+  assert.deepEqual(s.tracks[0].stores, { load: 2, left: [[30, 2]] }, 'missiles: the weapons of a round or two after the guns');
+  assert.deepEqual(s.tracks[0].rounds.left.slice(0, 3), [[30, 60], [31, 59], [32, 58]], 'gun rounds left as they change');
+  assert.equal(s.tracks[0].rounds.load, 60);
+  assert.ok(s.tracks[0].rounds.left.some(([t, n]) => t >= 70 && n === 60), 'full again after the respawn');
 
   // Flight only, no kills: paths by slot, no kill list.
   const only = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: killStream([], flight.slice(0, 8)) });

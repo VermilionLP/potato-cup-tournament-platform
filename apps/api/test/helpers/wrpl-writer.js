@@ -182,7 +182,8 @@ export function killStream(kills, flight = [], hits = [], weapons = [], cameras 
     const veh = [...enc.encode(k.vehicle)];
     const weapon = [...enc.encode(k.weapon)];
     push(4, k.time, [
-      0x00, 0x02, 0x58, 0x58, 0xf0, 0x35, 0x00, 0xfe, 0xff, 0x07, (k.team ?? 0) + 1, 0x00, 0x00, 0x00, veh.length, ...veh,
+      // the compressed id: fe ff 07, or in older replays (`shortId`) fe 3f
+      0x00, 0x02, 0x58, 0x58, 0xf0, 0x35, 0x00, ...(k.shortId ? [0xfe, 0x3f] : [0xfe, 0xff, 0x07]), (k.team ?? 0) + 1, 0x00, 0x00, 0x00, veh.length, ...veh,
       ...u16(k.killer ?? 0xffff), ...u16(k.victim ?? 0xffff), 0xff, 0xff, 0xff, 0xff,
       ...offGrid([0x06, 0x00, 0x00, weapon.length, ...weapon, 0, 0, 0], 1),
     ]);
@@ -306,9 +307,13 @@ export function cameraPacket({ q, off, local, aim = [0, 0, 1], unit, zoom = 1 })
  * A flight state packet's data (FMSync, see packages/shared/wrpl.js):
  * aircraft: [{ slot, pos: [x, altitude, z], ammo, weapons, decoys, flaps, airbrake, euler }] (flaps
  * and airbrake 0-15), the least the game
- * writes for each (no engines, sensors or targets).
+ * writes for each (no engines, sensors or targets). `old`: the layout of
+ * older replays: 1 (version 101374) rounds alone per weapon, no
+ * countermeasures byte; 2 (101301) no sensors byte either.
+ * @param {any[]} aircraft
+ * @param {{ old?: number | boolean }} [opts]
  */
-export function flightPacket(aircraft) {
+export function flightPacket(aircraft, { old = false } = {}) {
   const w = new BitWriter();
   for (const a of aircraft) {
     w.bit(1); // slot written out
@@ -324,7 +329,7 @@ export function flightPacket(aircraft) {
     // decoys: countermeasure launchers' rounds (below 64), last
     const decoys = a.decoys || [];
     w.byte((weapons.length + ammo.length + decoys.length) * 2); // zigzag count
-    for (const n of ammo) { w.byte(n * 2); w.byte(0); }
+    for (const n of ammo) { w.byte(n * 2); if (!old) w.byte(0); }
     for (const n of weapons) { w.byte(2); w.byte(n * 2); for (let i = 0; i < n; i++) w.byte(6); }
     for (const n of decoys) { w.byte(n * 2); w.byte(0); }
     for (const v of a.pos) w.f32(v);
@@ -332,8 +337,8 @@ export function flightPacket(aircraft) {
     w.align();
     w.bytes([((a.flaps || 0) << 4) | 8, 8, (a.airbrake || 0) | 0x20, 4, 5, 6, 7]); // state: flaps, airbrake
     w.byte(0); // engines
-    w.byte(0); // sensors
-    w.byte(0); // countermeasures
+    if (Number(old) < 2) w.byte(0); // sensors
+    if (!old) w.byte(0); // countermeasures
     for (let i = 0; i < 4; i++) w.bit(0); // targets
     w.bit(0); w.bit(0);
   }

@@ -737,11 +737,12 @@ export function eventPackets(stream, onProgress = null) {
   const kept = [...kills, ...near].sort((a, b) => a.time - b.time).filter(fits);
   kept.push(...hits.filter(fits));
   const read = [];
+  const readFlightPacket = flightReader();
   for (let i = 0; i < flight.length; i++) {
     const pk = flight[i];
     if (i % 2000 === 0) tell(0.7 + (i / flight.length) * 0.2);
     try {
-      const aircraft = readFlight(pk.data);
+      const aircraft = readFlightPacket(pk.data);
       if (aircraft.length) read.push({ time: pk.time, aircraft });
     } catch {
       // a flight packet laid out differently: skipped
@@ -803,11 +804,21 @@ function readKill({ time, data }) {
   const d = data;
   if (d.length < 20) return null;
   const v = viewOf(d);
-  const len = d[14];
-  let p = 15 + len;
-  if (p + 8 > d.length) return null;
-  const vehicle = utf8.decode(d.subarray(15, p));
-  if (!/^[\w-]+$/.test(vehicle)) return null;
+  // the vehicle's name (length + name) is at 14 after a 3-byte compressed id
+  // (fe ff 07); older replays (2025, version 101301) have a 2-byte one
+  // (fe 3f), so it is one byte earlier there: found by its look
+  let at = -1;
+  for (const o of [14, 13, 15, 12, 16]) {
+    const n = d[o];
+    if (n >= 2 && n <= 64 && o + 1 + n + 8 <= d.length && /^[\w-]+$/.test(utf8.decode(d.subarray(o + 1, o + 1 + n)))) {
+      at = o;
+      break;
+    }
+  }
+  if (at < 0) return null;
+  const len = d[at];
+  let p = at + 1 + len;
+  const vehicle = utf8.decode(d.subarray(at + 1, p));
   const slot = (o) => {
     const s = v.getUint16(o, true);
     return s === 0xffff ? null : s;
@@ -817,7 +828,7 @@ function readKill({ time, data }) {
   p += 8;
   let weapon = firstName(shiftBits(d, p, 1));
   for (let bits = 2; !weapon && bits < 8; bits++) weapon = firstName(shiftBits(d, p, bits));
-  return { time: Math.round(time * 100) / 100, killer, victim, team: d[10] ? d[10] - 1 : null, vehicle, weapon: weapon || null };
+  return { time: Math.round(time * 100) / 100, killer, victim, team: d[at - 4] ? d[at - 4] - 1 : null, vehicle, weapon: weapon || null };
 }
 
 /**
@@ -837,6 +848,7 @@ export function streamEvents(stream) {
   const ammo = new Map();
   const views = [];
   const cameras = [];
+  const readFlightPacket = flightReader();
   readPackets(stream, (pk) => {
     if (pk.type === PKT_CAMERA) {
       const c = readCameraData(pk.data);
@@ -854,7 +866,7 @@ export function streamEvents(stream) {
     }
     if (pk.type === PKT_FLIGHT) {
       try {
-        for (const a of readFlight(pk.data)) flight.push({ time: pk.time, ...a });
+        for (const a of readFlightPacket(pk.data)) flight.push({ time: pk.time, ...a });
       } catch {
         // a flight packet laid out differently: skipped
       }
@@ -898,7 +910,8 @@ function holdsId(b, id) {
  * there was none or the slot could not be named: then { slot, team }),
  * and the flight paths: `summary.tracks` = [{ id, name, team (or slot),
  * points: [[t, x, z, altitude] | null between pieces], attitude: [[t,
- * heading, pitch, bank]], shots, firing:
+ * heading, pitch, bank]], shots, rounds / stores ({ load, left: [[t, n]] }:
+ * gun rounds, and missiles / bombs / rockets, left; see `loadsOf`), firing:
  * [[from, to]], controls, hitsTaken, camera ([[t, heading, pitch,
  * bank]] the way their camera looked: the recorder's, or everyone's in a
  * spectator's replay, see `cameraOf`) }], and `summary.weapons` = [{ by
@@ -961,6 +974,7 @@ export function addKills(summary, events) {
   const shots = shotsOf(events.flight || [], guns);
   const firing = firingOf(events.flight || [], guns);
   const decoys = decoysOf(events.flight || [], guns);
+  const loads = loadsOf(events.flight || [], guns);
   const hits = events.hits || [];
   if (tracks.size) {
     summary.tracks = [...tracks].sort((a, b) => a[0] - b[0]).map(([slot, points]) => {
@@ -969,6 +983,8 @@ export function addKills(summary, events) {
       if (shots.get(slot)) t.shots = shots.get(slot);
       if (firing.get(slot)) t.firing = firing.get(slot);
       if (decoys.get(slot)) t.decoys = decoys.get(slot);
+      if (loads.get(slot)?.rounds) t.rounds = loads.get(slot).rounds;
+      if (loads.get(slot)?.stores) t.stores = loads.get(slot).stores;
       const attitude = attitudesOf(events.flight || [], slot);
       if (attitude) t.attitude = attitude;
       const controls = controlsOf(events.flight || [], slot);
@@ -1240,10 +1256,50 @@ function skipTarget(bs) {
 }
 
 /**
- * The aircraft in a flight state packet's data: [{ slot, pos: [x,
- * altitude, z] }] (metres). Throws for data it cannot follow.
+ * A reader of a stream's flight packets that finds which layout they use
+ * (see `readFlight`): the one that last read a packet with aircraft, the
+ * others when it cannot. Throws as `readFlight` does when none can.
  */
-export function readFlight(data) {
+function flightReader() {
+  let layout = 0;
+  return (data) => {
+    let first;
+    try {
+      first = readFlight(data, layout);
+      if (first.length) return first;
+    } catch (e) {
+      first = e;
+    }
+    for (const other of FLIGHT_LAYOUTS) {
+      if (other === layout) continue;
+      try {
+        const got = readFlight(data, other);
+        if (got.length) {
+          layout = other;
+          return got;
+        }
+      } catch {
+        // not this one
+      }
+    }
+    if (first instanceof Error) throw first;
+    return first;
+  };
+}
+const FLIGHT_LAYOUTS = [0, 1, 2];
+
+/**
+ * The aircraft in a flight state packet's data: [{ slot, pos: [x,
+ * altitude, z] }] (metres). Throws for data it cannot follow. `layout`:
+ * 0 now; 1 (or true) replays before version 101404 or so (a 2026 Kursk duel
+ * at 101374), where each weapon is its rounds alone, without the count of
+ * values after it, and there is no countermeasures byte after the sensors;
+ * 2 older still (101301, a Sinai duel), without the sensors byte either.
+ * @param {Uint8Array} data
+ * @param {number | boolean} [layout]
+ */
+export function readFlight(data, layout = 0) {
+  const old = layout === true ? 1 : layout || 0;
   // the packet's first byte belongs to its header (see above)
   const bs = new Bits(bytesOf(data).subarray(1));
   const out = [];
@@ -1266,6 +1322,7 @@ export function readFlight(data) {
     const ammo = [];
     for (let i = 0; i < weapons; i++) {
       ammo.push(bs.zigzag());
+      if (old) continue;
       const k = bs.zigzag();
       for (let j = 0; j < k; j++) bs.zigzag();
     }
@@ -1293,11 +1350,11 @@ export function readFlight(data) {
       if (bs.bit()) bs.skip(8);
       bs.skip(16);
     }
-    const sensors = bs.u8();
+    const sensors = old >= 2 ? 0 : bs.u8();
     if (sensors > 4) throw new ReplayError('飞行数据损坏（传感器）');
     for (let i = 0; i < sensors; i++) skipSensor(bs);
     if (sensors) bs.skip(8);
-    const flares = bs.u8();
+    const flares = old ? 0 : bs.u8();
     if (flares > 2) throw new ReplayError('飞行数据损坏（干扰弹）');
     bs.skip(flares * 16 + (flares ? 8 : 0));
     const targets = bs.bits(4);
@@ -1485,6 +1542,41 @@ function decoysOf(flight, guns = gunsOf(flight)) {
     if (n) out.get(f.slot).drops.push([Math.round(f.time * 100) / 100, n]);
   }
   for (const [slot, d] of out) if (!d.drops.length) out.delete(slot);
+  return out;
+}
+
+/**
+ * What each slot had left, per sample where it changed: Map slot →
+ * { rounds: { load, left: [[t, n]] } (its guns' rounds, all together),
+ * stores: { load, left: [[t, n]] } (missiles, bombs and rockets: the
+ * weapons of a few rounds after the guns, one per pylon) }, either missing
+ * when it had none. Going back up is a respawn (or a rearm).
+ */
+function loadsOf(flight, guns = gunsOf(flight)) {
+  const most = ammoMost(flight);
+  const out = new Map();
+  const kinds = new Map();
+  for (const [slot, m] of most) {
+    const g = guns.get(slot) || new Set();
+    const store = m.flatMap((n, i) => (!g.has(i) && n > 0 && n <= GUN_ROUNDS ? [i] : []));
+    kinds.set(slot, { gun: [...g], store });
+    const o = {};
+    if (g.size) o.rounds = { load: [...g].reduce((a, i) => a + m[i], 0), left: [] };
+    if (store.length) o.stores = { load: store.reduce((a, i) => a + m[i], 0), left: [] };
+    out.set(slot, o);
+  }
+  for (const f of flight) {
+    const k = kinds.get(f.slot);
+    if (!k || !f.ammo?.length) continue;
+    const o = out.get(f.slot);
+    const t = Math.round(f.time * 100) / 100;
+    for (const [key, list] of [['rounds', k.gun], ['stores', k.store]]) {
+      if (!o[key]) continue;
+      const n = list.reduce((a, i) => a + (f.ammo[i] || 0), 0);
+      const left = o[key].left;
+      if (!left.length || left[left.length - 1][1] !== n) left.push([t, n]);
+    }
+  }
   return out;
 }
 
