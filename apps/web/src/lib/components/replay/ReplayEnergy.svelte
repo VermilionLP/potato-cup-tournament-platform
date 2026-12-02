@@ -50,10 +50,11 @@
   let width = $state(640);
   const PAD = 44;
   const PH = 64;
-  const GAP = 16;
+  const GAP = 22;
   const PANELS = ["es", "ps", "turn", "g"];
-  const topOf = (i) => 6 + i * (PH + GAP);
-  const height = PANELS.length * (PH + GAP) + 10;
+  // each panel's name sits above it, clear of the curves
+  const topOf = (i) => 16 + i * (PH + GAP);
+  const height = topOf(PANELS.length) - GAP + 8;
   const xOf = (t) => PAD + ((t - t0) / (t1 - t0)) * Math.max(1, width - PAD - 8);
   const tOf = (x) => t0 + ((x - PAD) / Math.max(1, width - PAD - 8)) * (t1 - t0);
 
@@ -152,7 +153,7 @@
     </header>
 
     <div class="grid gap-3 px-3 pt-2 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div bind:clientWidth={width}>
+      <div class="min-w-0" bind:clientWidth={width}>
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <svg
           {width}
@@ -174,7 +175,7 @@
               {@const y = topOf(i) + PH - (TURNING / range.turn[1]) * PH}
               <line x1={PAD} x2={width - 8} y1={y} y2={y} class="stroke-border" stroke-width="1" stroke-dasharray="4 3" />
             {/if}
-            <text x={width - 12} y={topOf(i) + 10} text-anchor="end" class="fill-muted-foreground text-[10px]">{LABEL[key]}</text>
+            <text x={width - 8} y={topOf(i) - 5} text-anchor="end" class="fill-muted-foreground text-[10px]">{LABEL[key]}</text>
             {#each shown as p (p.t.id ?? p.t.slot)}
               <path d={line(p.part, key, i)} fill="none" stroke={p.color} stroke-width="1.5" />
             {/each}

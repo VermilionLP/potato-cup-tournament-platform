@@ -86,7 +86,7 @@
   // each panel's top, in the order shown
   const top = $derived.by(() => {
     const out = { bands: 0, range: 0, closure: 0, angle: 0, de: 0, da: 0 };
-    let y = H.bands + 6;
+    let y = H.bands + GAP;
     for (const k of panels) {
       out[k] = y;
       y += H[k] + GAP;
@@ -259,7 +259,9 @@
         </div>
       {/if}
 
-      <div class="px-3 pb-1 pt-2" bind:clientWidth={width}>
+      <!-- the padding is outside the measured box, so the chart fits the card -->
+      <div class="px-3 pb-1 pt-2">
+       <div bind:clientWidth={width}>
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <svg
           {width}
@@ -278,7 +280,7 @@
           {/each}
           <text x={PAD - 6} y={top.bands + 11} text-anchor="end" class="fill-muted-foreground text-[10px]">占位</text>
           {#each shownMerges as m (m.t)}
-            <path d="M{xOf(m.t)},{top[panels[0]]} l-4,-5 h8 z" class="fill-foreground" opacity="0.7"><title>交会 {clockLabel(m.t)}</title></path>
+            <path d="M{xOf(m.t)},{top.bands + H.bands + 6} l-4,-5 h8 z" class="fill-foreground" opacity="0.7"><title>交会 {clockLabel(m.t)}</title></path>
           {/each}
 
           {#if has("range")}
@@ -287,7 +289,7 @@
             <line x1={PAD} x2={width - 8} y1={top.range + H.range * (1 - f)} y2={top.range + H.range * (1 - f)} class="stroke-border" stroke-width="1" />
             <text x={PAD - 6} y={top.range + H.range * (1 - f) + 3} text-anchor="end" class="num fill-muted-foreground text-[10px]">{+(rangeMax * f).toFixed(2)}</text>
           {/each}
-          <text x={width - 12} y={top.range + 10} text-anchor="end" class="fill-muted-foreground text-[10px]">距离 km</text>
+          <text x={width - 8} y={top.range - 4} text-anchor="end" class="fill-muted-foreground text-[10px]">距离 km</text>
           <path d={rangePath} fill="none" class="stroke-foreground" stroke-width="1.5" />
           {/if}
 
@@ -297,7 +299,7 @@
             <line x1={PAD} x2={width - 8} y1={top.closure + (H.closure / 2) * (1 - f)} y2={top.closure + (H.closure / 2) * (1 - f)} class="stroke-border" stroke-width="1" stroke-dasharray={f === 0 ? "" : "2 3"} />
             <text x={PAD - 6} y={top.closure + (H.closure / 2) * (1 - f) + 3} text-anchor="end" class="num fill-muted-foreground text-[10px]">{closeMax * f}</text>
           {/each}
-          <text x={width - 12} y={top.closure + 10} text-anchor="end" class="fill-muted-foreground text-[10px]">接近速度 km/h（正为接近）</text>
+          <text x={width - 8} y={top.closure - 4} text-anchor="end" class="fill-muted-foreground text-[10px]">接近速度 km/h（正为接近）</text>
           <path d={closePath} fill="none" class="stroke-foreground" stroke-width="1.5" />
           {/if}
 
@@ -307,7 +309,7 @@
             <line x1={PAD} x2={width - 8} y1={top.angle + H.angle * (1 - v / 180)} y2={top.angle + H.angle * (1 - v / 180)} class="stroke-border" stroke-width="1" stroke-dasharray={v === OFFENSIVE.nose ? "4 3" : ""} />
             <text x={PAD - 6} y={top.angle + H.angle * (1 - v / 180) + 3} text-anchor="end" class="num fill-muted-foreground text-[10px]">{v}°</text>
           {/each}
-          <text x={width - 12} y={top.angle + 10} text-anchor="end" class="fill-muted-foreground text-[10px]">机头偏离对方（越低越对准）</text>
+          <text x={width - 8} y={top.angle - 4} text-anchor="end" class="fill-muted-foreground text-[10px]">机头偏离对方（越低越对准）</text>
           <path d={ataA} fill="none" stroke={colorA} stroke-width="1.5" />
           <path d={ataB} fill="none" stroke={colorB} stroke-width="1.5" />
           {/if}
@@ -319,14 +321,17 @@
             <clipPath id="duel-up-da"><rect x="0" y={top.da} width={width} height={H.da / 2} /></clipPath>
             <clipPath id="duel-dn-da"><rect x="0" y={top.da + H.da / 2} width={width} height={H.da / 2} /></clipPath>
           </defs>
-          {#each has("de") ? [{ key: "de", d: deArea, max: deMax, label: "能量优势 m（上方是前者多）" }, { key: "da", d: daArea, max: 180, label: "角度优势 °（上方是前者占优）" }] : [] as { key, d, max, label } (key)}
+          {#each has("de") ? [{ key: "de", d: deArea, max: deMax, label: "能量优势 m", moreA: `${nameOf(A)} 多`, moreB: `${nameOf(B)} 多` }, { key: "da", d: daArea, max: 180, label: "角度优势 °", moreA: `${nameOf(A)} 占优`, moreB: `${nameOf(B)} 占优` }] : [] as { key, d, max, label, moreA, moreB } (key)}
             {#each [-1, 0, 1] as f (f)}
               <line x1={PAD} x2={width - 8} y1={top[key] + (H[key] / 2) * (1 - f)} y2={top[key] + (H[key] / 2) * (1 - f)} class="stroke-border" stroke-width="1" stroke-dasharray={f === 0 ? "" : "2 3"} />
               <text x={PAD - 6} y={top[key] + (H[key] / 2) * (1 - f) + 3} text-anchor="end" class="num fill-muted-foreground text-[10px]">{max * f}</text>
             {/each}
             <path {d} fill={colorA} opacity="0.55" clip-path="url(#duel-up-{key})" />
             <path {d} fill={colorB} opacity="0.55" clip-path="url(#duel-dn-{key})" />
-            <text x={width - 12} y={top[key] + 10} text-anchor="end" class="fill-muted-foreground text-[10px]">{label}</text>
+            <!-- which colour is which: A's above the middle line, B's below -->
+            <text x={width - 8} y={top[key] - 4} text-anchor="end" class="fill-muted-foreground text-[10px]"
+              ><tspan>{label}</tspan><tspan dx="8" fill={colorA}>■</tspan><tspan dx="3">{moreA}</tspan><tspan dx="8" fill={colorB}>■</tspan><tspan dx="3">{moreB}</tspan></text
+            >
           {/each}
 
           <!-- time -->
@@ -337,6 +342,7 @@
             <line x1={xOf(at)} x2={xOf(at)} y1="0" y2={height - 14} class="stroke-primary" stroke-width="1.5" />
           {/if}
         </svg>
+       </div>
       </div>
 
       {#if view === "advantage" && ea.points.length}
@@ -351,8 +357,8 @@
               <line y1={Q / 2} y2={Q / 2} x1="0" x2={Q} class="stroke-border" />
               <path d={qPath} fill="none" class="stroke-foreground" stroke-width="1" opacity="0.45" />
               {#if qNow}<circle cx={qx(qNow.da)} cy={qy(qNow.de)} r="5" class="fill-primary" />{/if}
-              <text x={Q - 4} y="12" text-anchor="end" class="fill-muted-foreground text-[9px]">角度 → 前者</text>
-              <text x="4" y="12" class="fill-muted-foreground text-[9px]">{`能量 ↑ 前者（±${deMax} m）`}</text>
+              <text x="4" y="12" class="fill-muted-foreground text-[9px]"><tspan>{`能量 ↑（±${deMax} m）`}</tspan><tspan dx="4" fill={colorA}>{nameOf(A)}</tspan></text>
+              <text x={Q - 4} y={Q - 6} text-anchor="end" class="fill-muted-foreground text-[9px]"><tspan>角度 →</tspan><tspan dx="4" fill={colorA}>{nameOf(A)}</tspan></text>
             </svg>
             <div class="space-y-1 text-small text-muted-foreground">
               {#each [
@@ -367,7 +373,7 @@
                   <div class="h-1.5 rounded bg-muted"><div class="h-1.5 rounded {q.color ? '' : 'bg-muted-foreground/50'}" style="width:{eaTotal ? (ea.time[q.k] / eaTotal) * 100 : 0}%;{q.color ? `background:${q.color}` : ''};opacity:{q.k === 'both' || q.k === 'none' ? 1 : 0.55}"></div></div>
                 </div>
               {/each}
-              <p class="pt-1">角度优势：机头更对准对方、更靠近对方机尾的一方为正，满分 ±180°。能量优势是能量高度差。右上角是前者两样都占，左下角是后者两样都占；另外两格是一方拿能量、一方拿角度，看谁最后把它换成了占位。</p>
+              <p class="pt-1">{`角度优势：机头更对准对方、更靠近对方机尾的一方占优，满分 ±180°。能量优势是能量高度差。越往右上越是${nameOf(A)}占优，越往左下越是${nameOf(B)}；另外两格是一方拿能量、一方拿角度，看谁最后把它换成了占位。`}</p>
             </div>
           </div>
         </div>
