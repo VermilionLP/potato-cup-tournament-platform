@@ -205,3 +205,39 @@ export function weaponLabel(id) {
     .map((t) => t.toUpperCase().replace(/^([A-Z]+)(\d)/, "$1-$2"))
     .join("-");
 }
+
+/**
+ * The rounds of a battle played as several rounds in one game (custom
+ * battles: every aircraft is put back at its spawn together when a round
+ * ends), found from the flight paths (summary.tracks): a round starts when
+ * most aircraft start a new piece of path within a few seconds of each
+ * other. [{ n, start, end }] in seconds (`end` of the last: `duration`);
+ * one round for an ordinary battle, none without paths.
+ */
+export function trackRounds(tracks = [], duration = null) {
+  const starts = [];
+  let flying = 0;
+  tracks.forEach((t, i) => {
+    let prev = null;
+    let any = false;
+    for (const p of t.points || []) {
+      if (p && !prev) starts.push({ time: p[0], track: i });
+      if (p) any = true;
+      prev = p;
+    }
+    if (any) flying++;
+  });
+  if (!starts.length) return [];
+  starts.sort((a, b) => a.time - b.time);
+  const need = Math.max(2, Math.ceil(flying * 0.6));
+  const begins = [];
+  for (let i = 0; i < starts.length; ) {
+    let j = i;
+    while (j + 1 < starts.length && starts[j + 1].time - starts[i].time <= 3) j++;
+    const group = starts.slice(i, j + 1);
+    if (!begins.length || new Set(group.map((s) => s.track)).size >= need) begins.push(group[0].time);
+    i = j + 1;
+  }
+  const last = Math.max(Number(duration) || 0, ...tracks.flatMap((t) => (t.points || []).filter(Boolean).map((p) => p[0])));
+  return begins.map((start, i) => ({ n: i + 1, start, end: begins[i + 1] ?? last }));
+}
