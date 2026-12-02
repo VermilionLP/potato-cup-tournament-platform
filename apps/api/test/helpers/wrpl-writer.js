@@ -165,7 +165,7 @@ const u16 = (n) => [n & 0xff, n >> 8];
  * packet holding their user id, plus some noise packets:
  * kills: [{ time (s), killer: slot | null, victim: slot | null, team, vehicle, weapon, killerId }].
  */
-export function killStream(kills, flight = [], hits = [], weapons = []) {
+export function killStream(kills, flight = [], hits = [], weapons = [], cameras = []) {
   const packets = [];
   const push = (type, time, data) => packets.push({ type, time, data: Uint8Array.from(data) });
   push(1, 0, [0]);
@@ -175,6 +175,7 @@ export function killStream(kills, flight = [], hits = [], weapons = []) {
   }
   for (const f of flight) push(2, f.time, flightPacket(f.aircraft));
   for (const w of weapons) push(4, w.time, weaponPacket(w.list));
+  for (const c of cameras) push(4, c.time, cameraPacket(c));
   for (const k of kills) {
     const veh = [...enc.encode(k.vehicle)];
     const weapon = [...enc.encode(k.weapon)];
@@ -275,6 +276,19 @@ export function weaponPacket(list) {
     len.push((n & 0x7f) | 0x80);
   }
   return Uint8Array.from([0x00, 0x02, 0x58, 0xdb, 0xf0, ...len, ...body]);
+}
+
+/**
+ * A camera MPI packet's data (message d043, see readCamera in
+ * packages/shared/wrpl.js): q [x, y, z, w], off (from the aircraft, world
+ * axes), local (the same in the aircraft's axes).
+ */
+export function cameraPacket({ q, off, local, zoom = 1 }) {
+  const out = new Uint8Array(5 + 66);
+  out.set([0x00, 0xab, 0x16, 0x43, 0xd0, 0x3f, 0x00, 0xfe, 0x01]);
+  const v = new DataView(out.buffer);
+  [...q, ...off, zoom, ...local, 0, 0, 1].forEach((x, i) => v.setFloat32(9 + i * 4, x, true));
+  return out;
 }
 
 /**

@@ -175,3 +175,15 @@ test('eulerAxes / attitudeAt: the replay\'s own heading, pitch and bank', async 
   assert.ok(Math.abs(mid.u[1] - Math.cos(Math.PI / 6)) < 0.01, `half way through the roll: ${mid.u}`);
   assert.ok(near(attitudeAt(list, 11.2).u, banked.u));
 });
+
+test('cameraAt: the player\'s look between samples, none across a gap', async () => {
+  const { cameraAt, eulerAxes } = await import('#lib/replays.js');
+  const list = [[10, 0, 0, 0], [10.5, 30, 0, 0], [11, 60, 0, 0], [20, 60, 0, 0], [20.5, 60, 0, 0]];
+  assert.equal(cameraAt(list, 9), null, 'before');
+  assert.equal(cameraAt(undefined, 10), null);
+  const mid = cameraAt(list, 10.75);
+  const want = eulerAxes([45, 0, 0]).f;
+  assert.ok(mid.f.every((v, i) => Math.abs(v - want[i]) < 0.01));
+  assert.equal(cameraAt(list, 15), null, 'nine seconds without samples: something else was shown');
+  assert.ok(cameraAt(list, 20.2));
+});

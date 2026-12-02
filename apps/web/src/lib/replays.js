@@ -441,3 +441,22 @@ export function attitudeAt(list, t) {
   u = u.map((x) => x / n);
   return { f, u, r: [u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]] };
 }
+
+/**
+ * Which way the recording player's camera looked at `t` from a track's
+ * `camera` ([[t, heading, pitch, bank]], as `attitude`): { f, r, u } as
+ * `attitudeAt` gives, or null where there is none (before, after, or more
+ * than 1.5 s between two samples: the replay showed something else).
+ */
+export function cameraAt(list, t) {
+  if (!list?.length || t < list[0][0] || t > list[list.length - 1][0] + 0.5) return null;
+  let lo = 0;
+  let hi = list.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid][0] <= t) lo = mid;
+    else hi = mid;
+  }
+  if (t < list[hi][0] && list[hi][0] - list[lo][0] > 1.5) return null;
+  return attitudeAt(list, t);
+}

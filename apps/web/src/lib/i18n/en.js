@@ -3170,6 +3170,8 @@ export default {
   "减速板 {0}%": "Airbrake {0}%",
   "第一人称视角": "First-person view",
   "回到第一人称视角": "Back to first-person view",
+  "跟随玩家镜头": "Follow the player's camera",
+  "录制者在游戏里的镜头朝向（只有录制者有）": "Where the recording player's camera looked in the game (only the recorder has it)",
   "开火与命中": "Shots and hits",
   "玩家": "Player",
   "命中按弹着效果计": "Hits count shell impacts",

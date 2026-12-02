@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   decodeBlk, eventPackets, isReplay, parseReplay, readPackets, readReplayHeader, replayRanges, serverReplayId, serverReplayUrl,
-  readFlight, readWeapons, streamCompression, unpackEuler, streamEvents, streamStart, summaryFromParts, writePackets, ReplayError,
+  readFlight, readWeapons, readCamera, cameraEuler, streamCompression, unpackEuler, streamEvents, streamStart, summaryFromParts, writePackets, ReplayError,
 } from '@potato-cup/shared/wrpl.js';
 import { zstdCompressSync, zstdDecompressSync, deflateSync } from 'node:zlib';
-import { buildReplay, clientResults, encodeBlk, flightPacket, killStream, serverResults, weaponPacket } from './helpers/wrpl-writer.js';
+import { buildReplay, cameraPacket, clientResults, encodeBlk, flightPacket, killStream, serverResults, weaponPacket } from './helpers/wrpl-writer.js';
 
 // Made-up players; the layout is the one real client and server replays have.
 const players = [
@@ -288,6 +288,72 @@ test('attitude: the replay\'s heading, pitch and bank, kept where they move', ()
   assert.deepEqual(five[five.length - 1].slice(1), [-90, 2, 60]);
   assert.ok(five.length < 20, `only where it moves: ${five.length}`);
   assert.equal(s.tracks.find((t) => t.slot === 6).attitude, undefined, 'none in the replay: none');
+});
+
+// The axes the replay page turns heading, pitch and bank into (nose +x); a camera looks along the nose.
+function axesOf([heading, pitch, bank]) {
+  const [h, p, b] = [heading, pitch, bank].map((d) => (d * Math.PI) / 180);
+  const turn = (v) => {
+    let [x, y, z] = v;
+    [y, z] = [y * Math.cos(b) - z * Math.sin(b), y * Math.sin(b) + z * Math.cos(b)];
+    [x, y] = [x * Math.cos(p) - y * Math.sin(p), x * Math.sin(p) + y * Math.cos(p)];
+    [x, z] = [x * Math.cos(h) + z * Math.sin(h), -x * Math.sin(h) + z * Math.cos(h)];
+    return [x, y, z];
+  };
+  return { f: turn([1, 0, 0]), u: turn([0, 1, 0]), z: turn([0, 0, 1]) };
+}
+// The quaternion turning the camera's x, y, z onto r, u, f (r = u × f).
+function quatOf({ f, u }) {
+  const r = [u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]];
+  const m = [[r[0], u[0], f[0]], [r[1], u[1], f[1]], [r[2], u[2], f[2]]];
+  const tr = m[0][0] + m[1][1] + m[2][2];
+  if (tr > 0) {
+    const s = Math.sqrt(tr + 1) * 2;
+    return [(m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, s / 4];
+  }
+  const i = m[0][0] > m[1][1] && m[0][0] > m[2][2] ? 0 : m[1][1] > m[2][2] ? 1 : 2;
+  const [j, k] = [(i + 1) % 3, (i + 2) % 3];
+  const s = Math.sqrt(1 + m[i][i] - m[j][j] - m[k][k]) * 2;
+  const q = [0, 0, 0, (m[k][j] - m[j][k]) / s];
+  q[i] = s / 4;
+  q[j] = (m[j][i] + m[i][j]) / s;
+  q[k] = (m[k][i] + m[i][k]) / s;
+  return q;
+}
+
+test('camera: the recording player\'s look, put on their aircraft', () => {
+  for (const hpb of [[-42.6, 0, 0], [120, 35, -70], [-170, -60, 150], [10, 5, 0]]) {
+    const got = cameraEuler(quatOf(axesOf(hpb)));
+    got.forEach((v, i) => assert.ok(Math.abs(v - hpb[i]) < 0.15, `${hpb} → ${got}`));
+  }
+  const pack = (h) => ((h < 0 ? 1 << 31 : 0) | (Math.round((Math.abs(h) * 1023) / 180) << 19)) >>> 0;
+  const air = [];
+  const cameras = [];
+  for (let t = 30; t <= 40; t += 0.25) air.push({ time: t, aircraft: [{ slot: 5, pos: [0, 3000, 100 * t], euler: pack(-90) }, { slot: 6, pos: [500, 2000, 100 * t], euler: pack(-90) }] });
+  const plane = axesOf([-90, 0, 0]);
+  for (let t = 30; t <= 40; t += 0.05) {
+    const look = t < 35 ? [-90, 0, 0] : [-90 + Math.min(90, (t - 35) * 60), -10, 0]; // looks to the side from 35 s
+    const cam = axesOf(look);
+    const far = t > 39; // a kill camera somewhere else
+    const off = [0, 1, 2].map((k) => (far ? 400 : 1) * (-17 * cam.f[k] + 4 * cam.u[k]));
+    const local = [plane.f, plane.u, plane.z].map((a) => a[0] * off[0] + a[1] * off[1] + a[2] * off[2]);
+    cameras.push({ time: t, q: quatOf(cam), off, local });
+  }
+  const one = readCamera(cameraPacket(cameras[0]));
+  assert.ok(one && Math.abs(one.local[0] + 17) < 0.01, 'read back');
+  assert.equal(readCamera(weaponPacket([{ id: 7, pos: [1, 2, 3] }])), null, 'another message: none');
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const stream = killStream([], air, [], [], cameras);
+  for (const events of [eventPackets(stream), stream]) {
+    const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events });
+    const views = s.tracks.find((t) => t.slot === 5).camera;
+    assert.deepEqual(views[0], [30, -90, 0, 0]);
+    assert.ok(views.some((v) => v[1] === 0 && v[2] === -10), 'turned to the side');
+    assert.ok(views[views.length - 1][0] <= 39, 'the kill camera left out');
+    assert.ok(views.length < 60, `only where it turns: ${views.length}`);
+    assert.equal(s.tracks.find((t) => t.slot === 6).camera, undefined, 'only the recorder');
+  }
 });
 
 test('flight paths: a shot-down aircraft falling is left out up to its respawn', () => {

@@ -17,7 +17,7 @@
   // distance). Paths and moving aircraft follow curves between samples
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, untrack } from "svelte";
-  import { attitude, attitudeAt, clockLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
+  import { attitude, attitudeAt, cameraAt, clockLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -135,10 +135,31 @@
   const NEAR = 1; // metres in front of the camera that are still drawn
   const followed = $derived(follow ? tracks.findIndex((t) => keyOf(t) === follow) : -1);
   const riding = $derived(chase && followed >= 0 && !!now[followed]);
+  // The recording player's own camera (a track's `camera`), when riding
+  // behind their aircraft: looking where they looked, turned further by dragging.
+  let playerView = $state(true);
+  const hasView = $derived(followed >= 0 && !!tracks[followed].camera?.length);
+  const looked = $derived(riding && playerView && hasView ? cameraAt(tracks[followed].camera, at) : null);
   let lastAim = [0, 0, 1];
   const camera = $derived.by(() => {
     if (!riding) return null;
     const me = now[followed];
+    if (looked) {
+      const turn = (v, axis, a) => {
+        // v turned by a about the unit axis
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        const d = v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2];
+        const x = [axis[1] * v[2] - axis[2] * v[1], axis[2] * v[0] - axis[0] * v[2], axis[0] * v[1] - axis[1] * v[0]];
+        return v.map((k, i) => k * c + x[i] * s + axis[i] * d * (1 - c));
+      };
+      let { f, u, r } = looked;
+      [f, r] = [turn(f, u, chaseYaw), turn(r, u, chaseYaw)];
+      [f, u] = [turn(f, r, chasePitch - 0.15), turn(u, r, chasePitch - 0.15)];
+      // as in the game: behind the aircraft along the look and a little above, so it sits below the middle
+      const pos = [0, 1, 2].map((k) => [me.x, me.alt, me.z][k] - f[k] * chaseDist + u[k] * chaseDist * 0.24);
+      return { pos, f, r, u };
+    }
     const v = Math.hypot(me.vx, me.valt, me.vz);
     const aim = v > 5 ? [me.vx / v, me.valt / v, me.vz / v] : untrack(() => lastAim);
     lastAim = aim;
@@ -613,6 +634,9 @@
           <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={chase} class="accent-primary" />第一人称视角</label>
           {#if chase}
             <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到第一人称视角</button>
+            {#if hasView}
+              <label class="flex cursor-pointer items-center gap-1 text-muted-foreground" title="录制者在游戏里的镜头朝向（只有录制者有）"><input type="checkbox" bind:checked={playerView} class="accent-primary" />跟随玩家镜头</label>
+            {/if}
           {:else}
             <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
           {/if}
