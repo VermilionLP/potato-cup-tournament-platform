@@ -4,13 +4,14 @@
   // won), both teams' players with kills, deaths, assists, score and
   // vehicles (a player's row opens their whole lineup), and the kills in
   // order and the flight paths when the replay's packets were read
-  // (ReplayTimeline, ReplayTracks, ReplayDuel, ReplayShots; picking a kill moves the paths there). `highlight` marks
+  // (ReplayTimeline, ReplayTracks, ReplayDuel, ReplayEnergy, ReplayShots; picking a kill moves the paths there). `highlight` marks
   // replay players who are the match's players ({ [replay id]: site id }).
   import Tag from "#lib/components/ui/tag/tag.svelte";
   import ReplayTimeline from "#lib/components/replay/ReplayTimeline.svelte";
   import ReplayTracks from "#lib/components/replay/ReplayTracks.svelte";
   import ReplayShots from "#lib/components/replay/ReplayShots.svelte";
   import ReplayDuel from "#lib/components/replay/ReplayDuel.svelte";
+  import ReplayEnergy from "#lib/components/replay/ReplayEnergy.svelte";
   import { formatInZone } from "#lib/datetime.js";
   import { loadUnitIndex, slotImage, slotImageDirect, wikiPage } from "#lib/wt-units.js";
   import {
@@ -179,6 +180,7 @@
     {#if summary.tracks?.length}
       <ReplayTracks tracks={summary.tracks} kills={summary.kills || []} weapons={summary.weapons || []} players={(summary.teams || []).flatMap((x) => x.players)} {vehicleName} duration={summary.duration} bind:at {highlight} level={summary.level} />
       <ReplayDuel tracks={summary.tracks} kills={summary.kills || []} duration={summary.duration} bind:at {highlight} />
+      <ReplayEnergy tracks={summary.tracks} duration={summary.duration} bind:at {highlight} />
       {#if summary.tracks.some((t) => t.shots || t.hitsTaken != null)}
         <ReplayShots tracks={summary.tracks} author={summary.author} {highlight} />
       {/if}
