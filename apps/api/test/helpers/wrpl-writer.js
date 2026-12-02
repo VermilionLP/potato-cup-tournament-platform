@@ -279,7 +279,7 @@ export function weaponPacket(list) {
 
 /**
  * A flight state packet's data (FMSync, see packages/shared/wrpl.js):
- * aircraft: [{ slot, pos: [x, altitude, z], weapons, flaps, airbrake }] (flaps
+ * aircraft: [{ slot, pos: [x, altitude, z], weapons, flaps, airbrake, euler }] (flaps
  * and airbrake 0-15), the least the game
  * writes for each (no engines, sensors or targets).
  */
@@ -299,7 +299,7 @@ export function flightPacket(aircraft) {
     for (const n of weapons) { w.byte(2); w.byte(n * 2); for (let i = 0; i < n; i++) w.byte(6); }
     for (const n of ammo) { w.byte(n * 2); w.byte(0); }
     for (const v of a.pos) w.f32(v);
-    w.u32(1); w.u32(2);
+    w.u32(a.euler ?? 0); w.u32(2); // which way it points (pack_euler), its velocity
     w.align();
     w.bytes([((a.flaps || 0) << 4) | 8, 8, (a.airbrake || 0) | 0x20, 4, 5, 6, 7]); // state: flaps, airbrake
     w.byte(0); // engines

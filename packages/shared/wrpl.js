@@ -520,6 +520,9 @@ const PKT_TRACK = 0x60;
 // The same with a byte after the position: flaps (top 4 bits) and airbrake
 // (bottom 4 bits), 0–15 each.
 const PKT_TRACK2 = 0x61;
+// The same with a u32 after that byte: which way the aircraft points, as
+// in the replay (pack_euler).
+const PKT_TRACK3 = 0x63;
 // Missiles, rockets, bombs and torpedoes in flight (see `readWeapons`), one
 // packet a weapon: u32 id, u8 kind (0 rocket / missile, 1 bomb, 2 torpedo),
 // u16 points, then per point u16 hundredths of a second after the packet's
@@ -633,6 +636,8 @@ function trackData(aircraft, sent) {
     out.push(slot & 0xff, slot >> 8);
     for (const v of a.pos) f32(v);
     out.push(((a.flaps & 15) << 4) | (a.airbrake & 15));
+    const e = (a.euler || 0) >>> 0;
+    out.push(e & 0xff, (e >>> 8) & 0xff, (e >>> 16) & 0xff, e >>> 24);
     if (changed) {
       out.push(ammo.length);
       for (const n of ammo) out.push(n & 0xff, n >> 8);
@@ -642,17 +647,18 @@ function trackData(aircraft, sent) {
   return Uint8Array.from(out);
 }
 
-/** A PKT_TRACK(2) packet's aircraft ({ slot, pos, ammo, flaps?, airbrake? }); `last` carries each slot's ammunition. */
-function readTrack(data, last, controls = false) {
+/** A PKT_TRACK(2, 3) packet's aircraft ({ slot, pos, ammo, flaps?, airbrake?, euler? }); `last` carries each slot's ammunition. */
+function readTrack(data, last, controls = false, euler = false) {
   const v = viewOf(data);
   const out = [];
   let p = 0;
-  const size = controls ? 15 : 14;
+  const size = euler ? 19 : controls ? 15 : 14;
   while (p + size <= data.length) {
     const head = v.getUint16(p, true);
     const slot = head & 0x7fff;
     const pos = [v.getFloat32(p + 2, true), v.getFloat32(p + 6, true), v.getFloat32(p + 10, true)];
-    const c = controls ? data[p + 14] : null;
+    const c = controls || euler ? data[p + 14] : null;
+    const e = euler ? v.getUint32(p + 15, true) : null;
     p += size;
     if (head & 0x8000) {
       const n = data[p++];
@@ -664,6 +670,7 @@ function readTrack(data, last, controls = false) {
     }
     const a = { slot, pos, ammo: last.get(slot) || [] };
     if (c != null) Object.assign(a, { flaps: c >> 4, airbrake: c & 15 });
+    if (e != null) a.euler = e;
     out.push(a);
   }
   return out;
@@ -719,8 +726,8 @@ export function eventPackets(stream) {
     }
   }
   if (read.length) {
-    // about 14 bytes an aircraft (+ its ammunition when it changes) + 10 a packet
-    const total = read.reduce((n, r) => n + r.aircraft.length * 15 + 10, 0);
+    // about 19 bytes an aircraft (+ its ammunition when it changes) + 10 a packet
+    const total = read.reduce((n, r) => n + r.aircraft.length * 20 + 10, 0);
     const span = Math.max(1, read[read.length - 1].time - read[0].time);
     // seconds between kept samples: as often as they come, or less when all would not fit
     const step = total <= MAX_FLIGHT_BYTES ? 0 : Math.ceil((total / MAX_FLIGHT_BYTES) * (span / read.length) * 20) / 20;
@@ -731,7 +738,7 @@ export function eventPackets(stream) {
       if (r.time + 1e-6 < next) continue;
       const data = trackData(r.aircraft, sent);
       if ((used += data.length + 10) > MAX_FLIGHT_BYTES) break;
-      kept.push({ type: PKT_TRACK2, time: r.time, data });
+      kept.push({ type: PKT_TRACK3, time: r.time, data });
       next = r.time + step;
     }
   }
@@ -809,8 +816,8 @@ export function streamEvents(stream) {
       if (w) weapons.push(w);
       return;
     }
-    if (pk.type === PKT_TRACK || pk.type === PKT_TRACK2) {
-      for (const a of readTrack(pk.data, ammo, pk.type === PKT_TRACK2)) flight.push({ time: pk.time, ...a });
+    if (pk.type === PKT_TRACK || pk.type === PKT_TRACK2 || pk.type === PKT_TRACK3) {
+      for (const a of readTrack(pk.data, ammo, pk.type === PKT_TRACK2, pk.type === PKT_TRACK3)) flight.push({ time: pk.time, ...a });
       return;
     }
     if (pk.type === PKT_FLIGHT) {
@@ -853,7 +860,8 @@ function holdsId(b, id) {
  * vehicle, weapon }] with killer / victim as { id, name, team } (null when
  * there was none or the slot could not be named: then { slot, team }),
  * and the flight paths: `summary.tracks` = [{ id, name, team (or slot),
- * points: [[t, x, z, altitude] | null between pieces], shots, firing:
+ * points: [[t, x, z, altitude] | null between pieces], attitude: [[t,
+ * heading, pitch, bank]], shots, firing:
  * [[from, to]], controls, hitsTaken }], and `summary.weapons` = [{ by
  * (who launched it, as killers are, or null), kind (0 missile / rocket,
  * 1 bomb, 2 torpedo), points }]. Slots are
@@ -914,6 +922,8 @@ export function addKills(summary, events) {
       const t = { ...who(slot), points };
       if (shots.get(slot)) t.shots = shots.get(slot);
       if (firing.get(slot)) t.firing = firing.get(slot);
+      const attitude = attitudesOf(events.flight || [], slot);
+      if (attitude) t.attitude = attitude;
       const controls = controlsOf(events.flight || [], slot);
       if (controls) t.controls = controls;
       if (hits.length) t.hitsTaken = hits.filter((h) => h.victim === slot).length;
@@ -1171,9 +1181,12 @@ export function readFlight(data) {
       for (let j = 0; j < k; j++) bs.zigzag();
     }
     const pos = [bs.f32(), bs.f32(), bs.f32()];
-    const plane = { slot, pos, ammo, flaps: 0, airbrake: 0 };
+    const plane = { slot, pos, ammo, flaps: 0, airbrake: 0, euler: 0 };
     if (pos.every(Number.isFinite) && pos.every((v) => Math.abs(v) < 1e6)) out.push(plane);
-    bs.skip(64);
+    // which way it points (Dagor's netutils::pack_euler, see unpackEuler),
+    // then its velocity (pack_velocity: not needed, the positions give it)
+    plane.euler = bs.u32();
+    bs.skip(32);
     bs.align();
     // 7 bytes of state: the flaps in the first byte's top 4 bits, the
     // airbrake in the third byte's bottom 4 (0–15; found with a replay of
@@ -1246,6 +1259,40 @@ function controlsOf(flight, slot) {
     }
   }
   return changed ? out : null;
+}
+
+/**
+ * A pack_euler u32 (Dagor's netutils) → [heading, pitch, bank] in degrees:
+ * heading 10 bits (bit 31 its sign) × 180°, pitch 9 bits (bit 30) × 90°,
+ * bank 10 bits (bit 29) × 180°. The aircraft's nose is +x turned by the bank
+ * about x, the pitch about z, then the heading about the vertical (y).
+ */
+export function unpackEuler(p) {
+  const v = [((p >>> 19) & 1023) * (180 / 1023), ((p >>> 10) & 511) * (90 / 511), (p & 1023) * (180 / 1023)];
+  if (p >>> 31) v[0] = -v[0];
+  if ((p >>> 30) & 1) v[1] = -v[1];
+  if ((p >>> 29) & 1) v[2] = -v[2];
+  return v.map((x) => Math.round(x * 10) / 10);
+}
+
+const ATTITUDE_STEP = 3; // degrees an angle must move before another sample is kept
+const ATTITUDE_GAP = 2; // seconds after which a sample is kept anyway
+
+/**
+ * Which way a slot's aircraft pointed: [[t, heading, pitch, bank]] (whole
+ * degrees, see unpackEuler), a sample where an angle moved ATTITUDE_STEP or
+ * more from the last kept one, or null without data.
+ */
+function attitudesOf(flight, slot) {
+  const out = [];
+  const diff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  for (const f of flight) {
+    if (f.slot !== slot || !f.euler) continue;
+    const s = [Math.round(f.time * 100) / 100, ...unpackEuler(f.euler).map(Math.round)];
+    const last = out[out.length - 1];
+    if (!last || s[0] - last[0] >= ATTITUDE_GAP || [1, 2, 3].some((k) => diff(s[k], last[k]) >= ATTITUDE_STEP)) out.push(s);
+  }
+  return out.length > 1 ? out : null;
 }
 
 const GUN_ROUNDS = 20; // more rounds than this at some point: a gun, not missiles or bombs

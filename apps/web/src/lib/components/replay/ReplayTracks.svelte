@@ -17,7 +17,7 @@
   // distance). Paths and moving aircraft follow curves between samples
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, untrack } from "svelte";
-  import { attitude, clockLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
+  import { attitude, attitudeAt, clockLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -258,10 +258,11 @@
     }
     return null;
   }
-  // Aircraft drawn as a small model pointing along the flight and banked
-  // into turns: about 26 px across, or its real size riding when that is bigger.
+  // Aircraft drawn as a small model pointing as it did (`attitudes`): about 26 px across, or its real size riding when that is bigger.
   const SPAN = 11.2;
-  const attitudes = $derived(tracks.map((t, i) => (now[i] ? attitude(now[i], where(pieces[i], at + 0.25), 0.25) : null)));
+  // Which way each aircraft points: the replay's own (`t.attitude`), or
+  // else from its path (along the flight, banked into turns).
+  const attitudes = $derived(tracks.map((t, i) => (now[i] ? attitudeAt(t.attitude, at) || attitude(now[i], where(pieces[i], at + 0.25), 0.25) : null)));
 
   // Guns firing: tracers from the nose along the flight while the
   // ammunition went down (`t.firing`, [[from, to]]).
