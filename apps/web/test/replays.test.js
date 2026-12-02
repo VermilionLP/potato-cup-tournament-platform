@@ -106,3 +106,20 @@ test("rounds: all aircraft back at their spawns together starts a round", () => 
   assert.equal(trackRounds([{ id: "1", points: path([[0, 50], [60, 90]]) }, { id: "2", points: path([[0, 90]]) }]).length, 1);
   assert.deepEqual(trackRounds([]), []);
 });
+
+test("trackAt / smoothPiece: curves through the samples", async () => {
+  const { trackAt, smoothPiece } = await import("../src/lib/replays.js");
+  const circle = Array.from({ length: 9 }, (_, i) => [i, 1000 * Math.sin(i / 2), 1000 * Math.cos(i / 2), 500 + i]);
+  const p = trackAt(circle, 2);
+  assert.ok(Math.abs(p.x - circle[2][1]) < 1e-6 && Math.abs(p.alt - 502) < 1e-6, "on a sample: the sample");
+  const mid = trackAt(circle, 3.5);
+  const r = Math.hypot(mid.x, mid.z);
+  assert.ok(Math.abs(r - 1000) < 5, `between samples: on the circle (${r.toFixed(1)}), not cut across`);
+  assert.ok(Math.abs(mid.speed - 500 * 3.6) < 40, `speed from the curve: ${mid.speed}`);
+  assert.equal(trackAt(circle, -1), null);
+  assert.equal(trackAt(circle, 11), null);
+  assert.ok(trackAt(circle, 9));
+  const dense = smoothPiece(circle, 0.25);
+  assert.equal(dense.length, 8 * 4 + 1);
+  assert.deepEqual(dense[4], circle[1]);
+});

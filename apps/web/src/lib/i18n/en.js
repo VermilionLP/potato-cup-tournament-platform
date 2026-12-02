@@ -3166,6 +3166,8 @@ export default {
   "侧视": "Side",
   "俯视": "Top",
   "播放速度": "Playback speed",
+  "机尾视角（像游戏里）": "Tail camera (as in the game)",
+  "回到机尾": "Back to the tail",
   "开火与命中": "Shots and hits",
   "玩家": "Player",
   "命中按弹着效果计": "Hits count shell impacts",

@@ -241,3 +241,71 @@ export function trackRounds(tracks = [], duration = null) {
   const last = Math.max(Number(duration) || 0, ...tracks.flatMap((t) => (t.points || []).filter(Boolean).map((p) => p[0])));
   return begins.map((start, i) => ({ n: i + 1, start, end: begins[i + 1] ?? last }));
 }
+
+// Flight paths between their samples (about two a second per aircraft,
+// fewer where it flew straight): a cubic curve through each pair of
+// samples whose slopes come from the neighbours (Catmull-Rom in time), so
+// paths and moving aircraft turn smoothly instead of in corners.
+
+/** The slope (units per second) of a piece's value `k` at sample `i`. */
+function slope(piece, i, k) {
+  const a = piece[Math.max(0, i - 1)];
+  const b = piece[Math.min(piece.length - 1, i + 1)];
+  return b[0] > a[0] ? (b[k] - a[k]) / (b[0] - a[0]) : 0;
+}
+
+/** Value `k` and its rate between samples i and i + 1 at fraction f. */
+function curve(piece, i, k, f) {
+  const a = piece[i];
+  const b = piece[i + 1];
+  const dt = b[0] - a[0];
+  const [m0, m1] = [slope(piece, i, k) * dt, slope(piece, i + 1, k) * dt];
+  const [f2, f3] = [f * f, f * f * f];
+  const value = (2 * f3 - 3 * f2 + 1) * a[k] + (f3 - 2 * f2 + f) * m0 + (-2 * f3 + 3 * f2) * b[k] + (f3 - f2) * m1;
+  const rate = dt > 0 ? ((6 * f2 - 6 * f) * a[k] + (3 * f2 - 4 * f + 1) * m0 + (-6 * f2 + 6 * f) * b[k] + (3 * f2 - 2 * f) * m1) / dt : 0;
+  return [value, rate];
+}
+
+/**
+ * Where a piece of a path ([[t, x, z, altitude]]) is at `t`: { x, z, alt,
+ * vx, vz, valt (m/s), speed (km/h) }, or null outside it (up to `grace`
+ * seconds after its last sample counts as its last place).
+ */
+export function trackAt(piece, t, grace = 2) {
+  if (!piece.length || t < piece[0][0] || t > piece[piece.length - 1][0] + grace) return null;
+  if (piece.length === 1 || t >= piece[piece.length - 1][0]) {
+    const p = piece[piece.length - 1];
+    const n = piece.length - 1;
+    const v = piece.length > 1 ? [slope(piece, n, 1), slope(piece, n, 2), slope(piece, n, 3)] : [0, 0, 0];
+    return { x: p[1], z: p[2], alt: p[3], vx: v[0], vz: v[1], valt: v[2], speed: piece.length > 1 ? Math.hypot(...v) * 3.6 : null };
+  }
+  let lo = 0;
+  let hi = piece.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (piece[mid][0] <= t) lo = mid;
+    else hi = mid;
+  }
+  const dt = piece[hi][0] - piece[lo][0];
+  const f = dt > 0 ? (t - piece[lo][0]) / dt : 0;
+  const [x, vx] = curve(piece, lo, 1, f);
+  const [z, vz] = curve(piece, lo, 2, f);
+  const [alt, valt] = curve(piece, lo, 3, f);
+  return { x, z, alt, vx, vz, valt, speed: Math.hypot(vx, vz, valt) * 3.6 };
+}
+
+/** A piece with points added along the curve, at most every `step` seconds. */
+export function smoothPiece(piece, step = 0.25) {
+  if (piece.length < 3) return piece;
+  const out = [piece[0]];
+  for (let i = 0; i + 1 < piece.length; i++) {
+    const dt = piece[i + 1][0] - piece[i][0];
+    const n = Math.min(16, Math.ceil(dt / step));
+    for (let j = 1; j < n; j++) {
+      const f = j / n;
+      out.push([piece[i][0] + dt * f, curve(piece, i, 1, f)[0], curve(piece, i, 2, f)[0], curve(piece, i, 3, f)[0]]);
+    }
+    out.push(piece[i + 1]);
+  }
+  return out;
+}
