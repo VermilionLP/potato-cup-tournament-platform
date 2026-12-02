@@ -24,7 +24,7 @@
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
   import ZoomOutIcon from "@lucide/svelte/icons/zoom-out";
 
-  let { tracks = [], kills = [], weapons = [], players = [], vehicleName = (unit) => unit, duration = null, at = $bindable(0), highlight = {} } = $props();
+  let { tracks = [], kills = [], weapons = [], players = [], vehicleName = (unit) => unit, duration = null, at = $bindable(0), highlight = {}, level = "" } = $props();
 
   const TEAM_STROKE = { 1: "stroke-sky-500", 2: "stroke-rose-500" };
   const TEAM_FILL = { 1: "fill-sky-500", 2: "fill-rose-500" };
@@ -313,7 +313,57 @@
   // Optional extras (`show`): lines from the recent path down to the
   // ground with its shadow there, and each aircraft's velocity (an arrow,
   // longer the faster) with where its nose points (a dashed line as long).
-  let show = $state({ drops: false, vectors: false, path: true });
+  let show = $state({ drops: false, vectors: false, path: true, terrain: true });
+
+  // The map's terrain (/wt-maps/<level>.json, tools/wt-maps/build-maps.mjs
+  // from WT-MAP-ANALYZE): contour lines at their heights, water outlines at
+  // the water level, runways; in the replay's world metres (their y is z).
+  let mapData = $state(/** @type {any} */ (null));
+  $effect(() => {
+    const name = String(level || "");
+    mapData = null;
+    if (!/^[\w-]+$/.test(name) || typeof fetch === "undefined") return;
+    let gone = false;
+    fetch(`/wt-maps/${name}.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!gone && d?.map === name) mapData = d;
+      })
+      .catch(() => {});
+    return () => (gone = true);
+  });
+  /** A stored line ([x0, y0, dx, dy, ...]) as points [t, x, z, altitude]. */
+  function mapLine(l, alt) {
+    const out = [];
+    let [x, y] = [0, 0];
+    for (let i = 0; i + 1 < l.length; i += 2) {
+      x = i ? x + l[i] : l[i];
+      y = i ? y + l[i + 1] : l[i + 1];
+      out.push([0, x, y, alt]);
+    }
+    return out;
+  }
+  const terrain = $derived.by(() => {
+    if (!mapData) return null;
+    const lo = mapData.c.length ? mapData.c[0][0] : 0;
+    const hi = mapData.c.length ? mapData.c[mapData.c.length - 1][0] : 1;
+    return {
+      contours: mapData.c.map(([elev, ...lines]) => ({ k: hi > lo ? (elev - lo) / (hi - lo) : 0, lines: lines.map((l) => mapLine(l, elev)) })),
+      water: (mapData.w || []).map((l) => mapLine(l, mapData.wl ?? 0)),
+      runways: (mapData.r || []).map(([x0, z0, x1, z1, w, alt]) => ({ pts: [[0, x0, z0, alt], [0, x1, z1, alt]], w })),
+    };
+  });
+  // drawn: polyline strings, redone only when the camera changes
+  const terrainDrawn = $derived.by(() => {
+    if (!terrain || !show.terrain) return null;
+    return {
+      contours: terrain.contours.map((c) => ({ k: c.k, lines: c.lines.flatMap((l) => strips(l)) })),
+      water: terrain.water.flatMap((l) => strips(l)),
+      // closed outlines filled (overview only: a riding camera cuts them)
+      waterFill: camera ? [] : terrain.water.map((l) => strips(l)[0]).filter(Boolean),
+      runways: terrain.runways.map((r) => ({ lines: strips(r.pts), w: r.w })),
+    };
+  });
   // The bright trail behind each aircraft: seconds, 0 = by the view (2 minutes, riding 30 s), −1 = none.
   const TRAILS = [
     [0, "自动"],
@@ -455,7 +505,8 @@
   const deg = (rad) => (rad * 180) / Math.PI;
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   /** Compass-style angle 0–359 of a direction, as the replay's own headings count (0 along +x, turning towards −z). */
-  const bearing = (x, z) => (Math.round(deg(Math.atan2(-z, x))) + 360) % 360;
+  // compass bearing: the replay's z is north and x east (as the map data, WT-MAP-ANALYZE, has them)
+  const bearing = (x, z) => (Math.round(deg(Math.atan2(x, z))) + 360) % 360;
   const three = (n) => String(n).padStart(3, "0");
   const DT = 0.25; // seconds either side, for rates
   /** How track i moves at the slider's time: velocity, acceleration, and with the replay's attitude, the body axes and their turn. */
@@ -831,7 +882,7 @@
 <section class="rounded-xl border border-border bg-card/40">
   <header class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/60 px-3 py-2">
     <span class="text-sm font-bold text-foreground">航迹</span>
-    <span class="text-small text-muted-foreground">拖动转视角，滚轮缩放；没有地图底图</span>
+    <span class="text-small text-muted-foreground">{mapData ? "拖动转视角，滚轮缩放；地形来自 WT-MAP-ANALYZE" : "拖动转视角，滚轮缩放；没有这张地图的地形数据"}</span>
   </header>
   <div class="grid items-start gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
     <div class="mx-auto w-full max-w-[64rem] space-y-2">
@@ -847,6 +898,24 @@
         onpointercancel={up}
         use:wheel
       >
+        {#if terrainDrawn}
+          {#each terrainDrawn.waterFill as pts, i (i)}
+            <polygon points={pts} class="fill-sky-500/10" />
+          {/each}
+          {#each terrainDrawn.water as pts, i (i)}
+            <polyline points={pts} fill="none" class="stroke-sky-500/50" stroke-width={px * 1.2} />
+          {/each}
+          {#each terrainDrawn.contours as c, i (i)}
+            {#each c.lines as pts, j (j)}
+              <polyline points={pts} fill="none" class="stroke-amber-700 dark:stroke-amber-300" stroke-opacity={0.15 + c.k * 0.35} stroke-width={px} stroke-linejoin="round" />
+            {/each}
+          {/each}
+          {#each terrainDrawn.runways as r, i (i)}
+            {#each r.lines as pts, j (j)}
+              <polyline points={pts} fill="none" class="stroke-foreground/60" stroke-width={camera ? px * 4 : Math.max(px * 3, r.w)} stroke-linecap="butt" />
+            {/each}
+          {/each}
+        {/if}
         {#each grid.horizon as pts, i (i)}
           <polyline points={pts} fill="none" class="stroke-muted-foreground/60" stroke-width={px * 1.5} />
         {/each}
@@ -1088,6 +1157,9 @@
           <label class="flex cursor-pointer items-center gap-1.5" title="整场的航迹用淡色画出（第一人称视角下不画）"><input type="checkbox" bind:checked={show.path} class="accent-primary" />完整航迹（淡色）</label>
           <label class="flex cursor-pointer items-center gap-1.5" title="最近一段航迹每 2 秒一条竖线落到地面，地面上画出航迹的投影"><input type="checkbox" bind:checked={show.drops} class="accent-primary" />航迹到地面的连线</label>
           <label class="flex cursor-pointer items-center gap-1.5" title="实线箭头是速度方向（越快越长），虚线是机头指向"><input type="checkbox" bind:checked={show.vectors} class="accent-primary" />速度矢量和机头指向</label>
+          {#if mapData}
+            <label class="flex cursor-pointer items-center gap-1.5" title="等高线画在各自的高度上，蓝色是水面，灰色粗线是跑道；数据来自 github.com/ShioUmiusi/WT-MAP-ANALYZE（MIT）"><input type="checkbox" bind:checked={show.terrain} class="accent-primary" />地形（等高线、水面、跑道）</label>
+          {/if}
         </section>
       {:else}
         <section class="space-y-2" role="tabpanel">

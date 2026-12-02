@@ -176,7 +176,7 @@
       {/each}
     </div>
     {#if summary.tracks?.length}
-      <ReplayTracks tracks={summary.tracks} kills={summary.kills || []} weapons={summary.weapons || []} players={(summary.teams || []).flatMap((x) => x.players)} {vehicleName} duration={summary.duration} bind:at {highlight} />
+      <ReplayTracks tracks={summary.tracks} kills={summary.kills || []} weapons={summary.weapons || []} players={(summary.teams || []).flatMap((x) => x.players)} {vehicleName} duration={summary.duration} bind:at {highlight} level={summary.level} />
       {#if summary.tracks.some((t) => t.shots || t.hitsTaken != null)}
         <ReplayShots tracks={summary.tracks} author={summary.author} {highlight} />
       {/if}
