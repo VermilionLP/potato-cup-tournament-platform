@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   airData,
+  flapsLimit,
   attachBody, clockLabel, conditionsLabel, durationLabel, mapLabel, matchPlayers, modeLabel, outcomeLabel, readReplayFile, toBase64, trackRounds, unitNames, weaponLabel,
 } from "../src/lib/replays.js";
 import { deflateSync, zstdCompressSync } from "node:zlib";
@@ -197,4 +198,14 @@ test("airData: Mach and indicated airspeed in the standard atmosphere", () => {
   assert.ok(Math.abs(high.mach - 250 / 299.5) < 0.01);
   assert.ok(high.ias > 540 && high.ias < 570, String(high.ias)); // EAS 523 km/h, CAS a little more
   assert.ok(airData(11000, 600).mach > 2 && airData(11000, 600).ias > 1000);
+});
+
+test("flapsLimit: the speed flaps break at, between the flight model's points", () => {
+  const list = [[0.1, 500], [0.5, 450], [1, 280]];
+  assert.equal(flapsLimit(list, 0), null);
+  assert.equal(flapsLimit(list, 0.05), 500);
+  assert.equal(flapsLimit(list, 0.3), 475);
+  assert.equal(flapsLimit(list, 1), 280);
+  assert.equal(flapsLimit([], 0.5), null);
+  assert.ok(Math.abs(airData(0, 100).rho - 1.225) < 0.001);
 });

@@ -213,8 +213,8 @@ export const vehicleTypeLabel = (type) => TYPE_LABELS[type] || String(type || ""
 /**
  * Air data in the standard atmosphere (ISA, sea level 15 °C; each map's own
  * weather is not in the replay, so a few per cent off): Mach number and
- * indicated (calibrated) airspeed in km/h, for a true airspeed `tas` (m/s)
- * at `alt` metres.
+ * indicated (calibrated) airspeed in km/h, and the air's density (kg/m³),
+ * for a true airspeed `tas` (m/s) at `alt` metres.
  */
 export function airData(alt, tas) {
   const h = Math.max(-500, Math.min(30000, Number(alt) || 0));
@@ -225,7 +225,23 @@ export function airData(alt, tas) {
   // impact pressure: subsonic isentropic, supersonic Rayleigh pitot
   const qc = mach < 1 ? p * (Math.pow(1 + 0.2 * mach * mach, 3.5) - 1) : p * ((166.92158 * Math.pow(mach, 7)) / Math.pow(7 * mach * mach - 1, 2.5) - 1);
   const ias = 340.294 * Math.sqrt(5 * (Math.pow(qc / 101325 + 1, 2 / 7) - 1));
-  return { mach, ias: ias * 3.6 };
+  return { mach, ias: ias * 3.6, rho: p / (287.053 * T) };
+}
+
+/**
+ * The speed (IAS km/h) flaps out `flaps` (0–1) break at, from a flight
+ * model's [[flaps, IAS], ...] (wt-flight.json `fl`, in flaps order), or null
+ * (no flaps out, or no limits known).
+ */
+export function flapsLimit(list, flaps) {
+  if (!list?.length || !(flaps > 0)) return null;
+  if (flaps <= list[0][0]) return list[0][1];
+  for (let i = 1; i < list.length; i++) {
+    const [f0, v0] = list[i - 1];
+    const [f1, v1] = list[i];
+    if (flaps <= f1) return v0 + ((v1 - v0) * (flaps - f0)) / (f1 - f0 || 1);
+  }
+  return list[list.length - 1][1];
 }
 
 /** "1:44" for 104.11 seconds: a moment in the battle. */

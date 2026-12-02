@@ -180,7 +180,14 @@ const flight = Array.from({ length: 240 }, (_, i) => {
     time: t,
     aircraft: [
       // fires 20 rounds, respawns full at 70 s, fires 5 more
-      { slot: 3, pos: [1000 + 200 * (t - 30) + back, 5000 + (t - 30), -50], weapons: [2, 0], ammo: [t < 70 ? 60 - Math.min(20, Math.floor(t - 30)) : 60 - Math.min(5, Math.floor(t - 70))] },
+      // and its decoy launchers (after the missiles, as the game lists them) drop 3 and 2 from 50 s, full again at 70 s
+      {
+        slot: 3,
+        pos: [1000 + 200 * (t - 30) + back, 5000 + (t - 30), -50],
+        weapons: [2, 0],
+        ammo: [t < 70 ? 60 - Math.min(20, Math.floor(t - 30)) : 60 - Math.min(5, Math.floor(t - 70))],
+        decoys: t < 70 ? [30 - Math.max(0, Math.min(3, Math.floor(t - 50))), 30 - (t >= 52 ? 2 : 0)] : [30, 30],
+      },
       { slot: 4, pos: [-1000 - 200 * (t - 30), 4000, 75.4], ammo: [50] },
     ],
   };
@@ -211,6 +218,8 @@ test('flight state: positions per slot, paths per player, sent compactly', () =>
   assert.equal(bravo.filter((p) => p === null).length, 1, 'a break at the respawn');
   assert.deepEqual(s.tracks[1].points[0], [30, -1000, 75, 4000]);
   assert.deepEqual(s.tracks.map((t) => [t.shots, t.hitsTaken]), [[25, 1], [undefined, 3]], 'rounds fired from the ammo (not the refill), hits by the slot hit');
+  assert.deepEqual(s.tracks[0].decoys, { load: [30, 30], drops: [[51, 1], [52, 3], [53, 1]] }, 'decoys apart from the guns, not counted as shots');
+  assert.equal(s.tracks[1].decoys, undefined);
 
   // Flight only, no kills: paths by slot, no kill list.
   const only = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: killStream([], flight.slice(0, 8)) });

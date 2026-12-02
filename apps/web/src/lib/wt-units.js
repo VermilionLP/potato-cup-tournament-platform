@@ -85,6 +85,17 @@ export function loadUnitIndex(fetchImpl = typeof fetch === "undefined" ? null : 
   return indexPromise || Promise.resolve({ names: {} });
 }
 
+let flightPromise = null;
+/** /wt-flight.json (tools/wt-units/build-flight.mjs: a few flight-model numbers per aircraft), loaded once. */
+export function loadFlightTable(fetchImpl = typeof fetch === "undefined" ? null : fetch) {
+  if (!flightPromise && fetchImpl) {
+    flightPromise = fetchImpl("/wt-flight.json")
+      .then((r) => (r.ok ? r.json() : { units: {} }))
+      .catch(() => ({ units: {} }));
+  }
+  return flightPromise || Promise.resolve({ units: {} });
+}
+
 /**
  * Groups of a pool for the picture view: [{ group, nations, vehicles: [{ ...v, unit }] }]
  * in pool order, each vehicle once per group.

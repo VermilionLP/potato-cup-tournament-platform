@@ -17,7 +17,8 @@
   // distance). Paths and moving aircraft follow curves between samples
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, untrack } from "svelte";
-  import { airData, attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
+  import { loadFlightTable } from "#lib/wt-units.js";
+  import { airData, flapsLimit, attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -136,7 +137,7 @@
   let yaw = $state(VIEWS.angled[0]);
   let pitch = $state(VIEWS.angled[1]);
   let zoom = $state(1);
-  let stretch = $state(2); // height ×
+  let stretch = $state(1); // height ×
   let width = $state(500); // drawn width in px (for strokes and text)
 
   // Following an aircraft: the frame's middle on it; with `heading`, the
@@ -312,7 +313,20 @@
   // Optional extras (`show`): lines from the recent path down to the
   // ground with its shadow there, and each aircraft's velocity (an arrow,
   // longer the faster) with where its nose points (a dashed line as long).
-  let show = $state({ drops: false, vectors: false });
+  let show = $state({ drops: false, vectors: false, path: true });
+  // The bright trail behind each aircraft: seconds, 0 = by the view (2 minutes, riding 30 s), −1 = none.
+  const TRAILS = [
+    [0, "自动"],
+    [-1, "不显示"],
+    [10, "10 秒"],
+    [30, "30 秒"],
+    [60, "1 分钟"],
+    [120, "2 分钟"],
+    [300, "5 分钟"],
+    [Infinity, "全程"],
+  ];
+  let trail = $state(0);
+  const trailFor = $derived(trail === 0 ? (riding ? 30 : 120) : trail);
   let planeScale = $state(1); // aircraft models' size ×
   const DROP_EVERY = 2; // seconds between lines down
   /** The SVG path of lines down to the ground from points along `pts` (and the shadow under them). */
@@ -352,11 +366,16 @@
     ["radius", "转弯半径"],
     ["roll", "滚转率"],
     ["energy", "能量高度"],
+    ["stall", "失速余量"],
+    ["cl", "升力系数"],
+    ["ek", "动能/势能/机械能"],
+    ["decoys", "诱饵弹"],
+    ["limits", "超速提醒"],
     ["dist", "离敌机距离"],
     ["controls", "襟翼和减速板"],
   ];
   const FIELDS_KEY = "replay-label-fields";
-  const DEFAULT_FIELDS = ["name", "vehicle", "alt", "speed", "dist"];
+  const DEFAULT_FIELDS = ["name", "vehicle", "alt", "speed", "dist", "decoys", "limits"];
   let fields = $state(readFields());
   function readFields() {
     try {
@@ -378,13 +397,23 @@
   // Each track's kills (time, unit) in time order, for which aircraft it flew then.
   const killsBy = $derived(tracks.map((t) => (t.id ? kills.filter((k) => k.killer?.id === t.id && k.vehicle).sort((a, b) => a.time - b.time) : [])));
   /** The aircraft track i flew at the slider's time: its last kill's (or first, before any), else the player's first vehicle. */
-  function vehicleOf(i) {
+  function unitOf(i) {
     const list = killsBy[i];
     let unit = list.length ? list[0].vehicle : null;
     for (const k of list) if (k.time <= at + 1) unit = k.vehicle;
-    unit ||= players.find((p) => p.id === tracks[i].id)?.vehicles?.[0]?.unit;
+    return unit || players.find((p) => p.id === tracks[i].id)?.vehicles?.[0]?.unit || null;
+  }
+  function vehicleOf(i) {
+    const unit = unitOf(i);
     return unit ? vehicleName(unit) : "";
   }
+  // Flight-model numbers per aircraft (wt-flight.json): mass, wing area, critical angle of attack, limits.
+  let flightTable = $state(/** @type {Record<string, any>} */ ({}));
+  $effect(() => {
+    loadFlightTable().then((t) => (flightTable = t.units || {}));
+  });
+  // Mass when not known: empty with half the fuel (the fuel taken is not in the replay).
+  const massOf = (fm) => fm.m + fm.f / 2;
   const G = 9.81;
   const deg = (rad) => (rad * 180) / Math.PI;
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -483,8 +512,47 @@
       if (best < Infinity) near = best;
     }
     row([on("energy") && `能量高度 ${Math.round(me.alt + (speed * speed) / (2 * G))} 米`, near != null && `距敌 ${kmLabel(near)}`]);
+    const unit = unitOf(i);
+    const fm = unit ? flightTable[unit] : null;
+    const flaps = (controlsAt(tracks[i].controls, at)?.flaps || 0) / 100;
+    if (fm) {
+      const aoa = body ? deg(Math.atan2(-body[1], body[0])) : null;
+      const crit = fm.a ? fm.a[0] + ((fm.a[1] ?? fm.a[0]) - fm.a[0]) * flaps : null;
+      const mass = massOf(fm);
+      let cl = null;
+      if (felt && air && speed > 30 && fm.s) {
+        const lift = att ? dot(felt, att.u) : Math.hypot(...felt);
+        cl = (mass * lift) / (0.5 * air.rho * speed * speed * fm.s);
+      }
+      row([on("stall") && aoa != null && crit != null && `失速余量 ${Math.round(crit - aoa)}°`, on("cl") && cl != null && `Cl ${cl.toFixed(2)}`]);
+      if (on("ek")) {
+        const ek = (0.5 * mass * speed * speed) / 1e6;
+        const ep = (mass * G * me.alt) / 1e6;
+        row([`Ek ${ek.toFixed(0)} MJ`, `Ep ${ep.toFixed(0)} MJ`, `Em ${(ek + ep).toFixed(0)} MJ`]);
+      }
+    }
+    const decoys = tracks[i].decoys;
+    // the launchers the replay shows are the aircraft's own (when the flight model lists them)
+    const isDecoys = decoys && (!fm?.cm || [...fm.cm].sort().join() === [...decoys.load].sort().join());
+    if (on("decoys") && isDecoys) {
+      let used = 0;
+      let life = 0;
+      // count from the last time the launchers were full (a respawn)
+      const start = pieces[i].find((pc) => pc[0][0] <= at && pc[pc.length - 1][0] >= at - 1)?.[0]?.[0] ?? -Infinity;
+      for (const [t, n] of decoys.drops) if (t <= at && t >= start - 1) used += n;
+      life = decoys.load.reduce((a, b) => a + b, 0);
+      row([`诱饵弹 ${Math.max(0, life - used)}/${life}`]);
+    }
+    let over = "";
+    if (on("limits") && fm && air) {
+      const flapsMax = flapsLimit(fm.fl, flaps);
+      if (fm.v && air.ias > fm.v) over = `超速 IAS ${Math.round(air.ias)} > ${fm.v}`;
+      else if (fm.mn && air.mach > fm.mn) over = `超速 M ${air.mach.toFixed(2)} > ${fm.mn}`;
+      else if (flapsMax && air.ias > flapsMax) over = `襟翼超速 ${Math.round(air.ias)} > ${Math.round(flapsMax)}`;
+      row([over]);
+    }
     row([on("controls") && controlsLabel(controlsAt(tracks[i].controls, at))]);
-    return rows.length ? { x, y, q, team: tracks[i].team, rows } : null;
+    return rows.length ? { x, y, q, team: tracks[i].team, rows, over: !!over } : null;
   }
   // Labels near each other go to other corners (up right, up left, down right, down left), by a rough size of each box.
   /** @type {[number, number][]} */
@@ -681,13 +749,13 @@
   }
 
   // Playing: `rate` battle seconds a second (1× is real time).
-  const RATES = [1, 2, 5, 10, 20];
+  const RATES = [0.25, 0.5, 1, 2, 5, 10];
   // Segmented buttons (one choice of a few).
   const GROUP = "inline-flex w-fit overflow-hidden rounded-md border border-border";
   const SEG = "cursor-pointer border-l border-border px-2 py-0.5 first:border-l-0";
   const SEG_ON = "bg-primary text-primary-foreground";
   const SEG_OFF = "text-muted-foreground hover:bg-muted hover:text-foreground";
-  let rate = $state(5);
+  let rate = $state(1);
   let playing = $state(false);
   let frame = 0;
   let last = 0;
@@ -751,12 +819,12 @@
         {/each}
         {#each tracks as t, i (t.id ?? `s${t.slot}`)}
           {#each dense[i] as piece, j (j)}
-            {#if !riding}
+            {#if !riding && show.path}
               {#each strips(piece) as pts, m (m)}
                 <polyline points={pts} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-25" stroke-width={px * 1.2} stroke-linejoin="round" />
               {/each}
             {/if}
-            {@const recent = timeSlice(piece, at - (riding ? 30 : 120), at)}
+            {@const recent = trailFor < 0 ? [] : timeSlice(piece, at - trailFor, at)}
             {@const tip = now[i] && recent.length && at - recent[recent.length - 1][0] < 1 ? [[at, now[i].x, now[i].z, now[i].alt]] : []}
             {#if show.drops && recent.length + tip.length > 1}
               {@const c = curtain([...recent, ...tip])}
@@ -853,7 +921,7 @@
         {@const l = labels[i]}
         {#if l}
           <div
-            class="pointer-events-none absolute whitespace-nowrap rounded-sm border bg-card/90 px-1 py-px text-[11px] leading-tight {TEAM_BORDER[l.team] || 'border-muted-foreground'} {TEAM_TEXT[l.team] || 'text-foreground'}"
+            class="pointer-events-none absolute whitespace-nowrap rounded-sm border bg-card/90 px-1 py-px text-[11px] leading-tight {l.over ? 'border-destructive ring-1 ring-destructive' : TEAM_BORDER[l.team] || 'border-muted-foreground'} {TEAM_TEXT[l.team] || 'text-foreground'}"
             style="left: {l.x}%; top: {l.y}%; transform: translate({l.sx > 0 ? `${LEAD}px` : `calc(-100% - ${LEAD}px)`}, {l.sy < 0 ? `calc(-100% - ${LEAD}px)` : `${LEAD}px`});"
           >
             {#each l.rows as row, r (r)}
@@ -936,6 +1004,13 @@
       <section class="space-y-1.5">
         <h3 class="text-label font-semibold uppercase tracking-wide text-muted-foreground">显示</h3>
         <label class="flex cursor-pointer items-center gap-1.5" title="最近一段航迹每 2 秒一条竖线落到地面，地面上画出航迹的投影"><input type="checkbox" bind:checked={show.drops} class="accent-primary" />航迹到地面的连线</label>
+        <label class="flex cursor-pointer items-center gap-1.5" title="整场的航迹用淡色画出（第一人称视角下不画）"><input type="checkbox" bind:checked={show.path} class="accent-primary" />完整航迹（淡色）</label>
+        <label class="flex items-center gap-2">
+          <span class="shrink-0 text-muted-foreground">尾迹长度</span>
+          <select class="field-compact min-w-0 flex-1" bind:value={trail}>
+            {#each TRAILS as [k, label] (k)}<option value={k}>{label}</option>{/each}
+          </select>
+        </label>
         <label class="flex cursor-pointer items-center gap-1.5" title="实线箭头是速度方向（越快越长），虚线是机头指向"><input type="checkbox" bind:checked={show.vectors} class="accent-primary" />速度矢量和机头指向</label>
         <label class="flex items-center gap-2">
           <span class="shrink-0 text-muted-foreground">模型大小</span>

@@ -960,6 +960,7 @@ export function addKills(summary, events) {
   const guns = gunsOf(events.flight || []);
   const shots = shotsOf(events.flight || [], guns);
   const firing = firingOf(events.flight || [], guns);
+  const decoys = decoysOf(events.flight || [], guns);
   const hits = events.hits || [];
   if (tracks.size) {
     summary.tracks = [...tracks].sort((a, b) => a[0] - b[0]).map(([slot, points]) => {
@@ -967,6 +968,7 @@ export function addKills(summary, events) {
       const t = { ...(kslot(slot) == null ? { slot } : who(kslot(slot))), points };
       if (shots.get(slot)) t.shots = shots.get(slot);
       if (firing.get(slot)) t.firing = firing.get(slot);
+      if (decoys.get(slot)) t.decoys = decoys.get(slot);
       const attitude = attitudesOf(events.flight || [], slot);
       if (attitude) t.attitude = attitude;
       const controls = controlsOf(events.flight || [], slot);
@@ -1420,8 +1422,8 @@ function missileNames(list, kills, flight) {
 
 const GUN_ROUNDS = 20; // more rounds than this at some point: a gun, not missiles or bombs
 
-/** Per slot, which of its weapons are guns (Set of indexes). */
-function gunsOf(flight) {
+/** Per slot, the most of each weapon it had: Map slot → [rounds]. */
+function ammoMost(flight) {
   const most = new Map();
   for (const f of flight) {
     if (!f.ammo) continue;
@@ -1429,8 +1431,60 @@ function gunsOf(flight) {
     f.ammo.forEach((n, i) => (m[i] = Math.max(m[i] || 0, n)));
     most.set(f.slot, m);
   }
+  return most;
+}
+
+/**
+ * Per slot, which of its weapons are guns (Set of indexes). The game lists
+ * an aircraft's weapons by kind, guns first, then missiles, bombs and
+ * rockets, then countermeasure launchers (an F-15J: 940 rounds, 8 missiles
+ * of 1, flares and chaff 60, 60, 30, 30), so the guns are the run of
+ * weapons with many rounds at the start; many rounds later on are decoys.
+ */
+function gunsOf(flight) {
   const out = new Map();
-  for (const [slot, m] of most) out.set(slot, new Set(m.flatMap((n, i) => (n > GUN_ROUNDS ? [i] : []))));
+  for (const [slot, m] of ammoMost(flight)) {
+    const guns = new Set();
+    for (let i = 0; i < m.length && (m[i] || 0) > GUN_ROUNDS; i++) guns.add(i);
+    out.set(slot, guns);
+  }
+  return out;
+}
+
+/**
+ * Decoys (flares, chaff) per slot: the weapons with many rounds after the
+ * guns. Map slot → { load: [rounds per launcher], drops: [[t, released]] },
+ * releases summed per sample (a launcher's count that comes back up by one,
+ * as they sometimes do, is not a release).
+ */
+function decoysOf(flight, guns = gunsOf(flight)) {
+  const most = ammoMost(flight);
+  const which = new Map();
+  for (const [slot, m] of most) {
+    const list = m.flatMap((n, i) => (n > GUN_ROUNDS && !guns.get(slot)?.has(i) ? [i] : []));
+    if (list.length) which.set(slot, list);
+  }
+  const low = new Map(); // slot → lowest count seen per launcher
+  const out = new Map();
+  for (const f of flight) {
+    const list = which.get(f.slot);
+    if (!list || !f.ammo) continue;
+    let seen = low.get(f.slot);
+    if (!seen || seen.length !== f.ammo.length) {
+      seen = [...f.ammo];
+      low.set(f.slot, seen);
+      if (!out.has(f.slot)) out.set(f.slot, { load: list.map((i) => most.get(f.slot)[i]), drops: [] });
+      continue;
+    }
+    let n = 0;
+    for (const i of list) {
+      if (f.ammo[i] < seen[i]) (n += seen[i] - f.ammo[i]), (seen[i] = f.ammo[i]);
+      // back to full: a respawn
+      else if (f.ammo[i] === most.get(f.slot)[i] && seen[i] < f.ammo[i] - 1) seen[i] = f.ammo[i];
+    }
+    if (n) out.get(f.slot).drops.push([Math.round(f.time * 100) / 100, n]);
+  }
+  for (const [slot, d] of out) if (!d.drops.length) out.delete(slot);
   return out;
 }
 
