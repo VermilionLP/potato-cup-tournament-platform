@@ -356,6 +356,44 @@ test('camera: the recording player\'s look, put on their aircraft', () => {
   }
 });
 
+test('flight slots numbered unlike the kills: matched by who aimed at whom; players\' cameras in a spectator\'s replay', () => {
+  const pack = (h) => ((h < 0 ? 1 << 31 : 0) | (Math.round((Math.abs(h) * 1023) / 180) << 19)) >>> 0;
+  const air = [];
+  const cameras = [];
+  for (let t = 30; t <= 75; t += 0.25) {
+    air.push({ time: t, aircraft: [
+      // flight slot 4 chases flight slot 3, which the kills call slot 3 and 4 the other way round
+      { slot: 4, pos: [0, 3000, 100 * t], euler: pack(-90) },
+      { slot: 3, pos: [0, 3050, 100 * t + 300], euler: pack(0) },
+    ] });
+  }
+  for (let t = 30; t <= 75; t += 0.1) {
+    const back = (f) => f.map((v) => -18 * v);
+    cameras.push({ time: t, unit: '81aa01', q: quatOf(axesOf([-90, 0, 0])), off: back([0, 0, 1]), aim: [0, 0, 1] });
+    cameras.push({ time: t, unit: t < 60 ? '81bb02' : '82cc03', q: quatOf(axesOf([0, 0, 0])), off: back([1, 0, 0]), aim: [1, 0, 0] });
+  }
+  const kills = [
+    { time: 50, killer: 3, victim: 4, team: 2, vehicle: 'f_15j_kai', weapon: 'ap_i_t', killerId: 42002 },
+    { time: 60, killer: 3, victim: 4, team: 2, vehicle: 'f_15j_kai', weapon: 'ap_i_t', killerId: 42002 },
+    { time: 70, killer: 4, victim: 3, team: 1, vehicle: 'f_15j_kai', weapon: 'ap_i_t', killerId: 42001 },
+  ];
+  assert.equal(readCamera(cameraPacket(cameras[0])).unit, '81aa01');
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const stream = killStream(kills, air, [{ time: 55, victim: 4 }], [], cameras);
+  for (const events of [eventPackets(stream), stream]) {
+    const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events });
+    const bravo = s.tracks.find((t) => t.name === 'Bravo');
+    const alpha = s.tracks.find((t) => t.name === 'Alpha');
+    assert.equal(bravo.points[0][2], 30 * 100, 'Bravo (the killer) flies the chasing aircraft, flight slot 4');
+    assert.equal(alpha.points[0][2], 30 * 100 + 300);
+    assert.equal(alpha.hitsTaken, 1, 'hits are numbered as the kills');
+    assert.deepEqual(bravo.camera[0], [30, -90, 0, 0], 'each player\'s camera on their own aircraft');
+    assert.deepEqual(alpha.camera[0], [30, 0, 0, 0]);
+    assert.ok(alpha.camera.some((v) => v[0] > 65), 'the camera after the respawn too');
+  }
+});
+
 test('flight paths: a shot-down aircraft falling is left out up to its respawn', () => {
   const flight = [];
   for (let t = 30; t <= 60; t += 0.5) {
