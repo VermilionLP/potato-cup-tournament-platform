@@ -737,11 +737,12 @@ export function eventPackets(stream, onProgress = null) {
   const kept = [...kills, ...near].sort((a, b) => a.time - b.time).filter(fits);
   kept.push(...hits.filter(fits));
   const read = [];
+  const readFlightPacket = flightReader();
   for (let i = 0; i < flight.length; i++) {
     const pk = flight[i];
     if (i % 2000 === 0) tell(0.7 + (i / flight.length) * 0.2);
     try {
-      const aircraft = readFlight(pk.data);
+      const aircraft = readFlightPacket(pk.data);
       if (aircraft.length) read.push({ time: pk.time, aircraft });
     } catch {
       // a flight packet laid out differently: skipped
@@ -837,6 +838,7 @@ export function streamEvents(stream) {
   const ammo = new Map();
   const views = [];
   const cameras = [];
+  const readFlightPacket = flightReader();
   readPackets(stream, (pk) => {
     if (pk.type === PKT_CAMERA) {
       const c = readCameraData(pk.data);
@@ -854,7 +856,7 @@ export function streamEvents(stream) {
     }
     if (pk.type === PKT_FLIGHT) {
       try {
-        for (const a of readFlight(pk.data)) flight.push({ time: pk.time, ...a });
+        for (const a of readFlightPacket(pk.data)) flight.push({ time: pk.time, ...a });
       } catch {
         // a flight packet laid out differently: skipped
       }
@@ -1244,10 +1246,42 @@ function skipTarget(bs) {
 }
 
 /**
- * The aircraft in a flight state packet's data: [{ slot, pos: [x,
- * altitude, z] }] (metres). Throws for data it cannot follow.
+ * A reader of a stream's flight packets that finds which layout they use
+ * (see `readFlight`): the one that last read a packet with aircraft, the
+ * other when it cannot. Throws as `readFlight` does when neither can.
  */
-export function readFlight(data) {
+function flightReader() {
+  let old = false;
+  return (data) => {
+    let first;
+    try {
+      first = readFlight(data, old);
+      if (first.length) return first;
+    } catch (e) {
+      first = e;
+    }
+    try {
+      const other = readFlight(data, !old);
+      if (other.length) {
+        old = !old;
+        return other;
+      }
+    } catch {
+      // neither
+    }
+    if (first instanceof Error) throw first;
+    return first;
+  };
+}
+
+/**
+ * The aircraft in a flight state packet's data: [{ slot, pos: [x,
+ * altitude, z] }] (metres). Throws for data it cannot follow. `old`: the
+ * layout of replays before version 101404 or so (a 2026 Kursk duel at
+ * 101374), where each weapon is its rounds alone, without the count of
+ * values after it, and there is no countermeasures byte after the sensors.
+ */
+export function readFlight(data, old = false) {
   // the packet's first byte belongs to its header (see above)
   const bs = new Bits(bytesOf(data).subarray(1));
   const out = [];
@@ -1270,6 +1304,7 @@ export function readFlight(data) {
     const ammo = [];
     for (let i = 0; i < weapons; i++) {
       ammo.push(bs.zigzag());
+      if (old) continue;
       const k = bs.zigzag();
       for (let j = 0; j < k; j++) bs.zigzag();
     }
@@ -1301,7 +1336,7 @@ export function readFlight(data) {
     if (sensors > 4) throw new ReplayError('飞行数据损坏（传感器）');
     for (let i = 0; i < sensors; i++) skipSensor(bs);
     if (sensors) bs.skip(8);
-    const flares = bs.u8();
+    const flares = old ? 0 : bs.u8();
     if (flares > 2) throw new ReplayError('飞行数据损坏（干扰弹）');
     bs.skip(flares * 16 + (flares ? 8 : 0));
     const targets = bs.bits(4);

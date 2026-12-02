@@ -199,6 +199,12 @@ test('flight state: positions per slot, paths per player, sent compactly', () =>
     { slot: 9, pos: [4, 5, 6], ammo: [1], flaps: 0, airbrake: 0, euler: 0 },
   ]);
   assert.throws(() => readFlight(flightPacket([{ slot: 7, pos: [1, 2, 3] }]).subarray(0, 10)), ReplayError);
+  // older replays (2026, version 101374): each weapon its rounds alone, no countermeasures byte
+  const older = flightPacket([{ slot: 2, pos: [3297, 1497, 2797], ammo: [60, 60, 30, 30] }, { slot: 3, pos: [1, 2, 3], ammo: [60, 60, 30, 30] }], { old: true });
+  assert.deepEqual(readFlight(older, true).map((a) => [a.slot, a.ammo, a.pos]), [[2, [60, 60, 30, 30], [3297, 1497, 2797]], [3, [60, 60, 30, 30], [1, 2, 3]]]);
+  assert.throws(() => readFlight(older), ReplayError, 'not in the newer layout');
+  const oldEvents = streamEvents(writePackets([{ type: 2, time: 1, data: older }, { type: 2, time: 1.25, data: older }]));
+  assert.deepEqual(oldEvents.flight.map((f) => [f.time, f.slot, f.ammo.length]), [[1, 2, 4], [1, 3, 4], [1.25, 2, 4], [1.25, 3, 4]], 'the stream finds the older layout');
 
   const hits = [{ time: 40, victim: 4 }, { time: 41, victim: 4 }, { time: 42.5, victim: 3 }, { time: 80, victim: 4 }];
   const stream = killStream(duelKills, flight, hits);

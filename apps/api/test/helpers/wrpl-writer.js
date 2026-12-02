@@ -306,9 +306,11 @@ export function cameraPacket({ q, off, local, aim = [0, 0, 1], unit, zoom = 1 })
  * A flight state packet's data (FMSync, see packages/shared/wrpl.js):
  * aircraft: [{ slot, pos: [x, altitude, z], ammo, weapons, decoys, flaps, airbrake, euler }] (flaps
  * and airbrake 0-15), the least the game
- * writes for each (no engines, sensors or targets).
+ * writes for each (no engines, sensors or targets). `old`: the layout of
+ * older replays (version 101374): rounds alone per weapon, no
+ * countermeasures byte.
  */
-export function flightPacket(aircraft) {
+export function flightPacket(aircraft, { old = false } = {}) {
   const w = new BitWriter();
   for (const a of aircraft) {
     w.bit(1); // slot written out
@@ -324,7 +326,7 @@ export function flightPacket(aircraft) {
     // decoys: countermeasure launchers' rounds (below 64), last
     const decoys = a.decoys || [];
     w.byte((weapons.length + ammo.length + decoys.length) * 2); // zigzag count
-    for (const n of ammo) { w.byte(n * 2); w.byte(0); }
+    for (const n of ammo) { w.byte(n * 2); if (!old) w.byte(0); }
     for (const n of weapons) { w.byte(2); w.byte(n * 2); for (let i = 0; i < n; i++) w.byte(6); }
     for (const n of decoys) { w.byte(n * 2); w.byte(0); }
     for (const v of a.pos) w.f32(v);
@@ -333,7 +335,7 @@ export function flightPacket(aircraft) {
     w.bytes([((a.flaps || 0) << 4) | 8, 8, (a.airbrake || 0) | 0x20, 4, 5, 6, 7]); // state: flaps, airbrake
     w.byte(0); // engines
     w.byte(0); // sensors
-    w.byte(0); // countermeasures
+    if (!old) w.byte(0); // countermeasures
     for (let i = 0; i < 4; i++) w.bit(0); // targets
     w.bit(0); w.bit(0);
   }
