@@ -346,36 +346,70 @@
   }
   // Tacview-style labels: a box on a short leader line by each aircraft,
   // holding the fields picked (remembered in this browser).
-  const FIELDS = [
-    ["name", "名字"],
-    ["vehicle", "机型"],
-    ["alt", "高度 (ASL)"],
-    ["speed", "真空速 (TAS)"],
-    ["ias", "指示空速 (IAS)"],
-    ["mach", "马赫数"],
-    ["climb", "垂直速度 (VS)"],
-    ["hdg", "航向 (HDG)"],
-    ["trk", "航迹 (TRK)"],
-    ["fpa", "飞行路径角"],
-    ["aoa", "迎角 (AOA)"],
-    ["slip", "侧滑角"],
-    ["g", "过载 (G)"],
-    ["latg", "横向过载"],
-    ["long", "纵向加速度"],
-    ["turn", "转弯率"],
-    ["radius", "转弯半径"],
-    ["roll", "滚转率"],
-    ["energy", "能量高度"],
-    ["stall", "失速余量"],
-    ["cl", "升力系数"],
-    ["ek", "动能/势能/机械能"],
-    ["decoys", "诱饵弹"],
-    ["limits", "超速提醒"],
-    ["dist", "离敌机距离"],
-    ["controls", "襟翼和减速板"],
+  // In Tacview's groups, order and names (what the replay has: no call
+  // sign, ATC, AGL or fuel), then this page's own.
+  const FIELD_GROUPS = [
+    [
+      ["vehicle", "物体名称"],
+      ["name", "飞行员名称"],
+    ],
+    [
+      ["speed", "真空速 (TAS)"],
+      ["ias", "指示空速 (IAS)"],
+      ["mach", "马赫数 (Mach)"],
+      ["alt", "海拔高度 (ASL)"],
+    ],
+    [
+      ["aoa", "迎角 (AOA)"],
+      ["roll", "滚转率 (RRT)"],
+      ["turn", "转弯率 (TRT)"],
+      ["radius", "转弯半径 (TRD)"],
+    ],
+    [
+      ["g", "过载 (G)"],
+      ["latg", "横向过载 (LatG)"],
+      ["long", "纵向加速度 (LonG)"],
+    ],
+    [
+      ["ek", "动能 (Ek)"],
+      ["ep", "势能 (Ep)"],
+      ["em", "机械能 (Em=Ek+Ep)"],
+    ],
+    [
+      ["gs", "地速 (GS)"],
+      ["climb", "垂直速度 (VS)"],
+      ["hdg", "航向 (HDG)"],
+      ["trk", "航迹 (TRK)"],
+      ["fpa", "飞行路径角"],
+    ],
+    [
+      ["slip", "侧滑角"],
+      ["stall", "失速余量"],
+      ["cl", "升力系数"],
+      ["energy", "能量高度"],
+      ["dist", "离敌机距离"],
+      ["decoys", "诱饵弹"],
+      ["controls", "襟翼和减速板"],
+      ["limits", "超速提醒"],
+    ],
   ];
+  const FIELDS = FIELD_GROUPS.flat();
+  // Settings panes beside the picture.
+  const PANES = [
+    ["camera", "镜头"],
+    ["show", "显示"],
+    ["labels", "标签"],
+  ];
+  let pane = $state("camera");
   const FIELDS_KEY = "replay-label-fields";
   const DEFAULT_FIELDS = ["name", "vehicle", "alt", "speed", "dist", "decoys", "limits"];
+  const FIELD_PRESETS = [
+    ["short", "简洁", ["name", "vehicle"]],
+    ["default", "标准", DEFAULT_FIELDS],
+    ["fight", "空战", ["name", "vehicle", "alt", "ias", "mach", "aoa", "g", "em", "stall", "dist", "decoys", "limits"]],
+    ["all", "全部", FIELDS.map((f) => f[0])],
+    ["none", "不显示", []],
+  ];
   let fields = $state(readFields());
   function readFields() {
     try {
@@ -387,7 +421,10 @@
     return DEFAULT_FIELDS;
   }
   function toggleField(key) {
-    fields = fields.includes(key) ? fields.filter((k) => k !== key) : FIELDS.map((f) => f[0]).filter((k) => k === key || fields.includes(k));
+    setFields(fields.includes(key) ? fields.filter((k) => k !== key) : [...fields, key]);
+  }
+  function setFields(list) {
+    fields = FIELDS.map((f) => f[0]).filter((k) => list.includes(k));
     try {
       localStorage.setItem(FIELDS_KEY, JSON.stringify(fields));
     } catch {
@@ -459,6 +496,7 @@
     row([
       on("alt") && `${Math.round(me.alt)} 米`,
       on("speed") && me.speed != null && `${Math.round(me.speed)} km/h`,
+      on("gs") && `GS ${Math.round(Math.hypot(me.vx, me.vz) * 3.6)}`,
       on("ias") && air && `IAS ${Math.round(air.ias)}`,
       on("mach") && air && `M ${air.mach.toFixed(2)}`,
     ]);
@@ -525,11 +563,9 @@
         cl = (mass * lift) / (0.5 * air.rho * speed * speed * fm.s);
       }
       row([on("stall") && aoa != null && crit != null && `失速余量 ${Math.round(crit - aoa)}°`, on("cl") && cl != null && `Cl ${cl.toFixed(2)}`]);
-      if (on("ek")) {
-        const ek = (0.5 * mass * speed * speed) / 1e6;
-        const ep = (mass * G * me.alt) / 1e6;
-        row([`Ek ${ek.toFixed(0)} MJ`, `Ep ${ep.toFixed(0)} MJ`, `Em ${(ek + ep).toFixed(0)} MJ`]);
-      }
+      const ek = (0.5 * mass * speed * speed) / 1e6;
+      const ep = (mass * G * me.alt) / 1e6;
+      row([on("ek") && `Ek ${ek.toFixed(0)} MJ`, on("ep") && `Ep ${ep.toFixed(0)} MJ`, on("em") && `Em ${(ek + ep).toFixed(0)} MJ`]);
     }
     const decoys = tracks[i].decoys;
     // the launchers the replay shows are the aircraft's own (when the flight model lists them)
@@ -799,7 +835,7 @@
   </header>
   <div class="grid items-start gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
     <div class="mx-auto w-full max-w-[64rem] space-y-2">
-    <div class="relative w-full" bind:clientWidth={width}>
+    <div class="relative w-full overflow-hidden rounded-lg" bind:clientWidth={width}>
       <svg
         viewBox="{view.x} {view.y} {view.w} {view.size}"
         class="aspect-video w-full cursor-grab touch-none select-none rounded-lg border border-border/60 bg-muted/30 active:cursor-grabbing"
@@ -946,7 +982,7 @@
       {/if}
       <span class="pointer-events-none absolute bottom-2 left-2 text-label text-muted-foreground">{`网格 ${gridKm} km`}</span>
     </div>
-    <!-- playing: under the picture, as wide as it -->
+    <!-- playing and rounds: under the picture, as wide as it -->
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <div class="flex min-w-[14rem] flex-1 items-center gap-2">
         <button type="button" class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border hover:bg-muted" onclick={toggle} aria-label={playing ? "暂停" : "播放"}>
@@ -964,109 +1000,118 @@
         </div>
       </div>
     </div>
+    {#if rounds.length > 1}
+      <div class="flex flex-wrap items-center gap-2 text-small" role="group" aria-label="回合">
+        <span class="text-muted-foreground" title="点编号只看这几个回合（可多选），再点一次取消。">{`回合（${rounds.length}）`}</span>
+        <div class={GROUP}>
+          {#each [["all", "全部"], ["current", "当前回合"]] as [key, label] (key)}
+            <button
+              type="button"
+              class="{SEG} {roundMode === key ? SEG_ON : SEG_OFF}"
+              aria-pressed={roundMode === key}
+              onclick={() => {
+                roundMode = key;
+                picked = [];
+              }}>{label}</button
+            >
+          {/each}
+        </div>
+        <div class="flex flex-wrap gap-1">
+          {#each rounds as r (r.n)}
+            {@const on = roundMode === "pick" && picked.includes(r.n)}
+            <button
+              type="button"
+              class="num min-w-7 cursor-pointer rounded-md border px-1.5 py-0.5 {on ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:bg-muted'}"
+              aria-pressed={on}
+              title={`${clockLabel(r.start)}–${clockLabel(r.end)} · 击杀 ${roundKills(r)}`}
+              onclick={() => pickRound(r.n)}>{r.n}</button
+            >
+          {/each}
+        </div>
+      </div>
+    {/if}
     </div>
     <aside class="space-y-3 text-small">
-      <section class="space-y-1.5">
-        <h3 class="text-label font-semibold uppercase tracking-wide text-muted-foreground">镜头</h3>
-        <div class="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5">
-          <span class="text-muted-foreground">视角</span>
-          <div class={GROUP}>
-            {#each [["angled", "斜视"], ["side", "侧视"], ["top", "俯视"]] as [key, label] (key)}
-              <button type="button" class="{SEG} {SEG_OFF}" onclick={() => preset(key)}>{label}</button>
-            {/each}
-          </div>
-          <span class="text-muted-foreground">高度放大</span>
-          <div class={GROUP}>
-            {#each [1, 2, 4] as k (k)}
-              <button type="button" class="{SEG} {stretch === k ? SEG_ON : SEG_OFF}" aria-pressed={stretch === k} onclick={() => (stretch = k)}>{`×${k}`}</button>
-            {/each}
-          </div>
-          <span class="text-muted-foreground">跟随</span>
-          <select class="field-compact w-full" value={follow} onchange={(e) => followTrack(e.currentTarget.value)} aria-label="视角跟随">
-            <option value="">不跟随</option>
-            {#each tracks as t (keyOf(t))}<option value={keyOf(t)}>{nameOf(t)}</option>{/each}
-          </select>
-        </div>
-        {#if follow}
-          <div class="space-y-1 rounded-md border border-border/60 p-2">
-            <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" bind:checked={chase} class="accent-primary" />第一人称视角</label>
-            {#if chase}
-              {#if hasView}
-                <label class="flex cursor-pointer items-center gap-1.5" title="玩家在游戏里的镜头朝向：录制者本人的，观战录像里每位选手的"><input type="checkbox" bind:checked={playerView} class="accent-primary" />跟随玩家镜头</label>
-              {/if}
-              <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到第一人称视角</button>
-            {:else}
-              <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
-            {/if}
-          </div>
-        {/if}
-      </section>
-      <section class="space-y-1.5">
-        <h3 class="text-label font-semibold uppercase tracking-wide text-muted-foreground">显示</h3>
-        <label class="flex cursor-pointer items-center gap-1.5" title="最近一段航迹每 2 秒一条竖线落到地面，地面上画出航迹的投影"><input type="checkbox" bind:checked={show.drops} class="accent-primary" />航迹到地面的连线</label>
-        <label class="flex cursor-pointer items-center gap-1.5" title="整场的航迹用淡色画出（第一人称视角下不画）"><input type="checkbox" bind:checked={show.path} class="accent-primary" />完整航迹（淡色）</label>
-        <label class="flex items-center gap-2">
-          <span class="shrink-0 text-muted-foreground">尾迹长度</span>
-          <select class="field-compact min-w-0 flex-1" bind:value={trail}>
-            {#each TRAILS as [k, label] (k)}<option value={k}>{label}</option>{/each}
-          </select>
-        </label>
-        <label class="flex cursor-pointer items-center gap-1.5" title="实线箭头是速度方向（越快越长），虚线是机头指向"><input type="checkbox" bind:checked={show.vectors} class="accent-primary" />速度矢量和机头指向</label>
-        <label class="flex items-center gap-2">
-          <span class="shrink-0 text-muted-foreground">模型大小</span>
-          <input type="range" min="0.5" max="4" step="0.25" bind:value={planeScale} class="min-w-0 flex-1 accent-primary" />
-          <span class="num w-9 shrink-0 text-right text-muted-foreground">{`×${planeScale}`}</span>
-        </label>
-        <div class="space-y-1">
-          <span class="text-muted-foreground">飞机旁的标签</span>
-          <div class="flex flex-wrap gap-1">
-            {#each FIELDS as [key, label] (key)}
-              {@const on = fields.includes(key)}
-              <button
-                type="button"
-                class="cursor-pointer rounded-md border px-1.5 py-0.5 text-label {on ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:bg-muted'}"
-                aria-pressed={on}
-                onclick={() => toggleField(key)}>{label}</button
-              >
-            {/each}
-          </div>
-        </div>
-      </section>
-      {#if rounds.length > 1}
-        <section class="space-y-1.5">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-label font-semibold uppercase tracking-wide text-muted-foreground">{`回合（${rounds.length}）`}</h3>
+      <div class="flex w-full overflow-hidden rounded-md border border-border" role="tablist" aria-label="设置">
+        {#each PANES as [key, label] (key)}
+          <button type="button" role="tab" aria-selected={pane === key} class="flex-1 {SEG} {pane === key ? SEG_ON : SEG_OFF}" onclick={() => (pane = key)}>{label}</button>
+        {/each}
+      </div>
+      {#if pane === "camera"}
+        <section class="space-y-2" role="tabpanel">
+          <div class="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
+            <span class="text-muted-foreground">视角</span>
             <div class={GROUP}>
-              {#each [["all", "全部"], ["current", "当前回合"]] as [key, label] (key)}
-                <button
-                  type="button"
-                  class="{SEG} {roundMode === key ? SEG_ON : SEG_OFF}"
-                  aria-pressed={roundMode === key}
-                  onclick={() => {
-                    roundMode = key;
-                    picked = [];
-                  }}>{label}</button
-                >
+              {#each [["angled", "斜视"], ["side", "侧视"], ["top", "俯视"]] as [key, label] (key)}
+                <button type="button" class="{SEG} {SEG_OFF}" onclick={() => preset(key)}>{label}</button>
               {/each}
             </div>
+            <span class="text-muted-foreground">高度放大</span>
+            <div class={GROUP}>
+              {#each [1, 2, 4] as k (k)}
+                <button type="button" class="{SEG} {stretch === k ? SEG_ON : SEG_OFF}" aria-pressed={stretch === k} onclick={() => (stretch = k)}>{`×${k}`}</button>
+              {/each}
+            </div>
+            <span class="text-muted-foreground">跟随</span>
+            <select class="field-compact w-full" value={follow} onchange={(e) => followTrack(e.currentTarget.value)} aria-label="视角跟随">
+              <option value="">不跟随</option>
+              {#each tracks as t (keyOf(t))}<option value={keyOf(t)}>{nameOf(t)}</option>{/each}
+            </select>
           </div>
-          <div class="flex flex-wrap gap-1">
-            {#each rounds as r (r.n)}
-              {@const on = roundMode === "pick" && picked.includes(r.n)}
-              <button
-                type="button"
-                class="num min-w-7 cursor-pointer rounded-md border px-1.5 py-0.5 {on ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:bg-muted'}"
-                aria-pressed={on}
-                title={`${clockLabel(r.start)}–${clockLabel(r.end)} · 击杀 ${roundKills(r)}`}
-                onclick={() => pickRound(r.n)}>{r.n}</button
-              >
+          {#if follow}
+            <div class="space-y-1.5 rounded-md border border-border/60 p-2">
+              <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" bind:checked={chase} class="accent-primary" />第一人称视角</label>
+              {#if chase}
+                {#if hasView}
+                  <label class="flex cursor-pointer items-center gap-1.5" title="玩家在游戏里的镜头朝向：录制者本人的，观战录像里每位选手的"><input type="checkbox" bind:checked={playerView} class="accent-primary" />跟随玩家镜头</label>
+                {/if}
+                <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到第一人称视角</button>
+              {:else}
+                <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
+              {/if}
+            </div>
+          {/if}
+        </section>
+      {:else if pane === "show"}
+        <section class="space-y-2" role="tabpanel">
+          <div class="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
+            <span class="text-muted-foreground">尾迹长度</span>
+            <select class="field-compact w-full" bind:value={trail} aria-label="尾迹长度">
+              {#each TRAILS as [k, label] (k)}<option value={k}>{label}</option>{/each}
+            </select>
+            <span class="text-muted-foreground">模型大小</span>
+            <span class="flex items-center gap-2">
+              <input type="range" min="0.5" max="4" step="0.25" bind:value={planeScale} class="min-w-0 flex-1 accent-primary" aria-label="模型大小" />
+              <span class="num w-9 shrink-0 text-right text-muted-foreground">{`×${planeScale}`}</span>
+            </span>
+          </div>
+          <label class="flex cursor-pointer items-center gap-1.5" title="整场的航迹用淡色画出（第一人称视角下不画）"><input type="checkbox" bind:checked={show.path} class="accent-primary" />完整航迹（淡色）</label>
+          <label class="flex cursor-pointer items-center gap-1.5" title="最近一段航迹每 2 秒一条竖线落到地面，地面上画出航迹的投影"><input type="checkbox" bind:checked={show.drops} class="accent-primary" />航迹到地面的连线</label>
+          <label class="flex cursor-pointer items-center gap-1.5" title="实线箭头是速度方向（越快越长），虚线是机头指向"><input type="checkbox" bind:checked={show.vectors} class="accent-primary" />速度矢量和机头指向</label>
+        </section>
+      {:else}
+        <section class="space-y-2" role="tabpanel">
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="mr-1 text-muted-foreground">预设</span>
+            {#each FIELD_PRESETS as [key, label, list] (key)}
+              <button type="button" class="cursor-pointer rounded-md border border-border px-1.5 py-0.5 text-label text-muted-foreground hover:bg-muted hover:text-foreground" onclick={() => setFields(list)}>{label}</button>
             {/each}
           </div>
-          <p class="text-label text-muted-foreground">点编号只看这几个回合（可多选），再点一次取消。</p>
+          <div class="rounded-md border border-border/60 py-1">
+            {#each FIELD_GROUPS as group, g (g)}
+              {#if g}<div class="my-1 border-t border-border/60"></div>{/if}
+              {#each group as [key, label] (key)}
+                <label class="flex cursor-pointer items-center gap-2 px-2 py-0.5 hover:bg-muted">
+                  <input type="checkbox" class="accent-primary" checked={fields.includes(key)} onchange={() => toggleField(key)} />
+                  <span>{label}</span>
+                </label>
+              {/each}
+            {/each}
+          </div>
+          <p class="text-label text-muted-foreground">IAS、马赫按标准大气换算；质量按空重加半油估算，升力系数和能量是近似值。</p>
         </section>
       {/if}
-      <section class="space-y-1.5">
-        <h3 class="text-label font-semibold uppercase tracking-wide text-muted-foreground">飞机</h3>
+      <section class="space-y-1.5 border-t border-border/60 pt-3">
         <ul class="space-y-1">
           {#each tracks as t, i (t.id ?? `s${t.slot}`)}
             {@const ctl = now[i] ? controlsLabel(controlsAt(t.controls, at)) : ""}
