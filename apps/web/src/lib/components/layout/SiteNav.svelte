@@ -8,7 +8,7 @@
   import SwordsIcon from "@lucide/svelte/icons/swords";
   import UserRoundIcon from "@lucide/svelte/icons/user-round";
   import MapIcon from "@lucide/svelte/icons/map";
-  import FileTextIcon from "@lucide/svelte/icons/file-text";
+  import WrenchIcon from "@lucide/svelte/icons/wrench";
 
   // placement: "top" (in the header, wide screens) or "bottom" (phones).
   let { placement = "top" } = $props();
@@ -27,10 +27,10 @@
     { href: "/me", label: "我的", icon: UserRoundIcon, match: [], narrow: true },
     // 比赛地图 and 载具池模板 (MapsTabs): wide screens (lg up); elsewhere from events' tabs and the search.
     { href: "/maps", label: "地图和载具", icon: MapIcon, match: ["/pools"], narrow: true },
-    // TSS → Liquipedia export, open to everyone: only from 1400px up (the header is full below
-    // that, in English most); every screen has it in the footer and the search.
-    // Labelled just "TSS" (the full name in the tooltip) to fit.
-    { href: "/tss", label: "TSS", title: "TSS 比赛导出到 Liquipedia", icon: FileTextIcon, match: [], wide: true },
+    // 工具: the replay preview and the TSS → Liquipedia export (ToolsTabs), open to everyone:
+    // only from 1400px up (the header is full below that, in English most); every screen
+    // has it in the footer and the search.
+    { href: "/replay", label: "工具", title: "工具：录像预览、TSS 导出", icon: WrenchIcon, match: ["/tss"], wide: true },
   ];
   const TOP = [LINKS[0], LINKS[1], LINKS[2], LINKS[3], LINKS[5], LINKS[6], LINKS[4]];
   // Phones: 赛事 · 排行 · 数据 · 我的.

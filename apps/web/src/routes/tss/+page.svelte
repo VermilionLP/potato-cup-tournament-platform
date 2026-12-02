@@ -6,6 +6,7 @@
   // the last one of the same kind); other people's are kept in their
   // browser (localStorage), per event.
   import PageHeader from "#lib/components/PageHeader.svelte";
+  import ToolsTabs from "#lib/components/layout/ToolsTabs.svelte";
   import TssGuide from "#lib/components/tss/TssGuide.svelte";
   import TssDraftLink from "#lib/components/tss/TssDraftLink.svelte";
   import TssLogo from "#lib/components/tss/TssLogo.svelte";
@@ -181,7 +182,8 @@
 <svelte:head><title>TSS 导出 · Potato Cup</title></svelte:head>
 
 <div class="space-y-4">
-  <PageHeader title="TSS 导出" icon={FileTextIcon} description="把 TSS（tss.warthunder.com）上任意一场比赛导出成 Liquipedia 页面代码，复制后贴到 Liquipedia 即可。" />
+  <PageHeader steady title="TSS 导出" icon={FileTextIcon} description="把 TSS（tss.warthunder.com）上任意一场比赛导出成 Liquipedia 页面代码，复制后贴到 Liquipedia 即可。" />
+  <ToolsTabs />
 
   <TssGuide page={pageName} date={pageDate} />
 
