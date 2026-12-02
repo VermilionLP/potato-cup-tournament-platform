@@ -3,7 +3,7 @@
   // #lib/replays.js): who sat on whose tail (bands), the range and how fast
   // it closed, and how far each one's flight path pointed off the other.
   // Clicking or dragging on the charts moves the replay's moment (`at`).
-  import { clockLabel, duelPair, duelSeries, duelTotals, OFFENSIVE, trackRounds } from "#lib/replays.js";
+  import { clockLabel, duelMerges, duelPair, duelSeries, duelTotals, energyAngles, energySeries, OFFENSIVE, trackRounds } from "#lib/replays.js";
 
   let { tracks = [], kills = [], duration = null, at = $bindable(0), highlight = {} } = $props();
 
@@ -30,6 +30,22 @@
   const inRound = (r, t) => t >= r.start - 1 && t < r.end;
   const series = $derived(round ? full.filter((s) => inRound(round, s.t)) : full);
   const totals = $derived(duelTotals(full, STEP));
+  // merges: where they passed each other, and who came out of it on the other's tail
+  const energyA = $derived(A ? energySeries(A) : []);
+  const energyB = $derived(B ? energySeries(B) : []);
+  const merges = $derived(A && B && ia !== ib ? duelMerges(full, energyA, energyB) : []);
+  // energy against angles, over what is shown
+  const ea = $derived(energyAngles(series, energyA, energyB, STEP));
+  const shownMerges = $derived(round ? merges.filter((m) => inRound(round, m.t)) : merges);
+  const mergeCount = (list) => ({
+    one: list.filter((m) => m.kind === "one").length,
+    two: list.filter((m) => m.kind === "two").length,
+    a: list.filter((m) => m.first === "a").length,
+    b: list.filter((m) => m.first === "b").length,
+  });
+  const mergeAll = $derived(mergeCount(merges));
+  const KIND = { one: "单环", two: "双环" };
+  const signed = (v) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${Math.round(v)}`);
   const same = (k, t) => k && t && ((k.id != null && k.id === t.id) || (k.id == null && k.slot != null && k.slot === t.slot));
   // per round: seconds on the tail, closest range, who shot whom down
   const perRound = $derived(
@@ -59,10 +75,11 @@
   const t1 = $derived(series.length ? Math.max(series[series.length - 1].t, t0 + 1) : 1);
   let width = $state(640);
   const PAD = 44;
-  const H = { bands: 14, range: 90, closure: 70, angle: 90 };
+  const H = { bands: 14, range: 90, closure: 70, angle: 90, de: 70, da: 70 };
   const GAP = 18;
-  const top = { bands: 0, range: H.bands + 6, closure: H.bands + 6 + H.range + GAP, angle: H.bands + 6 + H.range + GAP + H.closure + GAP };
-  const height = top.angle + H.angle + 18;
+  const angleTop = H.bands + 6 + H.range + GAP + H.closure + GAP;
+  const top = { bands: 0, range: H.bands + 6, closure: H.bands + 6 + H.range + GAP, angle: angleTop, de: angleTop + H.angle + GAP, da: angleTop + H.angle + GAP + H.de + GAP };
+  const height = top.da + H.da + 18;
   const xOf = (t) => PAD + ((t - t0) / (t1 - t0)) * Math.max(1, width - PAD - 8);
   const tOf = (x) => t0 + ((x - PAD) / Math.max(1, width - PAD - 8)) * (t1 - t0);
 
@@ -99,6 +116,50 @@
   const closePath = $derived(line((s) => s.closure, top.closure, H.closure, -closeMax, closeMax));
   const ataA = $derived(line((s) => s.a.ata, top.angle, H.angle, 0, 180));
   const ataB = $derived(line((s) => s.b.ata, top.angle, H.angle, 0, 180));
+  // a filled curve around 0: above in A's colour, below in B's
+  function area(points, key, y0, h, max) {
+    const mid = y0 + h / 2;
+    let d = "";
+    let run = [];
+    const flush = () => {
+      if (run.length > 1) {
+        const pts = run.map((p) => `${xOf(p.t).toFixed(1)},${(mid - (Math.max(-max, Math.min(max, p[key])) / max) * (h / 2)).toFixed(1)}`);
+        const close = `L${xOf(run[run.length - 1].t).toFixed(1)},${mid}L${xOf(run[0].t).toFixed(1)},${mid}Z`;
+        d += `M${pts.join("L")}${close}`;
+      }
+      run = [];
+    };
+    let prev = null;
+    for (const p of points) {
+      if (prev && p.t - prev.t > STEP * 1.5) flush();
+      run.push(p);
+      prev = p;
+    }
+    flush();
+    return d;
+  }
+  // the energy–angle picture: x angle advantage, y energy advantage
+  const Q = 240;
+  const qx = (da) => Q / 2 + (Math.max(-180, Math.min(180, da)) / 180) * (Q / 2 - 6);
+  const qy = (de) => Q / 2 - (Math.max(-deMax, Math.min(deMax, de)) / deMax) * (Q / 2 - 6);
+  const qPath = $derived.by(() => {
+    let d = "";
+    let prev = null;
+    for (const p of ea.points) {
+      d += `${prev && p.t - prev.t <= STEP * 1.5 ? "L" : "M"}${qx(p.da).toFixed(1)},${qy(p.de).toFixed(1)}`;
+      prev = p;
+    }
+    return d;
+  });
+  const qNow = $derived.by(() => {
+    let best = null;
+    for (const p of ea.points) if (Math.abs(p.t - at) <= STEP && (!best || Math.abs(p.t - at) < Math.abs(best.t - at))) best = p;
+    return best;
+  });
+  const eaTotal = $derived(Object.values(ea.time).reduce((a, b) => a + b, 0));
+  const deMax = $derived(nice(Math.max(...ea.points.map((p) => Math.abs(p.de)), 200)));
+  const deArea = $derived(area(ea.points, "de", top.de, H.de, deMax));
+  const daArea = $derived(area(ea.points, "da", top.da, H.da, 180));
 
   // the bands: runs of one side
   const bands = $derived.by(() => {
@@ -200,6 +261,9 @@
             <rect x={xOf(b.from - STEP / 2)} y={top.bands} width={Math.max(1, xOf(b.to + STEP / 2) - xOf(b.from - STEP / 2))} height={H.bands} fill={b.side === 1 ? colorA : colorB} opacity="0.85" />
           {/each}
           <text x={PAD - 6} y={top.bands + 11} text-anchor="end" class="fill-muted-foreground text-[10px]">占位</text>
+          {#each shownMerges as m (m.t)}
+            <path d="M{xOf(m.t)},{top.range} l-4,-5 h8 z" class="fill-foreground" opacity="0.7"><title>交会 {clockLabel(m.t)}</title></path>
+          {/each}
 
           <!-- range -->
           {#each [0, 0.5, 1] as f (f)}
@@ -226,6 +290,23 @@
           <path d={ataA} fill="none" stroke={colorA} stroke-width="1.5" />
           <path d={ataB} fill="none" stroke={colorB} stroke-width="1.5" />
 
+          <!-- energy and angle advantage: A's colour above the line, B's below -->
+          <defs>
+            <clipPath id="duel-up-de"><rect x="0" y={top.de} width={width} height={H.de / 2} /></clipPath>
+            <clipPath id="duel-dn-de"><rect x="0" y={top.de + H.de / 2} width={width} height={H.de / 2} /></clipPath>
+            <clipPath id="duel-up-da"><rect x="0" y={top.da} width={width} height={H.da / 2} /></clipPath>
+            <clipPath id="duel-dn-da"><rect x="0" y={top.da + H.da / 2} width={width} height={H.da / 2} /></clipPath>
+          </defs>
+          {#each [{ key: "de", d: deArea, max: deMax, label: "能量优势 m（上方是前者多）" }, { key: "da", d: daArea, max: 180, label: "角度优势 °（上方是前者占优）" }] as { key, d, max, label } (key)}
+            {#each [-1, 0, 1] as f (f)}
+              <line x1={PAD} x2={width - 8} y1={top[key] + (H[key] / 2) * (1 - f)} y2={top[key] + (H[key] / 2) * (1 - f)} class="stroke-border" stroke-width="1" stroke-dasharray={f === 0 ? "" : "2 3"} />
+              <text x={PAD - 6} y={top[key] + (H[key] / 2) * (1 - f) + 3} text-anchor="end" class="num fill-muted-foreground text-[10px]">{max * f}</text>
+            {/each}
+            <path {d} fill={colorA} opacity="0.55" clip-path="url(#duel-up-{key})" />
+            <path {d} fill={colorB} opacity="0.55" clip-path="url(#duel-dn-{key})" />
+            <text x={width - 12} y={top[key] + 10} text-anchor="end" class="fill-muted-foreground text-[10px]">{label}</text>
+          {/each}
+
           <!-- time -->
           {#each ticks as t (t)}
             <text x={xOf(t)} y={height - 4} text-anchor="middle" class="num fill-muted-foreground text-[10px]">{clockLabel(t)}</text>
@@ -236,6 +317,40 @@
         </svg>
       </div>
 
+      {#if ea.points.length}
+        <div class="border-t border-border/60 px-3 py-2">
+          <p class="text-small font-bold text-foreground">能量-角度优势</p>
+          <div class="mt-1 grid gap-3 sm:grid-cols-[15rem_minmax(0,1fr)]">
+            <svg viewBox="0 0 {Q} {Q}" class="block w-full max-w-60" role="img" aria-label="能量-角度优势图">
+              <rect x="0" y="0" width={Q / 2} height={Q / 2} fill={colorA} opacity="0.06" />
+              <rect x={Q / 2} y="0" width={Q / 2} height={Q / 2} fill={colorA} opacity="0.16" />
+              <rect x="0" y={Q / 2} width={Q / 2} height={Q / 2} fill={colorB} opacity="0.16" />
+              <rect x={Q / 2} y={Q / 2} width={Q / 2} height={Q / 2} fill={colorB} opacity="0.06" />
+              <line x1={Q / 2} x2={Q / 2} y1="0" y2={Q} class="stroke-border" />
+              <line y1={Q / 2} y2={Q / 2} x1="0" x2={Q} class="stroke-border" />
+              <path d={qPath} fill="none" class="stroke-foreground" stroke-width="1" opacity="0.45" />
+              {#if qNow}<circle cx={qx(qNow.da)} cy={qy(qNow.de)} r="5" class="fill-primary" />{/if}
+              <text x={Q - 4} y="12" text-anchor="end" class="fill-muted-foreground text-[9px]">角度 → 前者</text>
+              <text x="4" y="12" class="fill-muted-foreground text-[9px]">{`能量 ↑ 前者（±${deMax} m）`}</text>
+            </svg>
+            <div class="space-y-1 text-small text-muted-foreground">
+              {#each [
+                { k: "both", label: `${nameOf(A)} 能量、角度都占优`, color: colorA },
+                { k: "angles", label: `${nameOf(A)} 占角度，${nameOf(B)} 占能量`, color: colorA },
+                { k: "energy", label: `${nameOf(A)} 占能量，${nameOf(B)} 占角度`, color: colorB },
+                { k: "none", label: `${nameOf(B)} 能量、角度都占优`, color: colorB },
+                { k: "even", label: "基本持平", color: "" },
+              ] as q (q.k)}
+                <div>
+                  <div class="flex justify-between gap-2"><span class="truncate">{q.label}</span><span class="num shrink-0 text-foreground">{`${Math.round(ea.time[q.k])} 秒`}</span></div>
+                  <div class="h-1.5 rounded bg-muted"><div class="h-1.5 rounded {q.color ? '' : 'bg-muted-foreground/50'}" style="width:{eaTotal ? (ea.time[q.k] / eaTotal) * 100 : 0}%;{q.color ? `background:${q.color}` : ''};opacity:{q.k === 'both' || q.k === 'none' ? 1 : 0.55}"></div></div>
+                </div>
+              {/each}
+              <p class="pt-1">角度优势：机头更对准对方、更靠近对方机尾的一方为正，满分 ±180°。能量优势是能量高度差。右上角是前者两样都占，左下角是后者两样都占；另外两格是一方拿能量、一方拿角度，看谁最后把它换成了占位。</p>
+            </div>
+          </div>
+        </div>
+      {/if}
       <div class="grid gap-x-4 gap-y-0.5 border-t border-border/60 px-3 py-2 text-small text-muted-foreground sm:grid-cols-2">
         {#if here}
           <p class="sm:col-span-2">
@@ -251,6 +366,52 @@
           <p class="sm:col-span-2">这一刻两架没有同时在飞。</p>
         {/if}
       </div>
+      {#if merges.length}
+        <div class="border-t border-border/60">
+          <div class="flex flex-wrap items-baseline justify-between gap-2 px-3 pt-2">
+            <span class="text-small font-bold text-foreground">交会复盘</span>
+            <span class="flex flex-wrap gap-x-3 text-small text-muted-foreground">
+              <span>{`全场 ${merges.length} 次交会`}</span>
+              <span>{`单环 ${mergeAll.one} · 双环 ${mergeAll.two}`}</span>
+              <span>交会后先占位：<span style="color:{colorA}">{nameOf(A)} {mergeAll.a}</span> · <span style="color:{colorB}">{nameOf(B)} {mergeAll.b}</span></span>
+            </span>
+          </div>
+          <div class="overflow-x-auto px-3 pb-2">
+            <table class="w-full min-w-[44rem] text-sm">
+              <thead>
+                <tr class="text-label font-bold uppercase tracking-wider text-muted-foreground">
+                  <th class="py-1 text-left">时间</th>
+                  <th class="py-1 text-right">距离</th>
+                  <th class="py-1 text-right" title="两条航迹之间的夹角，180° 是迎头">夹角</th>
+                  <th class="py-1 text-right">速度</th>
+                  <th class="py-1 text-right" title="交会时的能量高度差（前者减后者）">能量差</th>
+                  <th class="py-1 text-center">打法</th>
+                  <th class="py-1 text-left">先占位</th>
+                  <th class="py-1 text-right" title="从交会到有人占位（或下一次交会）各自损失的能量高度">花费能量</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border/40">
+                {#each shownMerges as m (m.t)}
+                  <tr class="cursor-pointer hover:bg-muted/40 {Math.abs(at - m.t) < 3 ? 'bg-primary/10' : ''}" onclick={() => (at = m.t)}>
+                    <td class="num py-1">{clockLabel(m.t)}</td>
+                    <td class="num py-1 text-right">{Math.round(m.range)} m</td>
+                    <td class="num py-1 text-right">{Math.round(m.cross)}°</td>
+                    <td class="num py-1 text-right"><span style="color:{colorA}">{m.speed.a == null ? "—" : Math.round(m.speed.a)}</span> / <span style="color:{colorB}">{m.speed.b == null ? "—" : Math.round(m.speed.b)}</span></td>
+                    <td class="num py-1 text-right">{m.es.a != null && m.es.b != null ? `${signed(m.es.a - m.es.b)} m` : "—"}</td>
+                    <td class="py-1 text-center">{m.kind ? KIND[m.kind] : "—"}</td>
+                    <td class="py-1">
+                      {#if m.first}<span style="color:{m.first === 'a' ? colorA : colorB}">{nameOf(m.first === "a" ? A : B)}</span> <span class="num text-muted-foreground">{`${Math.round(m.after)} 秒后`}</span>{:else}<span class="text-muted-foreground">无人占位</span>{/if}
+                    </td>
+                    <td class="num py-1 text-right"><span style="color:{colorA}">{signed(m.spent.a)}</span> / <span style="color:{colorB}">{signed(m.spent.b)}</span> m</td>
+                  </tr>
+                {:else}
+                  <tr><td colspan="8" class="py-2 text-small text-muted-foreground">这一回合没有交会。</td></tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {/if}
       {#if perRound.length}
         <div class="border-t border-border/60">
           <div class="grid grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_5rem_minmax(0,1fr)] gap-x-2 px-3 py-1 text-label font-bold uppercase tracking-wider text-muted-foreground">
@@ -276,7 +437,7 @@
         </div>
       {/if}
       <p class="border-t border-border/60 px-3 py-2 text-small text-muted-foreground">
-        “占位”：机头对准对方 {OFFENSIVE.nose}° 以内，并且在对方身后（偏离对方机尾 {OFFENSIVE.tail}° 以内）。角度按航迹方向算，和真实机头差一个迎角。高度差是{nameOf(A)}减去{nameOf(B)}。点击或拖动曲线可以跳到那一刻。
+        “占位”：机头对准对方 {OFFENSIVE.nose}° 以内，并且在对方身后（偏离对方机尾 {OFFENSIVE.tail}° 以内）。角度按航迹方向算，和真实机头差一个迎角。高度差是{nameOf(A)}减去{nameOf(B)}。点击或拖动曲线可以跳到那一刻。交会：两条航迹夹角超过 90°、距离最近处小于 1 km（曲线上方的小三角）。单环是交会后两机朝相反方向转（机头对机头），双环是朝同一方向转（机头追机尾）。
       </p>
     {/if}
   </section>

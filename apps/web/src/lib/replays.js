@@ -822,7 +822,8 @@ export const OFFENSIVE = { nose: 60, tail: 90 };
  * points off the line to the other (0: straight at it); `aot` is how far
  * it is off the other's tail (0: right behind it, 180: head on). Both from
  * the paths' velocities, which is where the aircraft is going (its nose
- * differs by the angle of attack).
+ * differs by the angle of attack). Also `cross` (degrees between the two
+ * flight paths) and `ha` / `hb` (each one's compass heading, radians).
  */
 export function duelSeries(trackA, trackB, step = 0.5) {
   const pa = piecesOf(trackA?.points);
@@ -849,7 +850,10 @@ export function duelSeries(trackA, trackB, step = 0.5) {
     const aB = { ata: ata(vb, back), aot: angleBetween(va, back) };
     const on = (s) => s.ata != null && s.aot != null && s.ata < OFFENSIVE.nose && s.aot < OFFENSIVE.tail;
     const side = on(aA) ? 1 : on(aB) ? -1 : 0;
-    out.push({ t: Math.round(t * 100) / 100, range, closure, alt: a.alt - b.alt, a: aA, b: aB, side });
+    const cross = angleBetween(va, vb);
+    const ha = Math.atan2(a.vx, a.vz);
+    const hb = Math.atan2(b.vx, b.vz);
+    out.push({ t: Math.round(t * 100) / 100, range, closure, alt: a.alt - b.alt, a: aA, b: aB, side, cross, ha, hb });
   }
   return out;
 }
@@ -991,4 +995,137 @@ export function energyTotals(series, step = 0.5) {
     efficiency: out.turnLost > 1 ? (out.turned / out.turnLost) * 100 : null,
     sustained: out.turnTime ? out.sustainedTime / out.turnTime : null,
   };
+}
+
+// Merges: where two aircraft pass each other, and what came of it.
+
+/** Closer than this (m), flying more than 90° apart, at the closest point: a merge. */
+export const MERGE_RANGE = 1000;
+
+/** The sample of an energy series nearest `t` (within a second), or null. */
+export function energyAt(series, t) {
+  let lo = 0;
+  let hi = series.length - 1;
+  if (hi < 0) return null;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (series[mid].t <= t) lo = mid;
+    else hi = mid;
+  }
+  const s = Math.abs(series[hi].t - t) < Math.abs(series[lo].t - t) ? series[hi] : series[lo];
+  return Math.abs(s.t - t) <= 1 ? s : null;
+}
+
+/** How far a heading turned (radians, + clockwise seen from above) from sample i to j of a duel series. */
+function headingTurn(series, i, j, key) {
+  let sum = 0;
+  for (let k = i + 1; k <= j; k++) {
+    let d = series[k][key] - series[k - 1][key];
+    if (d > Math.PI) d -= 2 * Math.PI;
+    if (d < -Math.PI) d += 2 * Math.PI;
+    sum += d;
+  }
+  return sum;
+}
+
+/**
+ * The merges in a duel series (`duelSeries`), with the two aircraft's
+ * energy series (`energySeries`, optional): [{ t, range (m), cross (°),
+ * alt (m, A over B), speed: { a, b } (km/h), es: { a, b } (m, energy height
+ * at the merge), kind ("one": they turned opposite ways, nose to nose;
+ * "two": the same way, nose to tail; null: one of them hardly turned),
+ * turn: { a, b } (° turned in the 8 s after, + right), first ("a" / "b":
+ * who got on the other's tail first before the next merge, within
+ * `window` s; null: nobody), after (s from the merge to that), spent:
+ * { a, b } (energy height lost from the merge to then, m; + spent) }].
+ */
+export function duelMerges(series, energyA = [], energyB = [], window = 30) {
+  const found = [];
+  for (let i = 0; i < series.length; i++) {
+    const s = series[i];
+    if (!(s.range < MERGE_RANGE) || !(s.cross > 90)) continue;
+    let min = true;
+    for (let k = Math.max(0, i - 4); k <= Math.min(series.length - 1, i + 4); k++) {
+      if (k !== i && Math.abs(series[k].t - s.t) <= 2.5 && series[k].range < s.range) min = false;
+    }
+    if (!min) continue;
+    const last = found[found.length - 1];
+    if (last && s.t - series[last].t < 5) {
+      if (s.range < series[last].range) found[found.length - 1] = i;
+      continue;
+    }
+    found.push(i);
+  }
+  return found.map((i, n) => {
+    const s = series[i];
+    const next = n + 1 < found.length ? series[found[n + 1]].t : Infinity;
+    const end = Math.min(next, s.t + window);
+    // samples after the merge, while the series runs on without a gap
+    let j = i;
+    while (j + 1 < series.length && series[j + 1].t <= end && series[j + 1].t - series[j].t <= 1.5) j++;
+    let k8 = i;
+    while (k8 < j && series[k8 + 1].t <= s.t + 8) k8++;
+    const ta = (headingTurn(series, i, k8, "ha") * 180) / Math.PI;
+    const tb = (headingTurn(series, i, k8, "hb") * 180) / Math.PI;
+    const kind = Math.abs(ta) < 20 || Math.abs(tb) < 20 ? null : Math.sign(ta) === Math.sign(tb) ? "two" : "one";
+    let first = null;
+    let at = null;
+    for (let k = i + 1; k <= j; k++) {
+      if (series[k].side) {
+        first = series[k].side === 1 ? "a" : "b";
+        at = series[k].t;
+        break;
+      }
+    }
+    const upto = at ?? series[j].t;
+    const ea = energyAt(energyA, s.t);
+    const eb = energyAt(energyB, s.t);
+    const ea2 = energyAt(energyA, upto);
+    const eb2 = energyAt(energyB, upto);
+    return {
+      t: s.t,
+      range: s.range,
+      cross: s.cross,
+      alt: s.alt,
+      speed: { a: ea?.speed ?? null, b: eb?.speed ?? null },
+      es: { a: ea?.es ?? null, b: eb?.es ?? null },
+      kind,
+      turn: { a: ta, b: tb },
+      first,
+      after: at != null ? at - s.t : null,
+      spent: { a: ea && ea2 ? ea.es - ea2.es : null, b: eb && eb2 ? eb.es - eb2.es : null },
+    };
+  });
+}
+
+/**
+ * A's angular advantage over B at a duel sample (degrees, −180 to 180):
+ * + when A points at B and sits behind it, − the other way round, 0 when
+ * they are even (head on, or side by side).
+ */
+export const angleAdvantage = (s) =>
+  s.a.ata == null || s.b.ata == null || s.a.aot == null || s.b.aot == null ? null : (s.b.ata - s.a.ata + (s.b.aot - s.a.aot)) / 2;
+
+/**
+ * Energy against angles over a duel series: [{ t, de (m: A's energy height
+ * minus B's), da (°, `angleAdvantage`) }] where both are known, and the
+ * seconds in each quadrant: { both (A ahead on both), energy (A on energy,
+ * B on angles), angles (A on angles, B on energy), none (B ahead on both),
+ * even (within `evenE` m and `evenA`°) }.
+ */
+export function energyAngles(series, energyA = [], energyB = [], step = 0.5, evenE = 100, evenA = 15) {
+  const points = [];
+  const time = { both: 0, energy: 0, angles: 0, none: 0, even: 0 };
+  for (const s of series) {
+    const ea = energyAt(energyA, s.t);
+    const eb = energyAt(energyB, s.t);
+    const da = angleAdvantage(s);
+    if (!ea || !eb || da == null) continue;
+    const de = ea.es - eb.es;
+    points.push({ t: s.t, de, da });
+    if (Math.abs(de) < evenE && Math.abs(da) < evenA) time.even += step;
+    else if (de >= 0) time[da >= 0 ? "both" : "energy"] += step;
+    else time[da >= 0 ? "angles" : "none"] += step;
+  }
+  return { points, time };
 }
