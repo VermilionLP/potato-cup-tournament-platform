@@ -3222,6 +3222,8 @@ export default {
   "物体名称": "Object name",
   "飞行员名称": "Pilot name",
   "海拔高度 (ASL)": "Altitude (ASL)",
+  "离地高度 (AGL)": "Height above ground (AGL)",
+  "AGL {0} 米": "AGL {0} m",
   "马赫数 (Mach)": "Mach number (Mach)",
   "滚转率 (RRT)": "Roll rate (RRT)",
   "转弯率 (TRT)": "Turn rate (TRT)",

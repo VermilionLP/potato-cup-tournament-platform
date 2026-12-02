@@ -10,8 +10,16 @@
 // Per map: { map, b: [minX, minY, maxX, maxY] (the whole level), wl: water
 // level (m) or null, c: [[elev, line, ...], ...] (contours, at most about
 // MAX_LEVELS heights), w: [line, ...] (water outlines), r: [[x0, y0, x1, y1,
-// width, altitude]] (runways) }; a line is whole metres [x0, y0, dx1, dy1, dx2, ...]:
-// the first point, then each step from the one before.
+// width, altitude]] (runways), h: ground heights or absent: { n: [columns,
+// rows] (cells over b, row 0 at minY), lo, hi: metres, d: base64 bytes, one
+// per cell, row by row, height = lo + byte / 255 × (hi − lo) } }; a line is
+// whole metres [x0, y0, dx1, dy1, dx2, ...]: the first point, then each step
+// from the one before.
+//
+// The dataset has contour lines, not the height grid they were drawn from, so
+// heights are rebuilt from them (`heights`): a cell takes the height of the
+// nearest contour, moved toward the nearest neighbouring level by how far it
+// is between the two. Good to about a contour interval.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,6 +67,118 @@ function simplify(flat, tol) {
   const out = [];
   for (let i = 0; i < n; i++) if (keep[i]) out.push(Math.round(flat[2 * i]), Math.round(flat[2 * i + 1]));
   return out;
+}
+
+const GRID = 160; // height cells along the longer side, at most
+const MIN_CELL = 32; // metres
+
+/** Squared distance transform (Felzenszwalb) of a grid: 0 where `on`, else Infinity; in place, cells². */
+function distance2(f, w, h) {
+  const n = Math.max(w, h);
+  const z = new Float64Array(n + 1);
+  const v = new Int32Array(n);
+  const g = new Float64Array(n);
+  const d = new Float64Array(n);
+  const pass = (len, get, set) => {
+    for (let q = 0; q < len; q++) g[q] = get(q);
+    let k = 0;
+    v[0] = 0;
+    z[0] = -Infinity;
+    z[1] = Infinity;
+    for (let q = 1; q < len; q++) {
+      if (g[q] === Infinity) continue;
+      if (g[v[k]] === Infinity) {
+        v[k] = q;
+        continue;
+      }
+      let s;
+      for (;;) {
+        s = (g[q] + q * q - (g[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+        if (s <= z[k] && k > 0) k--;
+        else break;
+      }
+      if (s <= z[k]) {
+        v[k] = q;
+        continue;
+      }
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = Infinity;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = g[v[k]] === Infinity ? Infinity : (q - v[k]) * (q - v[k]) + g[v[k]];
+    }
+    for (let q = 0; q < len; q++) set(q, d[q]);
+  };
+  for (let x = 0; x < w; x++) pass(h, (y) => f[y * w + x], (y, val) => (f[y * w + x] = val));
+  for (let y = 0; y < h; y++) pass(w, (x) => f[y * w + x], (x, val) => (f[y * w + x] = val));
+  return f;
+}
+
+/** Ground heights from contour levels ([{ elev, lines }]) over bounds lb: { n, lo, hi, d } or null. */
+function heights(levels, lb, floor) {
+  const spanX = lb.maxX - lb.minX;
+  const spanY = lb.maxY - lb.minY;
+  const cell = Math.max(Math.max(spanX, spanY) / GRID, MIN_CELL);
+  const w = Math.max(2, Math.round(spanX / cell));
+  const h = Math.max(2, Math.round(spanY / cell));
+  const sx = spanX / w;
+  const sy = spanY / h;
+  const lv = levels.map((l) => l.elev).sort((a, b) => a - b);
+  if (!lv.length) return null;
+  // per level, distance (cells) from each cell centre to its lines
+  const dist = lv.map((elev) => {
+    const f = new Float64Array(w * h).fill(Infinity);
+    for (const lvl of levels) {
+      if (lvl.elev !== elev) continue;
+      for (const l of lvl.lines) {
+        for (let i = 0; i + 3 < l.length; i += 2) {
+          const ax = (l[i] - lb.minX) / sx - 0.5;
+          const ay = (l[i + 1] - lb.minY) / sy - 0.5;
+          const bx = (l[i + 2] - lb.minX) / sx - 0.5;
+          const by = (l[i + 3] - lb.minY) / sy - 0.5;
+          const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 2));
+          for (let s = 0; s <= steps; s++) {
+            const cx = Math.round(ax + ((bx - ax) * s) / steps);
+            const cy = Math.round(ay + ((by - ay) * s) / steps);
+            if (cx >= 0 && cy >= 0 && cx < w && cy < h) f[cy * w + cx] = 0;
+          }
+        }
+      }
+    }
+    return distance2(f, w, h);
+  });
+  const out = new Float64Array(w * h);
+  const step = lv.length > 1 ? lv[1] - lv[0] : 10;
+  for (let c = 0; c < w * h; c++) {
+    let k = -1;
+    for (let j = 0; j < lv.length; j++) if (dist[j][c] < Infinity && (k < 0 || dist[j][c] < dist[k][c])) k = j;
+    if (k < 0) {
+      out[c] = floor;
+      continue;
+    }
+    const d1 = Math.sqrt(dist[k][c]);
+    const up = k + 1 < lv.length ? Math.sqrt(dist[k + 1][c]) : Infinity;
+    // below the lowest line: the low ground (water or the map's floor)
+    const down = k > 0 ? Math.sqrt(dist[k - 1][c]) : Infinity;
+    let toward;
+    let dn;
+    if (up <= down) (toward = k + 1 < lv.length ? lv[k + 1] : lv[k] + step / 2), (dn = up);
+    else (toward = lv[k - 1]), (dn = down);
+    if (k === 0 && down === Infinity && up === Infinity) (toward = Math.max(floor, lv[0] - step)), (dn = d1 + 4);
+    out[c] = dn === Infinity || d1 === 0 ? lv[k] : lv[k] + ((toward - lv[k]) * d1) / (d1 + dn);
+  }
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of out) (lo = Math.min(lo, v)), (hi = Math.max(hi, v));
+  lo = Math.floor(lo);
+  hi = Math.max(Math.ceil(hi), lo + 1);
+  const bytes = Buffer.alloc(w * h);
+  for (let c = 0; c < w * h; c++) bytes[c] = Math.round(((out[c] - lo) / (hi - lo)) * 255);
+  return { n: [w, h], lo, hi, d: bytes.toString('base64') };
 }
 
 const lineLength = (flat) => {
@@ -109,6 +229,8 @@ for (const file of readdirSync(join(dir, 'contours')).sort()) {
     w: w.map(delta),
     r,
   };
+  const ground = heights(levels, lb, meta.waterLevel ?? meta.heightMin ?? 0);
+  if (ground) out.h = ground;
   const text = JSON.stringify(out);
   writeFileSync(join(outDir, `${m[1]}.json`), text);
   total += text.length;

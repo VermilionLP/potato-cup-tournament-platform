@@ -327,11 +327,30 @@
     fetch(`/wt-maps/${name}.json`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (!gone && d?.map === name) mapData = d;
+        if (gone || d?.map !== name) return;
+        // ground heights: bytes, one per cell (see build-maps.mjs)
+        if (d.h?.d && typeof atob === "function") d.h.bytes = Uint8Array.from(atob(d.h.d), (ch) => ch.charCodeAt(0));
+        mapData = d;
       })
       .catch(() => {});
     return () => (gone = true);
   });
+  /** The ground's height (m) at x, z, from the map's height grid (bilinear), or null. */
+  function groundAt(x, z) {
+    const h = mapData?.h;
+    if (!h?.bytes) return null;
+    const [w, n] = h.n;
+    const [x0, z0, x1, z1] = mapData.b;
+    const fx = Math.max(0, Math.min(w - 1, ((x - x0) / (x1 - x0)) * w - 0.5));
+    const fz = Math.max(0, Math.min(n - 1, ((z - z0) / (z1 - z0)) * n - 0.5));
+    const i = Math.min(w - 2, Math.floor(fx));
+    const j = Math.min(n - 2, Math.floor(fz));
+    const u = fx - i;
+    const v = fz - j;
+    const b = h.bytes;
+    const k = (b[j * w + i] * (1 - u) + b[j * w + i + 1] * u) * (1 - v) + (b[(j + 1) * w + i] * (1 - u) + b[(j + 1) * w + i + 1] * u) * v;
+    return h.lo + (k / 255) * (h.hi - h.lo);
+  }
   /** A stored line ([x0, y0, dx, dy, ...]) as points [t, x, z, altitude]. */
   function mapLine(l, alt) {
     const out = [];
@@ -389,15 +408,16 @@
       if (p[0] < next) continue;
       next = Math.floor(p[0] / DROP_EVERY) * DROP_EVERY + DROP_EVERY;
       const a = spot(p[1], p[3], p[2]);
-      const b = spot(p[1], g, p[2]);
+      const b = spot(p[1], groundAt(p[1], p[2]) ?? g, p[2]);
       if (a && b) d += `M${a[0].toFixed(4)},${a[1].toFixed(4)}L${b[0].toFixed(4)},${b[1].toFixed(4)}`;
     }
-    return { drops: d, shadow: strips(pts.map((p) => [p[0], p[1], p[2], g])) };
+    return { drops: d, shadow: strips(pts.map((p) => [p[0], p[1], p[2], groundAt(p[1], p[2]) ?? g])) };
   }
   // Tacview-style labels: a box on a short leader line by each aircraft,
   // holding the fields picked (remembered in this browser).
   // In Tacview's groups, order and names (what the replay has: no call
-  // sign, ATC, AGL or fuel), then this page's own.
+  // sign, ATC or fuel; AGL only on maps with terrain data, about a contour
+  // interval good), then this page's own.
   const FIELD_GROUPS = [
     [
       ["vehicle", "物体名称"],
@@ -408,6 +428,7 @@
       ["ias", "指示空速 (IAS)"],
       ["mach", "马赫数 (Mach)"],
       ["alt", "海拔高度 (ASL)"],
+      ["agl", "离地高度 (AGL)"],
     ],
     [
       ["aoa", "迎角 (AOA)"],
@@ -456,7 +477,7 @@
   const FIELD_PRESETS = [
     ["short", "简洁", ["name", "vehicle"]],
     ["default", "标准", DEFAULT_FIELDS],
-    ["fight", "空战", ["name", "vehicle", "alt", "ias", "mach", "aoa", "g", "em", "stall", "dist", "decoys", "limits"]],
+    ["fight", "空战", ["name", "vehicle", "alt", "agl", "ias", "mach", "aoa", "g", "em", "stall", "dist", "decoys", "limits"]],
     ["all", "全部", FIELDS.map((f) => f[0])],
     ["none", "不显示", []],
   ];
@@ -544,8 +565,10 @@
     row([on("name") && nameOf(tracks[i])]);
     row([on("vehicle") && vehicleOf(i)]);
     const air = speed > 1 ? airData(me.alt, speed) : null;
+    const ground = on("agl") ? groundAt(me.x, me.z) : null;
     row([
       on("alt") && `${Math.round(me.alt)} 米`,
+      on("agl") && ground != null && `AGL ${Math.round(me.alt - ground)} 米`,
       on("speed") && me.speed != null && `${Math.round(me.speed)} km/h`,
       on("gs") && `GS ${Math.round(Math.hypot(me.vx, me.vz) * 3.6)}`,
       on("ias") && air && `IAS ${Math.round(air.ias)}`,
