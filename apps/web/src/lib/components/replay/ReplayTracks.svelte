@@ -24,7 +24,7 @@
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
   import ZoomOutIcon from "@lucide/svelte/icons/zoom-out";
 
-  let { tracks = [], kills = [], weapons = [], players = [], vehicleName = (unit) => unit, duration = null, at = $bindable(0), highlight = {} } = $props();
+  let { tracks = [], kills = [], weapons = [], players = [], vehicleName = (unit) => unit, duration = null, at = $bindable(0), highlight = {}, level = "" } = $props();
 
   const TEAM_STROKE = { 1: "stroke-sky-500", 2: "stroke-rose-500" };
   const TEAM_FILL = { 1: "fill-sky-500", 2: "fill-rose-500" };
@@ -313,7 +313,176 @@
   // Optional extras (`show`): lines from the recent path down to the
   // ground with its shadow there, and each aircraft's velocity (an arrow,
   // longer the faster) with where its nose points (a dashed line as long).
-  let show = $state({ drops: false, vectors: false, path: true });
+  let show = $state({ drops: false, vectors: false, path: true, terrain: true, contours: false });
+
+  // The map's terrain (/wt-maps/<level>.json, tools/wt-maps/build-maps.mjs
+  // from WT-MAP-ANALYZE): contour lines at their heights, water outlines at
+  // the water level, runways; in the replay's world metres (their y is z).
+  let mapData = $state(/** @type {any} */ (null));
+  $effect(() => {
+    const name = String(level || "");
+    mapData = null;
+    if (!/^[\w-]+$/.test(name) || typeof fetch === "undefined") return;
+    let gone = false;
+    fetch(`/wt-maps/${name}.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (gone || d?.map !== name) return;
+        // ground heights: bytes, one per cell (see build-maps.mjs), smoothed a little (3 × 3 average)
+        if (d.h?.d && typeof atob === "function") {
+          const raw = Uint8Array.from(atob(d.h.d), (ch) => ch.charCodeAt(0));
+          const [w, n] = d.h.n;
+          const g = new Float32Array(w * n);
+          for (let j = 0; j < n; j++)
+            for (let i = 0; i < w; i++) {
+              let sum = 0;
+              let k = 0;
+              for (let dj = -1; dj <= 1; dj++)
+                for (let di = -1; di <= 1; di++) {
+                  const [a, b] = [i + di, j + dj];
+                  if (a >= 0 && b >= 0 && a < w && b < n) (sum += raw[b * w + a]), k++;
+                }
+              g[j * w + i] = d.h.lo + (sum / k / 255) * (d.h.hi - d.h.lo);
+            }
+          d.h.grid = g;
+        }
+        mapData = d;
+      })
+      .catch(() => {});
+    return () => (gone = true);
+  });
+  /** The ground's height (m) at x, z, from the map's height grid (bilinear), or null. */
+  function groundAt(x, z) {
+    const h = mapData?.h;
+    if (!h?.grid) return null;
+    const [w, n] = h.n;
+    const [x0, z0, x1, z1] = mapData.b;
+    const fx = Math.max(0, Math.min(w - 1, ((x - x0) / (x1 - x0)) * w - 0.5));
+    const fz = Math.max(0, Math.min(n - 1, ((z - z0) / (z1 - z0)) * n - 0.5));
+    const i = Math.min(w - 2, Math.floor(fx));
+    const j = Math.min(n - 2, Math.floor(fz));
+    const u = fx - i;
+    const v = fz - j;
+    const g = h.grid;
+    return (g[j * w + i] * (1 - u) + g[j * w + i + 1] * u) * (1 - v) + (g[(j + 1) * w + i] * (1 - u) + g[(j + 1) * w + i + 1] * u) * v;
+  }
+  /** A stored line ([x0, y0, dx, dy, ...]) as points [t, x, z, altitude]. */
+  function mapLine(l, alt) {
+    const out = [];
+    let [x, y] = [0, 0];
+    for (let i = 0; i + 1 < l.length; i += 2) {
+      x = i ? x + l[i] : l[i];
+      y = i ? y + l[i + 1] : l[i + 1];
+      out.push([0, x, y, alt]);
+    }
+    return out;
+  }
+  const terrain = $derived.by(() => {
+    if (!mapData) return null;
+    const lo = mapData.c.length ? mapData.c[0][0] : 0;
+    const hi = mapData.c.length ? mapData.c[mapData.c.length - 1][0] : 1;
+    return {
+      contours: mapData.c.map(([elev, ...lines]) => ({ k: hi > lo ? (elev - lo) / (hi - lo) : 0, lines: lines.map((l) => mapLine(l, elev)) })),
+      water: (mapData.w || []).map((l) => mapLine(l, mapData.wl ?? 0)),
+      runways: (mapData.r || []).map(([x0, z0, x1, z1, w, alt]) => ({ pts: [[0, x0, z0, alt], [0, x1, z1, alt]], w })),
+    };
+  });
+  // drawn: polyline strings, redone only when the camera changes
+  const terrainDrawn = $derived.by(() => {
+    if (!terrain || !show.terrain) return null;
+    return {
+      contours: show.contours ? terrain.contours.map((c) => ({ k: c.k, lines: c.lines.flatMap((l) => strips(l)) })) : [],
+      water: terrain.water.flatMap((l) => strips(l)),
+      // closed outlines filled (overview only: a riding camera cuts them)
+      waterFill: camera ? [] : terrain.water.map((l) => strips(l)[0]).filter(Boolean),
+      runways: terrain.runways.map((r) => ({ lines: strips(r.pts), w: r.w })),
+    };
+  });
+  // The ground's relief: a mesh over the scene (and some way round it) at
+  // the heights of the map's grid, each cell shaded by its slope to a light
+  // from the north-west, drawn far to near so hills hide what is behind them.
+  const MESH = 56; // cells across (riding: fewer, it is redrawn every frame)
+  const SHADES = 12; // shades of the ground (classes tb0–tb11 below)
+  const LIGHT = (() => {
+    const l = [-0.5, 0.75, 0.45];
+    const n = Math.hypot(...l);
+    return l.map((c) => c / n);
+  })();
+  const meshWorld = $derived.by(() => {
+    if (!mapData?.h?.grid || !show.terrain) return null;
+    const [bx0, bz0, bx1, bz1] = mapData.b;
+    // riding: around the aircraft, out to well past where it is looking (snapped to cells, so it does not swim)
+    const me = riding ? now[followed] : null;
+    const n = me ? 40 : MESH;
+    const half = me ? Math.max(15000, (me.alt - scene.ground) * 8) : scene.half * 2.2;
+    const cell = (2 * half) / n;
+    const [cx, cz] = me ? [Math.round(me.x / cell) * cell, Math.round(me.z / cell) * cell] : [scene.cx, scene.cz];
+    const x0 = Math.max(bx0, cx - half);
+    const x1 = Math.min(bx1, cx + half);
+    const z0 = Math.max(bz0, cz - half);
+    const z1 = Math.min(bz1, cz + half);
+    if (x1 <= x0 || z1 <= z0) return null;
+    const pts = [];
+    for (let j = 0; j <= n; j++)
+      for (let i = 0; i <= n; i++) {
+        const x = x0 + ((x1 - x0) * i) / n;
+        const z = z0 + ((z1 - z0) * j) / n;
+        pts.push([0, x, z, groundAt(x, z) ?? scene.ground]);
+      }
+    const lo = Math.min(...pts.map((p) => p[3]));
+    const hi = Math.max(...pts.map((p) => p[3]), lo + 1);
+    const cells = [];
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const c = [j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i];
+        const [a, b, e, d] = c.map((k) => pts[k]);
+        // slope: height change per metre along x and z, so the normal (−dx, 1, −dz)
+        const dx = (b[3] + e[3] - a[3] - d[3]) / 2 / (b[1] - a[1]);
+        const dz = (d[3] + e[3] - a[3] - b[3]) / 2 / (d[2] - a[2]);
+        const len = Math.hypot(dx, 1, dz);
+        const lit = (-dx * LIGHT[0] + LIGHT[1] - dz * LIGHT[2]) / len;
+        const k = ((a[3] + b[3] + e[3] + d[3]) / 4 - lo) / (hi - lo);
+        const o = Math.max(0.06, Math.min(0.7, 0.1 + 0.15 * k + 1.1 * (LIGHT[1] - lit)));
+        cells.push({ c, o: Math.round(((o - 0.06) / 0.64) * (SHADES - 1)) });
+      }
+    return { pts, cells };
+  });
+  // depth of a world point from the viewer (bigger: farther), for drawing far to near
+  const depthOf = $derived.by(() => {
+    if (camera) return (x, alt, z) => project(x, alt, z)[2];
+    const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
+    const [cp, sp] = [Math.cos(pitch), Math.sin(pitch)];
+    return (x, alt, z) => ((x - scene.cx) * sy + (z - scene.cz) * cy) * cp - (alt - scene.ground) * stretch * sp;
+  });
+  const meshDrawn = $derived.by(() => {
+    if (!meshWorld) return [];
+    const q = meshWorld.pts.map((p) => project(p[1], p[3], p[2]));
+    const dep = meshWorld.pts.map((p) => depthOf(p[1], p[3], p[2]));
+    const out = [];
+    const xy = (p) => `${p[0].toFixed(4)},${p[1].toFixed(4)}`;
+    for (const cell of meshWorld.cells) {
+      let pts;
+      if (cell.c.every((k) => q[k][2] >= NEAR)) pts = cell.c.map((k) => xy(q[k]));
+      else {
+        // partly behind the riding camera: cut at the near plane
+        const out2 = [];
+        for (let m = 0; m < 4; m++) {
+          const [ka, kb] = [cell.c[m], cell.c[(m + 1) % 4]];
+          const [ina, inb] = [q[ka][2] >= NEAR, q[kb][2] >= NEAR];
+          if (ina) out2.push(q[ka]);
+          if (ina !== inb) {
+            const [a, b] = [meshWorld.pts[ka], meshWorld.pts[kb]];
+            const f = (q[ka][2] - NEAR) / (q[ka][2] - q[kb][2]);
+            out2.push(project(a[1] + (b[1] - a[1]) * f, a[3] + (b[3] - a[3]) * f, a[2] + (b[2] - a[2]) * f));
+          }
+        }
+        if (out2.length < 3) continue;
+        pts = out2.map(xy);
+      }
+      out.push({ d: cell.c.reduce((s, k) => s + dep[k], 0), o: cell.o, pts: pts.join(" ") });
+    }
+    return out.sort((a, b) => b.d - a.d);
+  });
   // The bright trail behind each aircraft: seconds, 0 = by the view (2 minutes, riding 30 s), −1 = none.
   const TRAILS = [
     [0, "自动"],
@@ -339,15 +508,16 @@
       if (p[0] < next) continue;
       next = Math.floor(p[0] / DROP_EVERY) * DROP_EVERY + DROP_EVERY;
       const a = spot(p[1], p[3], p[2]);
-      const b = spot(p[1], g, p[2]);
+      const b = spot(p[1], groundAt(p[1], p[2]) ?? g, p[2]);
       if (a && b) d += `M${a[0].toFixed(4)},${a[1].toFixed(4)}L${b[0].toFixed(4)},${b[1].toFixed(4)}`;
     }
-    return { drops: d, shadow: strips(pts.map((p) => [p[0], p[1], p[2], g])) };
+    return { drops: d, shadow: strips(pts.map((p) => [p[0], p[1], p[2], groundAt(p[1], p[2]) ?? g])) };
   }
   // Tacview-style labels: a box on a short leader line by each aircraft,
   // holding the fields picked (remembered in this browser).
   // In Tacview's groups, order and names (what the replay has: no call
-  // sign, ATC, AGL or fuel), then this page's own.
+  // sign, ATC or fuel; AGL only on maps with terrain data, about a contour
+  // interval good), then this page's own.
   const FIELD_GROUPS = [
     [
       ["vehicle", "物体名称"],
@@ -358,6 +528,7 @@
       ["ias", "指示空速 (IAS)"],
       ["mach", "马赫数 (Mach)"],
       ["alt", "海拔高度 (ASL)"],
+      ["agl", "离地高度 (AGL)"],
     ],
     [
       ["aoa", "迎角 (AOA)"],
@@ -406,7 +577,7 @@
   const FIELD_PRESETS = [
     ["short", "简洁", ["name", "vehicle"]],
     ["default", "标准", DEFAULT_FIELDS],
-    ["fight", "空战", ["name", "vehicle", "alt", "ias", "mach", "aoa", "g", "em", "stall", "dist", "decoys", "limits"]],
+    ["fight", "空战", ["name", "vehicle", "alt", "agl", "ias", "mach", "aoa", "g", "em", "stall", "dist", "decoys", "limits"]],
     ["all", "全部", FIELDS.map((f) => f[0])],
     ["none", "不显示", []],
   ];
@@ -455,7 +626,8 @@
   const deg = (rad) => (rad * 180) / Math.PI;
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   /** Compass-style angle 0–359 of a direction, as the replay's own headings count (0 along +x, turning towards −z). */
-  const bearing = (x, z) => (Math.round(deg(Math.atan2(-z, x))) + 360) % 360;
+  // compass bearing: the replay's z is north and x east (as the map data, WT-MAP-ANALYZE, has them)
+  const bearing = (x, z) => (Math.round(deg(Math.atan2(x, z))) + 360) % 360;
   const three = (n) => String(n).padStart(3, "0");
   const DT = 0.25; // seconds either side, for rates
   /** How track i moves at the slider's time: velocity, acceleration, and with the replay's attitude, the body axes and their turn. */
@@ -473,14 +645,14 @@
   }
   const kmLabel = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
   /** Label i: { x, y (per cent of the frame), team, rows: [[text]] } or null. */
-  function labelOf(i) {
+  function labelOf(i, own = false) {
     const me = now[i];
-    // riding: not the aircraft ridden (its numbers are in the corner)
-    if (!me || !fields.length || (riding && i === followed)) return null;
-    const q = spot(me.x, me.alt, me.z);
-    if (!q) return null;
-    const x = ((q[0] - view.x) / view.w) * 100;
-    const y = ((q[1] - view.y) / view.size) * 100;
+    // riding: not the aircraft ridden (`own`: its box, for the corner, wherever it is)
+    if (!me || !fields.length || (riding && i === followed && !own)) return null;
+    const q = own ? null : spot(me.x, me.alt, me.z);
+    if (!q && !own) return null;
+    const x = q ? ((q[0] - view.x) / view.w) * 100 : 0;
+    const y = q ? ((q[1] - view.y) / view.size) * 100 : 0;
     if (x < -5 || x > 105 || y < -5 || y > 105) return null;
     const on = (k) => fields.includes(k);
     const m = motionOf(i);
@@ -493,8 +665,10 @@
     row([on("name") && nameOf(tracks[i])]);
     row([on("vehicle") && vehicleOf(i)]);
     const air = speed > 1 ? airData(me.alt, speed) : null;
+    const ground = on("agl") ? groundAt(me.x, me.z) : null;
     row([
       on("alt") && `${Math.round(me.alt)} 米`,
+      on("agl") && ground != null && `AGL ${Math.round(me.alt - ground)} 米`,
       on("speed") && me.speed != null && `${Math.round(me.speed)} km/h`,
       on("gs") && `GS ${Math.round(Math.hypot(me.vx, me.vz) * 3.6)}`,
       on("ias") && air && `IAS ${Math.round(air.ias)}`,
@@ -831,7 +1005,7 @@
 <section class="rounded-xl border border-border bg-card/40">
   <header class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/60 px-3 py-2">
     <span class="text-sm font-bold text-foreground">航迹</span>
-    <span class="text-small text-muted-foreground">拖动转视角，滚轮缩放；没有地图底图</span>
+    <span class="text-small text-muted-foreground">{mapData ? "拖动转视角，滚轮缩放；地形来自 WT-MAP-ANALYZE" : "拖动转视角，滚轮缩放；没有这张地图的地形数据"}</span>
   </header>
   <div class="grid items-start gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
     <div class="mx-auto w-full max-w-[64rem] space-y-2">
@@ -853,6 +1027,27 @@
         {#each grid.lines as pts, i (i)}
           <polyline points={pts} fill="none" class="stroke-border" stroke-width={px} />
         {/each}
+        {#each meshDrawn as m, i (i)}
+          <polygon points={m.pts} class="tb{m.o}" stroke-width={px * 0.6} stroke-linejoin="round" />
+        {/each}
+        {#if terrainDrawn}
+          {#each terrainDrawn.waterFill as pts, i (i)}
+            <polygon points={pts} class="fill-sky-500/10" />
+          {/each}
+          {#each terrainDrawn.water as pts, i (i)}
+            <polyline points={pts} fill="none" class="stroke-sky-500/50" stroke-width={px * 1.2} />
+          {/each}
+          {#each terrainDrawn.contours as c, i (i)}
+            {#each c.lines as pts, j (j)}
+              <polyline points={pts} fill="none" class="stroke-amber-700 dark:stroke-amber-300" stroke-opacity={0.15 + c.k * 0.35} stroke-width={px} stroke-linejoin="round" />
+            {/each}
+          {/each}
+          {#each terrainDrawn.runways as r, i (i)}
+            {#each r.lines as pts, j (j)}
+              <polyline points={pts} fill="none" class="stroke-foreground/60" stroke-width={camera ? px * 4 : Math.max(px * 3, r.w)} stroke-linecap="butt" />
+            {/each}
+          {/each}
+        {/if}
         {#each tracks as t, i (t.id ?? `s${t.slot}`)}
           {#each dense[i] as piece, j (j)}
             {#if !riding && show.path}
@@ -975,10 +1170,22 @@
       {#if riding}
         {@const me = now[followed]}
         {@const ctl = controlsLabel(controlsAt(tracks[followed].controls, at))}
-        <div class="num pointer-events-none absolute bottom-2 right-2 rounded-md bg-card/80 px-2 py-1 text-right text-small text-foreground">
-          <div>{`${Math.round(me.speed ?? 0)} km/h · ${Math.round(me.alt)} 米`}</div>
-          {#if ctl}<div class="text-muted-foreground">{ctl}</div>{/if}
-        </div>
+        {@const own = labelOf(followed, true)}
+        <!-- the ridden aircraft's numbers: its label's fields, or else speed and height -->
+        {#if own}
+          <div class="pointer-events-none absolute bottom-2 right-2 whitespace-nowrap rounded-md border bg-card/90 px-2 py-1 text-[12px] leading-tight {own.over ? 'border-destructive ring-1 ring-destructive' : TEAM_BORDER[own.team] || 'border-muted-foreground'} {TEAM_TEXT[own.team] || 'text-foreground'}">
+            {#each own.rows as row, r (r)}
+              <div class="num flex justify-end gap-1.5 {r === 0 && fields.includes('name') ? 'font-semibold' : ''}">
+                {#each row as cell, c (c)}<span>{cell}</span>{/each}
+              </div>
+            {/each}
+          </div>
+        {:else}
+          <div class="num pointer-events-none absolute bottom-2 right-2 rounded-md bg-card/80 px-2 py-1 text-right text-small text-foreground">
+            <div>{`${Math.round(me.speed ?? 0)} km/h · ${Math.round(me.alt)} 米`}</div>
+            {#if ctl}<div class="text-muted-foreground">{ctl}</div>{/if}
+          </div>
+        {/if}
       {/if}
       <span class="pointer-events-none absolute bottom-2 left-2 text-label text-muted-foreground">{`网格 ${gridKm} km`}</span>
     </div>
@@ -1088,6 +1295,10 @@
           <label class="flex cursor-pointer items-center gap-1.5" title="整场的航迹用淡色画出（第一人称视角下不画）"><input type="checkbox" bind:checked={show.path} class="accent-primary" />完整航迹（淡色）</label>
           <label class="flex cursor-pointer items-center gap-1.5" title="最近一段航迹每 2 秒一条竖线落到地面，地面上画出航迹的投影"><input type="checkbox" bind:checked={show.drops} class="accent-primary" />航迹到地面的连线</label>
           <label class="flex cursor-pointer items-center gap-1.5" title="实线箭头是速度方向（越快越长），虚线是机头指向"><input type="checkbox" bind:checked={show.vectors} class="accent-primary" />速度矢量和机头指向</label>
+          {#if mapData}
+            <label class="flex cursor-pointer items-center gap-1.5" title="航迹一带的地面起伏画成网格，坡面按光照深浅；蓝色是水面，灰色粗线是跑道；数据来自 github.com/ShioUmiusi/WT-MAP-ANALYZE（MIT）"><input type="checkbox" bind:checked={show.terrain} class="accent-primary" />地形（起伏、水面、跑道）</label>
+            <label class="flex cursor-pointer items-center gap-1.5" title="整张地图的等高线，画在各自的高度上"><input type="checkbox" bind:checked={show.contours} disabled={!show.terrain} class="accent-primary" />等高线</label>
+          {/if}
         </section>
       {:else}
         <section class="space-y-2" role="tabpanel">
@@ -1143,3 +1354,31 @@
     </aside>
   </div>
 </section>
+
+<style>
+  /* ground relief (meshDrawn): the page's background with amber-800 (dark: amber-200) over it, 6–70 %; lines a little stronger */
+  .tb0 { fill: #f1ece7; stroke: #e7dad0; }
+  .tb1 { fill: #ebe1da; stroke: #e1cfc3; }
+  .tb2 { fill: #e5d7cc; stroke: #dbc4b5; }
+  .tb3 { fill: #dfccbf; stroke: #d5baa8; }
+  .tb4 { fill: #d9c1b1; stroke: #cfaf9a; }
+  .tb5 { fill: #d4b7a4; stroke: #c9a48d; }
+  .tb6 { fill: #ceac96; stroke: #c49a7f; }
+  .tb7 { fill: #c8a189; stroke: #be8f72; }
+  .tb8 { fill: #c2977c; stroke: #b88565; }
+  .tb9 { fill: #bc8c6e; stroke: #b27a57; }
+  .tb10 { fill: #b68261; stroke: #ac6f4a; }
+  .tb11 { fill: #b07753; stroke: #a6653c; }
+  :global(.dark) .tb0 { fill: #1a1a19; stroke: #323025; }
+  :global(.dark) .tb1 { fill: #282720; stroke: #403c2c; }
+  :global(.dark) .tb2 { fill: #363327; stroke: #4e4933; }
+  :global(.dark) .tb3 { fill: #44402e; stroke: #5c563a; }
+  :global(.dark) .tb4 { fill: #524d35; stroke: #6a6241; }
+  :global(.dark) .tb5 { fill: #60593c; stroke: #786f48; }
+  :global(.dark) .tb6 { fill: #6e6643; stroke: #867b4f; }
+  :global(.dark) .tb7 { fill: #7c724a; stroke: #948856; }
+  :global(.dark) .tb8 { fill: #8a7f51; stroke: #a2955d; }
+  :global(.dark) .tb9 { fill: #988c58; stroke: #b0a164; }
+  :global(.dark) .tb10 { fill: #a6985f; stroke: #bfae6b; }
+  :global(.dark) .tb11 { fill: #b4a566; stroke: #cdbb72; }
+</style>
