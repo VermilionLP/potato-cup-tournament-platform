@@ -635,7 +635,7 @@
           {#if chase}
             <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到第一人称视角</button>
             {#if hasView}
-              <label class="flex cursor-pointer items-center gap-1 text-muted-foreground" title="录制者在游戏里的镜头朝向（只有录制者有）"><input type="checkbox" bind:checked={playerView} class="accent-primary" />跟随玩家镜头</label>
+              <label class="flex cursor-pointer items-center gap-1 text-muted-foreground" title="玩家在游戏里的镜头朝向：录制者本人的，观战录像里每位选手的"><input type="checkbox" bind:checked={playerView} class="accent-primary" />跟随玩家镜头</label>
             {/if}
           {:else}
             <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>

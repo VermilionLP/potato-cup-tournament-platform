@@ -279,15 +279,24 @@ export function weaponPacket(list) {
 }
 
 /**
- * A camera MPI packet's data (message d043, see readCamera in
- * packages/shared/wrpl.js): q [x, y, z, w], off (from the aircraft, world
- * axes), local (the same in the aircraft's axes).
+ * A camera MPI packet's data (see readCamera in packages/shared/wrpl.js):
+ * the recorder's (message d043): q [x, y, z, w], off (from the aircraft,
+ * world axes), local (the same in the aircraft's axes); or with `unit` (the
+ * aircraft's compressed id as hex) a player's (f0cc): q, off, aim.
  */
-export function cameraPacket({ q, off, local, zoom = 1 }) {
+export function cameraPacket({ q, off, local, aim = [0, 0, 1], unit, zoom = 1 }) {
+  if (unit) {
+    const id = unit.match(/../g).map((h) => parseInt(h, 16));
+    const out = new Uint8Array(3 + id.length + 2 + 56);
+    out.set([0x00, 0xff, 0x07, ...id, 0xcc, 0xf0, 0x35, 0x00, 0xfe, 0x01]);
+    const v = new DataView(out.buffer);
+    [...q, ...off, ...aim].forEach((x, i) => v.setFloat32(3 + id.length + 6 + i * 4, x, true));
+    return out;
+  }
   const out = new Uint8Array(5 + 66);
   out.set([0x00, 0xab, 0x16, 0x43, 0xd0, 0x3f, 0x00, 0xfe, 0x01]);
   const v = new DataView(out.buffer);
-  [...q, ...off, zoom, ...local, 0, 0, 1].forEach((x, i) => v.setFloat32(9 + i * 4, x, true));
+  [...q, ...off, zoom, ...local, ...aim].forEach((x, i) => v.setFloat32(9 + i * 4, x, true));
   return out;
 }
 

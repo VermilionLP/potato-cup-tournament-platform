@@ -536,7 +536,7 @@ const MAX_EVENT_BYTES = 256 * 1024;
 const MAX_FLIGHT_BYTES = 1536 * 1024;
 const MAX_WEAPON_BYTES = 512 * 1024;
 const WEAPON_STEP = 0.25; // seconds between kept weapon samples (they come about 50 a second)
-export const MAX_EVENTS_SIZE = MAX_EVENT_BYTES + MAX_FLIGHT_BYTES + MAX_WEAPON_BYTES + 256 * 1024 + 64 * 1024; // 256 KB: the camera
+export const MAX_EVENTS_SIZE = MAX_EVENT_BYTES + MAX_FLIGHT_BYTES + MAX_WEAPON_BYTES + 256 * 1024 + 64 * 1024; // 256 KB: the cameras
 
 /** How a packet stream is compressed: 'zstd', 'zlib' or null (unknown). */
 export function streamCompression(input) {
@@ -756,7 +756,7 @@ export function eventPackets(stream) {
     kept.push({ type: PKT_WEAPON, time: w.pts[0][0], data });
   }
   const looked = cameraOf(camera, read.flatMap((r) => r.aircraft.map((a) => ({ time: r.time, slot: a.slot, euler: a.euler }))));
-  if (looked) kept.push({ type: PKT_CAMERA, time: looked.views[0][0], data: cameraData(looked) });
+  for (const c of looked) kept.push({ type: PKT_CAMERA, time: c.views[0][0], data: cameraData(c, Math.floor(MAX_CAMERA_BYTES / looked.length)) });
   return writePackets(kept.sort((a, b) => a.time - b.time));
 }
 
@@ -808,7 +808,7 @@ function readKill({ time, data }) {
  * `eventPackets` kept of one: { kills: [{ time (s), killer, victim, team,
  * vehicle, weapon }], awards: [{ time, data }], hits: [{ time, victim }],
  * weapons: [{ id, kind, pts: [[t, x, altitude, z]] }] (missiles, rockets,
- * bombs, torpedoes in flight), camera: { slot, views } (see `cameraOf`) or null, flight: [{ time, slot, pos: [x, altitude, z], ammo: [rounds per gun],
+ * bombs, torpedoes in flight), cameras: [{ slot, own, views }] (see `cameraOf`), flight: [{ time, slot, pos: [x, altitude, z], ammo: [rounds per gun],
  * flaps, airbrake (0–15) }] } with players as slots (see `addKills`).
  */
 export function streamEvents(stream) {
@@ -819,10 +819,11 @@ export function streamEvents(stream) {
   const weapons = [];
   const ammo = new Map();
   const views = [];
-  let camera = null;
+  const cameras = [];
   readPackets(stream, (pk) => {
     if (pk.type === PKT_CAMERA) {
-      camera = readCameraData(pk.data);
+      const c = readCameraData(pk.data);
+      if (c) cameras.push(c);
       return;
     }
     if (pk.type === PKT_WEAPON) {
@@ -858,7 +859,7 @@ export function streamEvents(stream) {
       if (p >= 0 && p + 6 <= pk.data.length) hits.push({ time: Math.round(pk.time * 100) / 100, victim: pk.data[p + 5] });
     }
   });
-  return { kills, awards, hits, flight, weapons, camera: camera || cameraOf(views, flight) };
+  return { kills, awards, hits, flight, weapons, cameras: cameras.length ? cameras : cameraOf(views, flight) };
 }
 
 /** Whether `b` holds the u32 `id` at any bit offset. */
@@ -881,8 +882,9 @@ function holdsId(b, id) {
  * and the flight paths: `summary.tracks` = [{ id, name, team (or slot),
  * points: [[t, x, z, altitude] | null between pieces], attitude: [[t,
  * heading, pitch, bank]], shots, firing:
- * [[from, to]], controls, hitsTaken, camera (the recorder's: [[t,
- * heading, pitch, bank]] the way their camera looked, see `cameraOf`) }], and `summary.weapons` = [{ by
+ * [[from, to]], controls, hitsTaken, camera ([[t, heading, pitch,
+ * bank]] the way their camera looked: the recorder's, or everyone's in a
+ * spectator's replay, see `cameraOf`) }], and `summary.weapons` = [{ by
  * (who launched it, as killers are, or null), kind (0 missile / rocket,
  * 1 bomb, 2 torpedo), points }]. Slots are
  * named by the reward packets (the killer's id is in them), then by kill
@@ -931,7 +933,13 @@ export function addKills(summary, events) {
     const p = players.find((x) => x.id === bySlot.get(slot));
     return p ? { id: p.id, name: p.name, team: p.team } : { slot, team: slotTeam.get(slot) ?? null };
   };
-  const tracks = tracksOf(events.flight || [], events.kills);
+  // The flight packets number the aircraft their own way: to the kills' slots by who aimed at whom.
+  const authorSlot = [...bySlot].find(([, id]) => id === summary.author?.id)?.[0];
+  const toKill = killSlotsOf(events.flight || [], events.kills, events.cameras?.find((c) => c.own)?.slot, authorSlot);
+  const toFlight = new Map([...toKill].map(([f, k]) => [k, f]));
+  const kslot = (slot) => (toKill.has(slot) ? toKill.get(slot) : toFlight.has(slot) ? null : slot);
+  const flightKills = events.kills.map((k) => ({ ...k, victim: k.victim == null ? null : toFlight.get(k.victim) ?? (toKill.has(k.victim) ? null : k.victim) }));
+  const tracks = tracksOf(events.flight || [], flightKills);
   const guns = gunsOf(events.flight || []);
   const shots = shotsOf(events.flight || [], guns);
   const firing = firingOf(events.flight || [], guns);
@@ -939,20 +947,21 @@ export function addKills(summary, events) {
   if (tracks.size) {
     summary.tracks = [...tracks].sort((a, b) => a[0] - b[0]).map(([slot, points]) => {
       /** @type {Record<string, any>} */
-      const t = { ...who(slot), points };
+      const t = { ...(kslot(slot) == null ? { slot } : who(kslot(slot))), points };
       if (shots.get(slot)) t.shots = shots.get(slot);
       if (firing.get(slot)) t.firing = firing.get(slot);
       const attitude = attitudesOf(events.flight || [], slot);
       if (attitude) t.attitude = attitude;
       const controls = controlsOf(events.flight || [], slot);
       if (controls) t.controls = controls;
-      if (events.camera?.slot === slot) t.camera = events.camera.views;
-      if (hits.length) t.hitsTaken = hits.filter((h) => h.victim === slot).length;
+      const camera = events.cameras?.find((c) => c.slot === slot);
+      if (camera) t.camera = camera.views;
+      if (hits.length) t.hitsTaken = hits.filter((h) => h.victim === kslot(slot)).length;
       return t;
     });
   }
   if (events.weapons?.length) {
-    summary.weapons = weaponsOf(events.weapons, events.flight || []).map(({ slot, kind, points }) => ({ by: who(slot), kind, points }));
+    summary.weapons = weaponsOf(events.weapons, events.flight || []).map(({ slot, kind, points }) => ({ by: slot == null || kslot(slot) == null ? null : who(kslot(slot)), kind, points }));
   }
   if (!events.kills.length) return summary;
   summary.kills = events.kills.map((k) => ({
@@ -1414,6 +1423,67 @@ const TRACK_FAST = 1200; // metres a second no aircraft flies: a respawn
  * [[t (s), x, z, altitude]] rounded to whole metres / tenths of seconds,
  * with null between pieces (respawns, gaps).
  */
+const AIM_COS = 0.95; // the killer's nose this close to the victim's direction (about 18°)
+const AIM_RANGE = 1500; // metres
+
+/**
+ * The flight packets' slots → the kill packets' slots (Map), which are not
+ * always the same numbers (in a 1v1 they came swapped): a kill votes for
+ * the aircraft whose nose pointed at another half a second before it as
+ * the killer and that other as the victim; the recording player's camera
+ * (`cameraSlot`, a flight slot) votes for the author's kill slot. Slots
+ * without votes are left out (taken as the same number).
+ */
+function killSlotsOf(flight, kills, cameraSlot, authorSlot) {
+  const bySlot = new Map();
+  for (const f of flight) {
+    if (f.euler == null) continue;
+    const list = bySlot.get(f.slot) || [];
+    bySlot.set(f.slot, list);
+    list.push(f);
+  }
+  const near = (list, t) => {
+    let lo = 0;
+    let hi = list.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid].time <= t) lo = mid;
+      else hi = mid;
+    }
+    const f = Math.abs(list[hi].time - t) < Math.abs(list[lo].time - t) ? list[hi] : list[lo];
+    return Math.abs(f.time - t) <= 0.5 ? f : null;
+  };
+  const votes = new Map();
+  const vote = (f, k, n = 1) => votes.set(`${f}:${k}`, (votes.get(`${f}:${k}`) || 0) + n);
+  for (const k of kills) {
+    if (k.killer == null || k.victim == null || k.killer === k.victim) continue;
+    const t = k.time - 0.5;
+    const at = [...bySlot].map(([slot, list]) => [slot, near(list, t)]).filter(([, f]) => f);
+    for (const [a, fa] of at) {
+      const [nose] = bodyAxes(unpackEuler(fa.euler));
+      for (const [b, fb] of at) {
+        if (a === b) continue;
+        const d = [0, 1, 2].map((i) => fb.pos[i] - fa.pos[i]);
+        const n = Math.hypot(...d);
+        if (n > AIM_RANGE || n < 1 || (nose[0] * d[0] + nose[1] * d[1] + nose[2] * d[2]) / n < AIM_COS) continue;
+        vote(a, k.killer);
+        vote(b, k.victim);
+      }
+    }
+  }
+  if (cameraSlot != null && authorSlot != null) vote(cameraSlot, authorSlot, 5);
+  const out = new Map();
+  const taken = new Set();
+  for (const [key, n] of [...votes].sort((a, b) => b[1] - a[1])) {
+    if (n < 2) break;
+    const [f, k] = key.split(':').map(Number);
+    if (out.has(f) || taken.has(k)) continue;
+    out.set(f, k);
+    taken.add(k);
+  }
+  return out;
+}
+
 function tracksOf(flight, kills = []) {
   const bySlot = new Map();
   const deaths = new Map(); // slot → times it was shot down
@@ -1506,33 +1576,50 @@ function simplify(pts, tolerance = TRACK_TOLERANCE) {
 // axes matches the recorder's aircraft (see `unpackEuler`) to centimetres.
 // Far from the aircraft (more than CAMERA_NEAR metres) it is a kill camera
 // or the like, not the player's look, and is left out.
+// MPI message f0cc (UnitCameraAngles) is the same for every player, about
+// 10 a second each, in replays recorded by a spectator: the object is the
+// player's aircraft (a compressed id, new at each respawn), and after the
+// 4 bytes come the quaternion, the place (world axes) and the aim, then
+// bytes not yet read; no place in the aircraft's axes, so whose it is
+// comes from the aim, which the nose follows (mouse aim).
 
 const MID_CAMERA = 0xd043;
+const MID_UNIT_CAMERA = 0xf0cc;
 const CAMERA_NEAR = 100;
-// Not in replays: what `eventPackets` keeps of the camera, one packet: u16
-// slot of the aircraft it follows, then per sample f32 time and i16 heading,
+// Not in replays: what `eventPackets` keeps of the cameras, a packet each:
+// u16 flight slot of the aircraft it follows (top bit: the recording
+// player's own), then per sample f32 time and i16 heading,
 // pitch and bank in tenths of a degree (as `unpackEuler`).
 const PKT_CAMERA = 0x64;
 const MAX_CAMERA_BYTES = 256 * 1024;
 const CAMERA_STEP = 3; // degrees an angle must move before another sample is kept
 const CAMERA_GAP = 1; // seconds after which a sample is kept anyway
 
-/** A camera message → { q: [x, y, z, w], off: [x, altitude, z], local: [nose, up, side] }, or null when it is not one. */
+/**
+ * A camera message → { q: [x, y, z, w], off: [x, altitude, z], aim, local:
+ * [nose, up, side] (the recorder's own camera) or unit (a player's, by
+ * their aircraft's id) }, or null when it is not one.
+ */
 export function readCamera(data) {
   const d = bytesOf(data);
   let o = 1;
   if (d.length < 8) return null;
   const oid = d[o] | (d[o + 1] << 8);
   o += 2;
+  const from = o;
   if ((oid & 0x7ff) === 0x7ff && oid !== 0xffff) while (o < d.length && d[o++] & 0x80);
-  if (o + 2 + 60 > d.length || (d[o] | (d[o + 1] << 8)) !== MID_CAMERA) return null;
+  const mid = d[o] | (d[o + 1] << 8);
+  const own = mid === MID_CAMERA;
+  if (!own && mid !== MID_UNIT_CAMERA) return null;
+  if (o + 2 + (own ? 60 : 44) > d.length) return null;
   const v = new DataView(d.buffer, d.byteOffset + o + 2, d.length - o - 2);
   const f = (k) => v.getFloat32(4 + k * 4, true);
   const q = [f(0), f(1), f(2), f(3)];
-  const n = Math.hypot(...q);
-  if (!(Math.abs(n - 1) < 0.01)) return null;
-  const out = { q, off: [f(4), f(5), f(6)], local: [f(8), f(9), f(10)] };
-  return [...out.off, ...out.local].every(Number.isFinite) ? out : null;
+  if (!(Math.abs(Math.hypot(...q) - 1) < 0.01)) return null;
+  const out = own
+    ? { q, off: [f(4), f(5), f(6)], aim: [f(11), f(12), f(13)], local: [f(8), f(9), f(10)] }
+    : { q, off: [f(4), f(5), f(6)], aim: [f(7), f(8), f(9)], unit: [...d.subarray(from, o)].map((x) => x.toString(16).padStart(2, '0')).join('') };
+  return [...out.off, ...out.aim, ...(out.local || [])].every(Number.isFinite) ? out : null;
 }
 
 /** A quaternion's heading, pitch and bank (degrees, as `unpackEuler`) for a camera looking along its z axis. */
@@ -1567,18 +1654,20 @@ function bodyAxes(angles) {
 }
 
 /**
- * Which way the recording player looked: { slot (the aircraft the camera
- * followed), views: [[t, heading, pitch, bank]] } (whole degrees, a sample
- * where an angle moved CAMERA_STEP or more or after CAMERA_GAP seconds), or
- * null. `camera` is [{ time, q, off, local }] as `readCamera` gives (with
- * the time); `flight` the aircraft with `euler`. The slot is the one whose
- * axes turn `off` into `local`; samples away from it are left out.
+ * Which way players looked: [{ slot (the flight slot of the aircraft the
+ * camera followed), own (the recording player's camera), views: [[t,
+ * heading, pitch, bank]] }] (whole degrees, a sample where an angle moved
+ * CAMERA_STEP or more or after CAMERA_GAP seconds). `camera` is [{ time,
+ * ...readCamera }]; `flight` the aircraft with `euler`. The recorder's
+ * camera goes to the slot whose axes turn `off` into `local` (samples away
+ * from it are left out); a player's to the slot whose nose its aim is
+ * closest to on average.
  */
 function cameraOf(camera, flight) {
-  if (!camera.length) return null;
+  if (!camera.length) return [];
   const bySlot = new Map();
   for (const f of flight) {
-    if (!f.euler) continue;
+    if (f.euler == null) continue;
     const list = bySlot.get(f.slot) || [];
     bySlot.set(f.slot, list);
     list.push(f);
@@ -1591,39 +1680,82 @@ function cameraOf(camera, flight) {
       if (list[mid].time <= t) lo = mid;
       else hi = mid;
     }
-    return Math.abs(list[hi].time - t) < Math.abs(list[lo].time - t) ? list[hi] : list[lo];
+    const f = Math.abs(list[hi].time - t) < Math.abs(list[lo].time - t) ? list[hi] : list[lo];
+    return Math.abs(f.time - t) <= 0.5 ? f : null;
   };
   const fits = (c, f) => {
-    if (!f || Math.abs(f.time - c.time) > 0.5) return false;
+    if (!f) return false;
     const axes = bodyAxes(unpackEuler(f.euler));
     const l = axes.map((a) => a[0] * c.off[0] + a[1] * c.off[1] + a[2] * c.off[2]);
     return Math.hypot(l[0] - c.local[0], l[1] - c.local[1], l[2] - c.local[2]) < 3;
   };
+  const diff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  const viewsOf = (list, keep) => {
+    const views = [];
+    for (const c of list) {
+      if (!keep(c)) continue;
+      const s = [Math.round(c.time * 100) / 100, ...cameraEuler(c.q).map((x) => Math.round(x) || 0)];
+      const last = views[views.length - 1];
+      if (!last || s[0] - last[0] >= CAMERA_GAP || [1, 2, 3].some((k) => diff(s[k], last[k]) >= CAMERA_STEP)) views.push(s);
+    }
+    return views;
+  };
   const close = camera.filter((c) => Math.hypot(...c.off) < CAMERA_NEAR);
+  const out = [];
+  // the recorder's own
+  const own = close.filter((c) => c.local);
   const votes = new Map();
-  for (let i = 0; i < close.length; i += 10) {
-    for (const [slot, list] of bySlot) if (fits(close[i], near(list, close[i].time))) votes.set(slot, (votes.get(slot) || 0) + 1);
+  for (let i = 0; i < own.length; i += 10) {
+    for (const [slot, list] of bySlot) if (fits(own[i], near(list, own[i].time))) votes.set(slot, (votes.get(slot) || 0) + 1);
   }
   const best = [...votes].sort((a, b) => b[1] - a[1])[0];
-  if (!best || best[1] < 3) return null;
-  const list = bySlot.get(best[0]);
-  const diff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
-  const views = [];
-  for (const c of close) {
-    if (!fits(c, near(list, c.time))) continue;
-    const s = [Math.round(c.time * 100) / 100, ...cameraEuler(c.q).map(Math.round)];
-    const last = views[views.length - 1];
-    if (!last || s[0] - last[0] >= CAMERA_GAP || [1, 2, 3].some((k) => diff(s[k], last[k]) >= CAMERA_STEP)) views.push(s);
+  if (best && best[1] >= 3) {
+    const views = viewsOf(own, (c) => fits(c, near(bySlot.get(best[0]), c.time)));
+    if (views.length > 1) out.push({ slot: best[0], own: true, views });
   }
-  return views.length > 1 ? { slot: best[0], views } : null;
+  // the players' (spectator replays): each aircraft's camera to the slot its aim leads
+  const units = new Map();
+  for (const c of close) {
+    if (c.unit == null) continue;
+    const list = units.get(c.unit) || [];
+    units.set(c.unit, list);
+    list.push(c);
+  }
+  const bySlotViews = new Map();
+  for (const list of units.values()) {
+    const score = [];
+    for (const [slot, fl] of bySlot) {
+      let sum = 0;
+      let n = 0;
+      for (let i = 0; i < list.length; i += 5) {
+        const f = near(fl, list[i].time);
+        if (!f) continue;
+        const [nose] = bodyAxes(unpackEuler(f.euler));
+        sum += nose[0] * list[i].aim[0] + nose[1] * list[i].aim[1] + nose[2] * list[i].aim[2];
+        n++;
+      }
+      if (n >= 5) score.push([slot, sum / n]);
+    }
+    score.sort((a, b) => b[1] - a[1]);
+    if (!score.length || score[0][1] < 0.3 || (score[1] && score[0][1] - score[1][1] < 0.3)) continue;
+    const views = bySlotViews.get(score[0][0]) || [];
+    bySlotViews.set(score[0][0], views);
+    views.push(...list);
+  }
+  for (const [slot, list] of bySlotViews) {
+    if (out.some((c) => c.slot === slot)) continue;
+    const views = viewsOf(list.sort((a, b) => a.time - b.time), () => true);
+    if (views.length > 1) out.push({ slot, own: false, views });
+  }
+  return out;
 }
 
-/** `cameraOf`'s result as a PKT_CAMERA packet's data (the first samples that fit). */
-function cameraData({ slot, views }) {
-  const n = Math.min(views.length, Math.floor((MAX_CAMERA_BYTES - 2) / 10));
+/** `cameraOf`'s result as a PKT_CAMERA packet's data (the first samples that fit in `room` bytes). */
+function cameraData({ slot, own, views }, room = MAX_CAMERA_BYTES) {
+  const n = Math.min(views.length, Math.floor((room - 2) / 10));
   const out = new Uint8Array(2 + n * 10);
   const v = viewOf(out);
-  v.setUint16(0, slot, true);
+  v.setUint16(0, (slot & 0x7fff) | (own ? 0x8000 : 0), true);
   for (let i = 0; i < n; i++) {
     const [t, h, p, b] = views[i];
     v.setFloat32(2 + i * 10, t, true);
@@ -1634,7 +1766,7 @@ function cameraData({ slot, views }) {
   return out;
 }
 
-/** A PKT_CAMERA packet → { slot, views } or null. */
+/** A PKT_CAMERA packet → { slot, own, views } or null. */
 function readCameraData(data) {
   if (data.length < 12) return null;
   const v = viewOf(data);
@@ -1642,5 +1774,6 @@ function readCameraData(data) {
   for (let p = 2; p + 10 <= data.length; p += 10) {
     views.push([Math.round(v.getFloat32(p, true) * 100) / 100, v.getInt16(p + 4, true) / 10, v.getInt16(p + 6, true) / 10, v.getInt16(p + 8, true) / 10]);
   }
-  return { slot: v.getUint16(0, true), views };
+  const head = v.getUint16(0, true);
+  return { slot: head & 0x7fff, own: !!(head & 0x8000), views };
 }
