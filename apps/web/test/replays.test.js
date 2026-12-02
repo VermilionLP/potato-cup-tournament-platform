@@ -155,7 +155,34 @@ test('attitude: along the flight, level when straight, banked into a turn', asyn
   assert.deepEqual(m.body[0].map((c) => Math.round(c * 10) / 10), [0, 0, 10.4], 'the nose ahead, twice the size');
   assert.equal(m.body.length, 16);
   assert.ok(m.fin.every((p) => p[1] >= 0));
-  assert.ok(m.side.every((p) => p[0] === 0) && m.section.every((p) => Math.abs(p[2] - 1.2) < 1e-9), 'the fuselage: upright, and its cross-section square to the flight');
+  assert.ok(m.side.every((p) => p[0] === 0) && m.section.every((p) => Math.abs(p[2] - m.section[0][2]) < 1e-9), 'the fuselage: upright, and its cross-section square to the flight');
+  const { modelFor, PLANE_MODELS } = await import('#lib/replays.js');
+  assert.equal(modelFor('f_15j_kai'), PLANE_MODELS.f15);
+  assert.equal(modelFor('rafale_c_f3'), PLANE_MODELS.rafale);
+  assert.equal(modelFor('mig_15bis'), PLANE_MODELS.mig15);
+  assert.equal(modelFor('mig_17pf'), PLANE_MODELS.mig17);
+  assert.equal(modelFor('yak_3p'), PLANE_MODELS.yak3);
+  assert.equal(modelFor('yak_30'), PLANE_MODELS.generic, 'not the Yak-30');
+  assert.equal(modelFor('bf-109f-4'), PLANE_MODELS.bf109);
+  assert.equal(modelFor(null), PLANE_MODELS.generic);
+  const more = { 'f_16a_block_10': 'f16', 'mig_29_9_12': 'mig29', 'su_30sm': 'su27', 'j_11b': 'su27', 'f_14b': 'f14', 'f-4e': 'f4',
+    'f-4ej_kai': 'f4', 'mirage_2000_5f': 'mirage2000', 'saab_jas39c': 'gripen', 'ef_2000a': 'typhoon', 'j_10a': 'typhoon', 'fa_18c_late': 'f18',
+    'mig-21_bis': 'mig21', 'f-86f-25': 'f86', 'spitfire_ix': 'spitfire', 'p-51d-5': 'p51', 'fw-190d-9': 'fw190', 'a6m5_zero': 'a6m',
+    'la-7': 'la', 'ki_84_ko': 'ki84', 'j2m3': 'j2m', 'p-47d': 'p47', 'tempest_mkv': 'tempest', 'f8f1b': 'f8f', 'yak-9t': 'yak3' };
+  for (const [id, key] of Object.entries(more)) assert.equal(modelFor(id), PLANE_MODELS[key], id);
+  assert.equal(modelFor('f-104g'), PLANE_MODELS.generic, 'not the F-4');
+  assert.equal(modelFor('mig_23mla'), PLANE_MODELS.generic);
+  for (const [key, m] of Object.entries(PLANE_MODELS)) {
+    const tip = Math.max(...m.wing.map(([x]) => x));
+    assert.ok(Math.abs(tip * 2 - m.span) < 0.05, `${key}: wing reaches half the span`);
+    assert.ok(m.wing.every((p) => p.every(Number.isFinite)) && m.side.length > 3, key);
+  }
+  const eagle = planeModel(straight, 1, PLANE_MODELS.f15);
+  assert.equal(eagle.fins.length, 2, 'twin fins');
+  assert.ok(Math.abs(Math.max(...eagle.body.map((p) => p[0])) - 6.52) < 1e-9, 'half the span to the right');
+  const mig = planeModel(straight, 1, PLANE_MODELS.mig15);
+  assert.equal(mig.fins.length, 2, 'the fin and the tailplane up on it');
+  assert.ok(mig.fins[1].every((p) => Math.abs(p[1] - 2) < 1e-9));
 });
 
 test('eulerAxes / attitudeAt: the replay\'s own heading, pitch and bank', async () => {
