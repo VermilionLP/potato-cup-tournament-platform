@@ -390,3 +390,73 @@ export function planeModel(att, size = 1) {
     section: SECTION.map(([x, up]) => at(x, up, 0.6)),
   };
 }
+
+/** [heading, pitch, bank] in degrees (the replay's own, see unpackEuler) → { f, r, u } as `attitude` gives. */
+export function eulerAxes([heading, pitch, bank]) {
+  const [h, p, b] = [heading, pitch, bank].map((d) => (d * Math.PI) / 180);
+  // the nose is +x: turned by the bank about x, the pitch about z, the heading about y
+  const turn = (v) => {
+    let [x, y, z] = v;
+    [y, z] = [y * Math.cos(b) - z * Math.sin(b), y * Math.sin(b) + z * Math.cos(b)];
+    [x, y] = [x * Math.cos(p) - y * Math.sin(p), x * Math.sin(p) + y * Math.cos(p)];
+    [x, z] = [x * Math.cos(h) + z * Math.sin(h), -x * Math.sin(h) + z * Math.cos(h)];
+    return [x, y, z];
+  };
+  const f = turn([1, 0, 0]);
+  const u = turn([0, 1, 0]);
+  return { f, u, r: [u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]] };
+}
+
+/**
+ * Which way an aircraft pointed at `t` from a track's `attitude` ([[t,
+ * heading, pitch, bank]]): { f, r, u } as `attitude` gives, between two
+ * samples turned part of the way; null outside them (or more than 3 s
+ * between them).
+ */
+export function attitudeAt(list, t) {
+  if (!list?.length || t < list[0][0] || t > list[list.length - 1][0] + 0.5) return null;
+  let lo = 0;
+  let hi = list.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid][0] <= t) lo = mid;
+    else hi = mid;
+  }
+  const a = eulerAxes(list[lo].slice(1));
+  if (t >= list[hi][0] || hi === lo) return t >= list[hi][0] ? eulerAxes(list[hi].slice(1)) : a;
+  if (list[hi][0] - list[lo][0] > 3) return a;
+  const b = eulerAxes(list[hi].slice(1));
+  const k = (t - list[lo][0]) / (list[hi][0] - list[lo][0]);
+  const mix = (p, q) => {
+    const v = p.map((x, i) => x + (q[i] - x) * k);
+    const n = Math.hypot(...v) || 1;
+    return v.map((x) => x / n);
+  };
+  const f = mix(a.f, b.f);
+  let u = mix(a.u, b.u);
+  // square to the nose again
+  const d = f[0] * u[0] + f[1] * u[1] + f[2] * u[2];
+  u = u.map((x, i) => x - d * f[i]);
+  const n = Math.hypot(...u) || 1;
+  u = u.map((x) => x / n);
+  return { f, u, r: [u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]] };
+}
+
+/**
+ * Which way the recording player's camera looked at `t` from a track's
+ * `camera` ([[t, heading, pitch, bank]], as `attitude`): { f, r, u } as
+ * `attitudeAt` gives, or null where there is none (before, after, or more
+ * than 1.5 s between two samples: the replay showed something else).
+ */
+export function cameraAt(list, t) {
+  if (!list?.length || t < list[0][0] || t > list[list.length - 1][0] + 0.5) return null;
+  let lo = 0;
+  let hi = list.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid][0] <= t) lo = mid;
+    else hi = mid;
+  }
+  if (t < list[hi][0] && list[hi][0] - list[lo][0] > 1.5) return null;
+  return attitudeAt(list, t);
+}

@@ -17,13 +17,13 @@
   // distance). Paths and moving aircraft follow curves between samples
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, untrack } from "svelte";
-  import { attitude, clockLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
+  import { attitude, attitudeAt, cameraAt, clockLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
   import ZoomOutIcon from "@lucide/svelte/icons/zoom-out";
 
-  let { tracks = [], kills = [], duration = null, at = $bindable(0), highlight = {} } = $props();
+  let { tracks = [], kills = [], weapons = [], duration = null, at = $bindable(0), highlight = {} } = $props();
 
   const TEAM_STROKE = { 1: "stroke-sky-500", 2: "stroke-rose-500" };
   const TEAM_FILL = { 1: "fill-sky-500", 2: "fill-rose-500" };
@@ -135,10 +135,31 @@
   const NEAR = 1; // metres in front of the camera that are still drawn
   const followed = $derived(follow ? tracks.findIndex((t) => keyOf(t) === follow) : -1);
   const riding = $derived(chase && followed >= 0 && !!now[followed]);
+  // The recording player's own camera (a track's `camera`), when riding
+  // behind their aircraft: looking where they looked, turned further by dragging.
+  let playerView = $state(true);
+  const hasView = $derived(followed >= 0 && !!tracks[followed].camera?.length);
+  const looked = $derived(riding && playerView && hasView ? cameraAt(tracks[followed].camera, at) : null);
   let lastAim = [0, 0, 1];
   const camera = $derived.by(() => {
     if (!riding) return null;
     const me = now[followed];
+    if (looked) {
+      const turn = (v, axis, a) => {
+        // v turned by a about the unit axis
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        const d = v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2];
+        const x = [axis[1] * v[2] - axis[2] * v[1], axis[2] * v[0] - axis[0] * v[2], axis[0] * v[1] - axis[1] * v[0]];
+        return v.map((k, i) => k * c + x[i] * s + axis[i] * d * (1 - c));
+      };
+      let { f, u, r } = looked;
+      [f, r] = [turn(f, u, chaseYaw), turn(r, u, chaseYaw)];
+      [f, u] = [turn(f, r, chasePitch - 0.15), turn(u, r, chasePitch - 0.15)];
+      // as in the game: behind the aircraft along the look and a little above, so it sits below the middle
+      const pos = [0, 1, 2].map((k) => [me.x, me.alt, me.z][k] - f[k] * chaseDist + u[k] * chaseDist * 0.24);
+      return { pos, f, r, u };
+    }
     const v = Math.hypot(me.vx, me.valt, me.vz);
     const aim = v > 5 ? [me.vx / v, me.valt / v, me.vz / v] : untrack(() => lastAim);
     lastAim = aim;
@@ -258,12 +279,43 @@
     }
     return null;
   }
-  // Aircraft drawn as a small model pointing along the flight and banked
-  // into turns: about 26 px across, or its real size riding when that is bigger.
+  // Aircraft drawn as a small model pointing as it did (`attitudes`): about 26 px across, or its real size riding when that is bigger.
   const SPAN = 11.2;
+  // Which way each aircraft points: the replay's own (`t.attitude`), or
+  // else from its path (along the flight, banked into turns).
+  const attitudes = $derived(tracks.map((t, i) => (now[i] ? attitudeAt(t.attitude, at) || attitude(now[i], where(pieces[i], at + 0.25), 0.25) : null)));
+
+  // Guns firing: tracers from the nose along the flight while the
+  // ammunition went down (`t.firing`, [[from, to]]).
+  const TRACER = 800; // metres drawn ahead
+  function tracer(i) {
+    const t = tracks[i];
+    const me = now[i];
+    const att = attitudes[i];
+    if (!me || !att || !t.firing?.some(([a, b]) => at >= a - 0.1 && at <= b + 0.1)) return [];
+    const p = (d) => [0, me.x + att.f[0] * d, me.z + att.f[2] * d, me.alt + att.f[1] * d];
+    return strips([p(12), p(TRACER * 0.5), p(TRACER)]);
+  }
+
+  // Missiles (rockets, bombs) in flight now: the way they came, the last
+  // seconds brighter, and where they are.
+  const flying = $derived(
+    weapons
+      .map((w) => {
+        const pts = w.points;
+        if (!pts?.length || at < pts[0][0] || at > pts[pts.length - 1][0] + 0.3 || !shown(at)) return null;
+        const head = trackAt(pts, at, 0.3);
+        if (!head) return null;
+        const past = pts.filter((q) => q[0] <= at);
+        const tip = [at, head.x, head.z, head.alt];
+        return { w, all: [...past, tip], recent: [...past.filter((q) => q[0] >= at - 3), tip], head };
+      })
+      .filter(Boolean),
+  );
+
   function planeShape(i) {
     const me = now[i];
-    const att = me ? attitude(me, where(pieces[i], at + 0.25), 0.25) : null;
+    const att = attitudes[i];
     if (!att) return null;
     const q = project(me.x, me.alt, me.z);
     if (q[2] < NEAR) return null;
@@ -437,6 +489,22 @@
             </g>
           {/if}
         {/each}
+        {#each flying as m, k (k)}
+          {@const cls = TEAM_STROKE[m.w.by?.team] || "stroke-muted-foreground"}
+          {#each strips(m.all) as pts, j (j)}
+            <polyline points={pts} fill="none" class="{cls} opacity-40" stroke-width={px} stroke-dasharray="{px * 3} {px * 3}" />
+          {/each}
+          {#each strips(m.recent) as pts, j (j)}
+            <polyline points={pts} fill="none" class="{cls} opacity-90" stroke-width={px * 1.8} stroke-linecap="round" />
+          {/each}
+          {@const h = spot(m.head.x, m.head.alt, m.head.z)}
+          {#if h}<circle cx={h[0]} cy={h[1]} r={px * 3} class="fill-foreground stroke-background" stroke-width={px} />{/if}
+        {/each}
+        {#each tracks as t, i (t.id ?? `s${t.slot}`)}
+          {#each tracer(i) as pts, j (j)}
+            <polyline points={pts} fill="none" class="stroke-amber-500" stroke-width={px * 2} stroke-dasharray="{px * 6} {px * 10}" stroke-dashoffset={-((at * 4) % 1) * px * 16} stroke-linecap="round" />
+          {/each}
+        {/each}
         {#each tracks as t, i (t.id ?? `s${t.slot}`)}
           {@const q = now[i] ? spot(now[i].x, now[i].alt, now[i].z) : null}
           {#if q}
@@ -566,6 +634,9 @@
           <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={chase} class="accent-primary" />第一人称视角</label>
           {#if chase}
             <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到第一人称视角</button>
+            {#if hasView}
+              <label class="flex cursor-pointer items-center gap-1 text-muted-foreground" title="录制者在游戏里的镜头朝向（只有录制者有）"><input type="checkbox" bind:checked={playerView} class="accent-primary" />跟随玩家镜头</label>
+            {/if}
           {:else}
             <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
           {/if}
@@ -587,7 +658,7 @@
           {#if ctl}<li class="-mt-1 text-right text-label text-muted-foreground">{ctl}</li>{/if}
         {/each}
       </ul>
-      <p class="text-label text-muted-foreground">虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置。点击下面时间线里的一条击杀可以跳到那一刻。</p>
+      <p class="text-label text-muted-foreground">虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置，机头前的黄色短线是机炮在开火，细虚线和白点是飞行中的导弹。点击下面时间线里的一条击杀可以跳到那一刻。</p>
     </div>
   </div>
 </section>

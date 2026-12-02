@@ -155,3 +155,35 @@ test('attitude: along the flight, level when straight, banked into a turn', asyn
   assert.ok(m.fin.every((p) => p[1] >= 0));
   assert.ok(m.side.every((p) => p[0] === 0) && m.section.every((p) => Math.abs(p[2] - 1.2) < 1e-9), 'the fuselage: upright, and its cross-section square to the flight');
 });
+
+test('eulerAxes / attitudeAt: the replay\'s own heading, pitch and bank', async () => {
+  const { attitudeAt, eulerAxes, attitude } = await import('#lib/replays.js');
+  const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-6);
+  const level = eulerAxes([0, 0, 0]);
+  assert.ok(near(level.f, [1, 0, 0]) && near(level.u, [0, 1, 0]), 'no turn: the nose along +x');
+  // a negative heading points towards +z, as the flight state's positions go
+  const h = eulerAxes([-90, 0, 0]);
+  assert.ok(near(h.f, [0, 0, 1]));
+  const same = attitude({ vx: 0, vz: 100, valt: 0 }, null, 0.25);
+  assert.ok(near(h.r, same.r), 'the right wing as attitude() has it');
+  assert.ok(near(eulerAxes([0, 30, 0]).f, [Math.cos(Math.PI / 6), 0.5, 0]), 'pitch up');
+  const banked = eulerAxes([-90, 0, 60]);
+  assert.ok(banked.u[1] > 0.49 && banked.u[1] < 0.51, 'banked 60°: up half way over');
+  const list = [[10, -90, 0, 0], [11, -90, 0, 60]];
+  assert.equal(attitudeAt(list, 9), null);
+  const mid = attitudeAt(list, 10.5);
+  assert.ok(Math.abs(mid.u[1] - Math.cos(Math.PI / 6)) < 0.01, `half way through the roll: ${mid.u}`);
+  assert.ok(near(attitudeAt(list, 11.2).u, banked.u));
+});
+
+test('cameraAt: the player\'s look between samples, none across a gap', async () => {
+  const { cameraAt, eulerAxes } = await import('#lib/replays.js');
+  const list = [[10, 0, 0, 0], [10.5, 30, 0, 0], [11, 60, 0, 0], [20, 60, 0, 0], [20.5, 60, 0, 0]];
+  assert.equal(cameraAt(list, 9), null, 'before');
+  assert.equal(cameraAt(undefined, 10), null);
+  const mid = cameraAt(list, 10.75);
+  const want = eulerAxes([45, 0, 0]).f;
+  assert.ok(mid.f.every((v, i) => Math.abs(v - want[i]) < 0.01));
+  assert.equal(cameraAt(list, 15), null, 'nine seconds without samples: something else was shown');
+  assert.ok(cameraAt(list, 20.2));
+});

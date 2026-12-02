@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   decodeBlk, eventPackets, isReplay, parseReplay, readPackets, readReplayHeader, replayRanges, serverReplayId, serverReplayUrl,
-  readFlight, streamCompression, streamEvents, streamStart, summaryFromParts, writePackets, ReplayError,
+  readFlight, readWeapons, readCamera, cameraEuler, streamCompression, unpackEuler, streamEvents, streamStart, summaryFromParts, writePackets, ReplayError,
 } from '@potato-cup/shared/wrpl.js';
 import { zstdCompressSync, zstdDecompressSync, deflateSync } from 'node:zlib';
-import { buildReplay, clientResults, encodeBlk, flightPacket, killStream, serverResults } from './helpers/wrpl-writer.js';
+import { buildReplay, cameraPacket, clientResults, encodeBlk, flightPacket, killStream, serverResults, weaponPacket } from './helpers/wrpl-writer.js';
 
 // Made-up players; the layout is the one real client and server replays have.
 const players = [
@@ -188,8 +188,8 @@ const flight = Array.from({ length: 240 }, (_, i) => {
 
 test('flight state: positions per slot, paths per player, sent compactly', () => {
   assert.deepEqual(readFlight(flightPacket([{ slot: 7, pos: [1.5, 2, -3] }, { slot: 9, pos: [4, 5, 6], weapons: [3] }])), [
-    { slot: 7, pos: [1.5, 2, -3], ammo: [], flaps: 0, airbrake: 0 },
-    { slot: 9, pos: [4, 5, 6], ammo: [1], flaps: 0, airbrake: 0 },
+    { slot: 7, pos: [1.5, 2, -3], ammo: [], flaps: 0, airbrake: 0, euler: 0 },
+    { slot: 9, pos: [4, 5, 6], ammo: [1], flaps: 0, airbrake: 0, euler: 0 },
   ]);
   assert.throws(() => readFlight(flightPacket([{ slot: 7, pos: [1, 2, 3] }]).subarray(0, 10)), ReplayError);
 
@@ -197,7 +197,7 @@ test('flight state: positions per slot, paths per player, sent compactly', () =>
   const stream = killStream(duelKills, flight, hits);
   const kept = eventPackets(stream);
   const flights = [];
-  readPackets(kept, (p) => p.type === 0x61 && flights.push(p));
+  readPackets(kept, (p) => p.type === 0x63 && flights.push(p));
   readPackets(kept, (p) => assert.notEqual(p.type, 2, 'flight packets are sent as what was read of them'));
   assert.equal(flights.filter((p) => p.time < 90).length, 240, 'every sample when they fit');
   assert.ok(flights[1].data.length < 40, `compact: ${flights[1].data.length} bytes for two aircraft`);
@@ -219,7 +219,7 @@ test('flight state: positions per slot, paths per player, sent compactly', () =>
 });
 
 test('flaps and airbrake: read per aircraft, kept at changes, one-sample flickers ignored', () => {
-  assert.deepEqual(readFlight(flightPacket([{ slot: 7, pos: [1, 2, 3], flaps: 3, airbrake: 15 }]))[0], { slot: 7, pos: [1, 2, 3], ammo: [], flaps: 3, airbrake: 15 });
+  assert.deepEqual(readFlight(flightPacket([{ slot: 7, pos: [1, 2, 3], flaps: 3, airbrake: 15 }]))[0], { slot: 7, pos: [1, 2, 3], ammo: [], flaps: 3, airbrake: 15, euler: 0 });
   const flight = [];
   for (let t = 30; t <= 60; t += 0.5) {
     const flaps = t >= 40 && t < 50 ? 3 : t === 55 ? 15 : 0; // 55: a one-sample flicker
@@ -231,6 +231,129 @@ test('flaps and airbrake: read per aircraft, kept at changes, one-sample flicker
   const five = s.tracks.find((t) => t.slot === 5);
   assert.deepEqual(five.controls, [[30, 0, 0], [40, 3, 0], [45, 3, 15], [48, 3, 0], [50, 0, 0]], 'the time each move began, from the start');
   assert.equal(s.tracks.find((t) => t.slot === 6).controls, undefined, 'nothing moved: no controls');
+});
+
+test('weapons in flight: missiles read, kept, and put to who launched them; guns firing', () => {
+  assert.deepEqual(readWeapons(weaponPacket([{ id: 7, pos: [100.5, 2000, -300] }])), [{ id: 7, kind: 0, pos: [100.5, 2000, -300] }]);
+  const packed = readWeapons(weaponPacket([{ id: 9, kind: 1, pos: [-1234.5, 6000, 777], packed: true }]))[0];
+  assert.equal(packed.kind, 1, 'a bomb');
+  assert.ok(Math.hypot(packed.pos[0] + 1234.5, packed.pos[1] - 6000, packed.pos[2] - 777) < 0.1, `the packed position: ${packed.pos}`);
+  assert.equal(readWeapons(Uint8Array.from([0, 0x02, 0x58, 0x11, 0x22, 1, 2, 3])), null, 'another message');
+  assert.deepEqual(readWeapons(weaponPacket([{ id: 7, pos: [1, 2, 3] }]).subarray(0, 12)), [], 'cut short: nothing');
+
+  // slot 4 launches a missile at 40 s (its 2 missiles go to 1: not rounds fired)
+  const air = flight.map((f) => ({ ...f, aircraft: f.aircraft.map((a) => (a.slot === 4 ? { ...a, ammo: [50, f.time < 40 ? 2 : 1] } : a)) }));
+  const weapons = [];
+  for (let t = 40; t < 44; t += 0.02) {
+    const list = [{ id: 77, pos: [-3000 - 600 * (t - 40), 4000 + 50 * (t - 40), 75 + 30 * (t - 40) ** 2] }];
+    if (t > 42) list.push({ id: 88, pos: [9000, 100, 9000], packed: true }); // far from everyone
+    weapons.push({ time: Math.round(t * 100) / 100, list });
+  }
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const kept = eventPackets(killStream(duelKills, air, [], weapons));
+  let n = 0;
+  readPackets(kept, (p) => p.type === 0x62 && n++);
+  assert.equal(n, 2, 'one packet a weapon');
+  const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: kept });
+  assert.equal(s.weapons.length, 2);
+  const [missile, far] = s.weapons;
+  assert.equal(missile.by.name, 'Alpha', 'launched by slot 4, Alpha');
+  assert.equal(missile.kind, 0);
+  assert.deepEqual(missile.points[0], [40, -3000, 75, 4000], '[t, x, z, altitude] as tracks');
+  assert.ok(missile.points.length > 4 && missile.points.length < 17, `samples every 0.25 s, the straight ones dropped: ${missile.points.length}`);
+  assert.equal(far.by, null, 'nobody near where it was first seen');
+  const [bravo, alpha] = s.tracks;
+  assert.equal(alpha.shots, undefined, 'a missile is not a round fired');
+  assert.equal(alpha.firing, undefined);
+  assert.deepEqual(bravo.firing, [[30.75, 50], [70.75, 75]], 'when the guns fired (a round a second here)');
+});
+
+test('attitude: the replay\'s heading, pitch and bank, kept where they move', () => {
+  // pack_euler: heading 10 bits << 19 (sign bit 31), pitch 9 bits << 10 (bit 30), bank 10 bits (bit 29)
+  const pack = (h, p, b) => (((h < 0 ? 1 : 0) << 31) | ((p < 0 ? 1 : 0) << 30) | ((b < 0 ? 1 : 0) << 29) | (Math.round((Math.abs(h) * 1023) / 180) << 19) | (Math.round((Math.abs(p) * 511) / 90) << 10) | Math.round((Math.abs(b) * 1023) / 180)) >>> 0;
+  assert.deepEqual(unpackEuler(pack(-42.6, 10, -120)), [-42.6, 10, -120]);
+  assert.deepEqual(unpackEuler(0), [0, 0, 0]);
+  const air = [];
+  for (let t = 30; t <= 40; t += 0.25) {
+    const bank = t < 35 ? 0 : Math.min(60, (t - 35) * 30); // rolls into a 60° bank at 35 s
+    air.push({ time: t, aircraft: [{ slot: 5, pos: [100 * t, 3000, 0], euler: pack(-90, 2, bank) }, { slot: 6, pos: [0, 1000, 100 * t] }] });
+  }
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: eventPackets(killStream([], air)) });
+  const five = s.tracks.find((t) => t.slot === 5).attitude;
+  assert.deepEqual(five[0], [30, -90, 2, 0]);
+  assert.ok(five.some((a) => a[0] === 32), 'kept every 2 s when nothing moves');
+  assert.deepEqual(five[five.length - 1].slice(1), [-90, 2, 60]);
+  assert.ok(five.length < 20, `only where it moves: ${five.length}`);
+  assert.equal(s.tracks.find((t) => t.slot === 6).attitude, undefined, 'none in the replay: none');
+});
+
+// The axes the replay page turns heading, pitch and bank into (nose +x); a camera looks along the nose.
+function axesOf([heading, pitch, bank]) {
+  const [h, p, b] = [heading, pitch, bank].map((d) => (d * Math.PI) / 180);
+  const turn = (v) => {
+    let [x, y, z] = v;
+    [y, z] = [y * Math.cos(b) - z * Math.sin(b), y * Math.sin(b) + z * Math.cos(b)];
+    [x, y] = [x * Math.cos(p) - y * Math.sin(p), x * Math.sin(p) + y * Math.cos(p)];
+    [x, z] = [x * Math.cos(h) + z * Math.sin(h), -x * Math.sin(h) + z * Math.cos(h)];
+    return [x, y, z];
+  };
+  return { f: turn([1, 0, 0]), u: turn([0, 1, 0]), z: turn([0, 0, 1]) };
+}
+// The quaternion turning the camera's x, y, z onto r, u, f (r = u × f).
+function quatOf({ f, u }) {
+  const r = [u[1] * f[2] - u[2] * f[1], u[2] * f[0] - u[0] * f[2], u[0] * f[1] - u[1] * f[0]];
+  const m = [[r[0], u[0], f[0]], [r[1], u[1], f[1]], [r[2], u[2], f[2]]];
+  const tr = m[0][0] + m[1][1] + m[2][2];
+  if (tr > 0) {
+    const s = Math.sqrt(tr + 1) * 2;
+    return [(m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, s / 4];
+  }
+  const i = m[0][0] > m[1][1] && m[0][0] > m[2][2] ? 0 : m[1][1] > m[2][2] ? 1 : 2;
+  const [j, k] = [(i + 1) % 3, (i + 2) % 3];
+  const s = Math.sqrt(1 + m[i][i] - m[j][j] - m[k][k]) * 2;
+  const q = [0, 0, 0, (m[k][j] - m[j][k]) / s];
+  q[i] = s / 4;
+  q[j] = (m[j][i] + m[i][j]) / s;
+  q[k] = (m[k][i] + m[i][k]) / s;
+  return q;
+}
+
+test('camera: the recording player\'s look, put on their aircraft', () => {
+  for (const hpb of [[-42.6, 0, 0], [120, 35, -70], [-170, -60, 150], [10, 5, 0]]) {
+    const got = cameraEuler(quatOf(axesOf(hpb)));
+    got.forEach((v, i) => assert.ok(Math.abs(v - hpb[i]) < 0.15, `${hpb} → ${got}`));
+  }
+  const pack = (h) => ((h < 0 ? 1 << 31 : 0) | (Math.round((Math.abs(h) * 1023) / 180) << 19)) >>> 0;
+  const air = [];
+  const cameras = [];
+  for (let t = 30; t <= 40; t += 0.25) air.push({ time: t, aircraft: [{ slot: 5, pos: [0, 3000, 100 * t], euler: pack(-90) }, { slot: 6, pos: [500, 2000, 100 * t], euler: pack(-90) }] });
+  const plane = axesOf([-90, 0, 0]);
+  for (let t = 30; t <= 40; t += 0.05) {
+    const look = t < 35 ? [-90, 0, 0] : [-90 + Math.min(90, (t - 35) * 60), -10, 0]; // looks to the side from 35 s
+    const cam = axesOf(look);
+    const far = t > 39; // a kill camera somewhere else
+    const off = [0, 1, 2].map((k) => (far ? 400 : 1) * (-17 * cam.f[k] + 4 * cam.u[k]));
+    const local = [plane.f, plane.u, plane.z].map((a) => a[0] * off[0] + a[1] * off[1] + a[2] * off[2]);
+    cameras.push({ time: t, q: quatOf(cam), off, local });
+  }
+  const one = readCamera(cameraPacket(cameras[0]));
+  assert.ok(one && Math.abs(one.local[0] + 17) < 0.01, 'read back');
+  assert.equal(readCamera(weaponPacket([{ id: 7, pos: [1, 2, 3] }])), null, 'another message: none');
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const stream = killStream([], air, [], [], cameras);
+  for (const events of [eventPackets(stream), stream]) {
+    const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events });
+    const views = s.tracks.find((t) => t.slot === 5).camera;
+    assert.deepEqual(views[0], [30, -90, 0, 0]);
+    assert.ok(views.some((v) => v[1] === 0 && v[2] === -10), 'turned to the side');
+    assert.ok(views[views.length - 1][0] <= 39, 'the kill camera left out');
+    assert.ok(views.length < 60, `only where it turns: ${views.length}`);
+    assert.equal(s.tracks.find((t) => t.slot === 6).camera, undefined, 'only the recorder');
+  }
 });
 
 test('flight paths: a shot-down aircraft falling is left out up to its respawn', () => {

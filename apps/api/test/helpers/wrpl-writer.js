@@ -165,7 +165,7 @@ const u16 = (n) => [n & 0xff, n >> 8];
  * packet holding their user id, plus some noise packets:
  * kills: [{ time (s), killer: slot | null, victim: slot | null, team, vehicle, weapon, killerId }].
  */
-export function killStream(kills, flight = [], hits = []) {
+export function killStream(kills, flight = [], hits = [], weapons = [], cameras = []) {
   const packets = [];
   const push = (type, time, data) => packets.push({ type, time, data: Uint8Array.from(data) });
   push(1, 0, [0]);
@@ -174,6 +174,8 @@ export function killStream(kills, flight = [], hits = []) {
     push(4, h.time, [0x00, 0xff, 0x07, 0x81, 0x80, 0x04, 0xe9, 0xf0, 0x29, 0x00, 0x02, 0x9b, 0x02, h.victim, 0x00, 0x01, 0xac, 0x01, 0x00, 0xf6, 0x46, 0x76, 0x00]);
   }
   for (const f of flight) push(2, f.time, flightPacket(f.aircraft));
+  for (const w of weapons) push(4, w.time, weaponPacket(w.list));
+  for (const c of cameras) push(4, c.time, cameraPacket(c));
   for (const k of kills) {
     const veh = [...enc.encode(k.vehicle)];
     const weapon = [...enc.encode(k.weapon)];
@@ -235,8 +237,63 @@ class BitWriter {
 }
 
 /**
+ * A weapons-in-flight MPI packet's data (message f0db, see readWeapons in
+ * packages/shared/wrpl.js): list: [{ id, kind (0 missile, 1 bomb, 2
+ * torpedo), pos: [x, altitude, z], packed (the two-u32 position) }].
+ */
+export function weaponPacket(list) {
+  const w = new BitWriter();
+  for (let kind = 0; kind < 3; kind++) {
+    const mine = list.filter((x) => (x.kind || 0) === kind);
+    w.byte(mine.length);
+    for (const x of mine) {
+      w.bit(0); w.bit(0); // the seeker and the rest follow
+      w.u32(x.id);
+      if (x.packed) {
+        const q = (v, bits) => Math.round(((v / 15000 + 1) / 2) * (2 ** bits - 1));
+        const [a, b, c] = [q(x.pos[0], 22), q(x.pos[1], 20), q(x.pos[2], 22)];
+        w.bit(0);
+        w.u32(((a << 10) | (b >>> 10)) >>> 0);
+        w.u32((((b & 0x3ff) << 22) | c) >>> 0);
+      } else {
+        w.bit(1);
+        for (const v of x.pos) w.f32(v);
+      }
+      w.byte(0); // zigzag
+      for (let i = 0; i < 3 * 4 + 6 * 2; i++) w.byte(0);
+      w.bit(0);
+      w.byte(1); w.byte(4); // flags: one varint
+      for (let i = 0; i < 33; i++) w.bit(0);
+      w.byte(5); w.byte(0); // 5 bits of seeker
+      for (let i = 0; i < 5; i++) w.bit(1);
+    }
+  }
+  const bits = w.bits.length;
+  const body = w.done();
+  const len = [];
+  for (let n = bits; ; n >>= 7) {
+    if (n < 0x80) { len.push(n); break; }
+    len.push((n & 0x7f) | 0x80);
+  }
+  return Uint8Array.from([0x00, 0x02, 0x58, 0xdb, 0xf0, ...len, ...body]);
+}
+
+/**
+ * A camera MPI packet's data (message d043, see readCamera in
+ * packages/shared/wrpl.js): q [x, y, z, w], off (from the aircraft, world
+ * axes), local (the same in the aircraft's axes).
+ */
+export function cameraPacket({ q, off, local, zoom = 1 }) {
+  const out = new Uint8Array(5 + 66);
+  out.set([0x00, 0xab, 0x16, 0x43, 0xd0, 0x3f, 0x00, 0xfe, 0x01]);
+  const v = new DataView(out.buffer);
+  [...q, ...off, zoom, ...local, 0, 0, 1].forEach((x, i) => v.setFloat32(9 + i * 4, x, true));
+  return out;
+}
+
+/**
  * A flight state packet's data (FMSync, see packages/shared/wrpl.js):
- * aircraft: [{ slot, pos: [x, altitude, z], weapons, flaps, airbrake }] (flaps
+ * aircraft: [{ slot, pos: [x, altitude, z], weapons, flaps, airbrake, euler }] (flaps
  * and airbrake 0-15), the least the game
  * writes for each (no engines, sensors or targets).
  */
@@ -256,7 +313,7 @@ export function flightPacket(aircraft) {
     for (const n of weapons) { w.byte(2); w.byte(n * 2); for (let i = 0; i < n; i++) w.byte(6); }
     for (const n of ammo) { w.byte(n * 2); w.byte(0); }
     for (const v of a.pos) w.f32(v);
-    w.u32(1); w.u32(2);
+    w.u32(a.euler ?? 0); w.u32(2); // which way it points (pack_euler), its velocity
     w.align();
     w.bytes([((a.flaps || 0) << 4) | 8, 8, (a.airbrake || 0) | 0x20, 4, 5, 6, 7]); // state: flaps, airbrake
     w.byte(0); // engines
