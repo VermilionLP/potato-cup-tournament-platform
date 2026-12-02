@@ -804,11 +804,21 @@ function readKill({ time, data }) {
   const d = data;
   if (d.length < 20) return null;
   const v = viewOf(d);
-  const len = d[14];
-  let p = 15 + len;
-  if (p + 8 > d.length) return null;
-  const vehicle = utf8.decode(d.subarray(15, p));
-  if (!/^[\w-]+$/.test(vehicle)) return null;
+  // the vehicle's name (length + name) is at 14 after a 3-byte compressed id
+  // (fe ff 07); older replays (2025, version 101301) have a 2-byte one
+  // (fe 3f), so it is one byte earlier there: found by its look
+  let at = -1;
+  for (const o of [14, 13, 15, 12, 16]) {
+    const n = d[o];
+    if (n >= 2 && n <= 64 && o + 1 + n + 8 <= d.length && /^[\w-]+$/.test(utf8.decode(d.subarray(o + 1, o + 1 + n)))) {
+      at = o;
+      break;
+    }
+  }
+  if (at < 0) return null;
+  const len = d[at];
+  let p = at + 1 + len;
+  const vehicle = utf8.decode(d.subarray(at + 1, p));
   const slot = (o) => {
     const s = v.getUint16(o, true);
     return s === 0xffff ? null : s;
@@ -818,7 +828,7 @@ function readKill({ time, data }) {
   p += 8;
   let weapon = firstName(shiftBits(d, p, 1));
   for (let bits = 2; !weapon && bits < 8; bits++) weapon = firstName(shiftBits(d, p, bits));
-  return { time: Math.round(time * 100) / 100, killer, victim, team: d[10] ? d[10] - 1 : null, vehicle, weapon: weapon || null };
+  return { time: Math.round(time * 100) / 100, killer, victim, team: d[at - 4] ? d[at - 4] - 1 : null, vehicle, weapon: weapon || null };
 }
 
 /**
@@ -1248,40 +1258,46 @@ function skipTarget(bs) {
 /**
  * A reader of a stream's flight packets that finds which layout they use
  * (see `readFlight`): the one that last read a packet with aircraft, the
- * other when it cannot. Throws as `readFlight` does when neither can.
+ * others when it cannot. Throws as `readFlight` does when none can.
  */
 function flightReader() {
-  let old = false;
+  let layout = 0;
   return (data) => {
     let first;
     try {
-      first = readFlight(data, old);
+      first = readFlight(data, layout);
       if (first.length) return first;
     } catch (e) {
       first = e;
     }
-    try {
-      const other = readFlight(data, !old);
-      if (other.length) {
-        old = !old;
-        return other;
+    for (const other of FLIGHT_LAYOUTS) {
+      if (other === layout) continue;
+      try {
+        const got = readFlight(data, other);
+        if (got.length) {
+          layout = other;
+          return got;
+        }
+      } catch {
+        // not this one
       }
-    } catch {
-      // neither
     }
     if (first instanceof Error) throw first;
     return first;
   };
 }
+const FLIGHT_LAYOUTS = [0, 1, 2];
 
 /**
  * The aircraft in a flight state packet's data: [{ slot, pos: [x,
- * altitude, z] }] (metres). Throws for data it cannot follow. `old`: the
- * layout of replays before version 101404 or so (a 2026 Kursk duel at
- * 101374), where each weapon is its rounds alone, without the count of
- * values after it, and there is no countermeasures byte after the sensors.
+ * altitude, z] }] (metres). Throws for data it cannot follow. `layout`:
+ * 0 now; 1 (or true) replays before version 101404 or so (a 2026 Kursk duel
+ * at 101374), where each weapon is its rounds alone, without the count of
+ * values after it, and there is no countermeasures byte after the sensors;
+ * 2 older still (101301, a Sinai duel), without the sensors byte either.
  */
-export function readFlight(data, old = false) {
+export function readFlight(data, layout = 0) {
+  const old = layout === true ? 1 : layout || 0;
   // the packet's first byte belongs to its header (see above)
   const bs = new Bits(bytesOf(data).subarray(1));
   const out = [];
@@ -1332,7 +1348,7 @@ export function readFlight(data, old = false) {
       if (bs.bit()) bs.skip(8);
       bs.skip(16);
     }
-    const sensors = bs.u8();
+    const sensors = old >= 2 ? 0 : bs.u8();
     if (sensors > 4) throw new ReplayError('飞行数据损坏（传感器）');
     for (let i = 0; i < sensors; i++) skipSensor(bs);
     if (sensors) bs.skip(8);
