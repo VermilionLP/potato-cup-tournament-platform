@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   decodeBlk, eventPackets, isReplay, parseReplay, readPackets, readReplayHeader, replayRanges, serverReplayId, serverReplayUrl,
-  readFlight, streamCompression, streamEvents, streamStart, summaryFromParts, writePackets, ReplayError,
+  readFlight, readWeapons, streamCompression, streamEvents, streamStart, summaryFromParts, writePackets, ReplayError,
 } from '@potato-cup/shared/wrpl.js';
 import { zstdCompressSync, zstdDecompressSync, deflateSync } from 'node:zlib';
-import { buildReplay, clientResults, encodeBlk, flightPacket, killStream, serverResults } from './helpers/wrpl-writer.js';
+import { buildReplay, clientResults, encodeBlk, flightPacket, killStream, serverResults, weaponPacket } from './helpers/wrpl-writer.js';
 
 // Made-up players; the layout is the one real client and server replays have.
 const players = [
@@ -231,6 +231,42 @@ test('flaps and airbrake: read per aircraft, kept at changes, one-sample flicker
   const five = s.tracks.find((t) => t.slot === 5);
   assert.deepEqual(five.controls, [[30, 0, 0], [40, 3, 0], [45, 3, 15], [48, 3, 0], [50, 0, 0]], 'the time each move began, from the start');
   assert.equal(s.tracks.find((t) => t.slot === 6).controls, undefined, 'nothing moved: no controls');
+});
+
+test('weapons in flight: missiles read, kept, and put to who launched them; guns firing', () => {
+  assert.deepEqual(readWeapons(weaponPacket([{ id: 7, pos: [100.5, 2000, -300] }])), [{ id: 7, kind: 0, pos: [100.5, 2000, -300] }]);
+  const packed = readWeapons(weaponPacket([{ id: 9, kind: 1, pos: [-1234.5, 6000, 777], packed: true }]))[0];
+  assert.equal(packed.kind, 1, 'a bomb');
+  assert.ok(Math.hypot(packed.pos[0] + 1234.5, packed.pos[1] - 6000, packed.pos[2] - 777) < 0.1, `the packed position: ${packed.pos}`);
+  assert.equal(readWeapons(Uint8Array.from([0, 0x02, 0x58, 0x11, 0x22, 1, 2, 3])), null, 'another message');
+  assert.deepEqual(readWeapons(weaponPacket([{ id: 7, pos: [1, 2, 3] }]).subarray(0, 12)), [], 'cut short: nothing');
+
+  // slot 4 launches a missile at 40 s (its 2 missiles go to 1: not rounds fired)
+  const air = flight.map((f) => ({ ...f, aircraft: f.aircraft.map((a) => (a.slot === 4 ? { ...a, ammo: [50, f.time < 40 ? 2 : 1] } : a)) }));
+  const weapons = [];
+  for (let t = 40; t < 44; t += 0.02) {
+    const list = [{ id: 77, pos: [-3000 - 600 * (t - 40), 4000 + 50 * (t - 40), 75 + 30 * (t - 40) ** 2] }];
+    if (t > 42) list.push({ id: 88, pos: [9000, 100, 9000], packed: true }); // far from everyone
+    weapons.push({ time: Math.round(t * 100) / 100, list });
+  }
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const kept = eventPackets(killStream(duelKills, air, [], weapons));
+  let n = 0;
+  readPackets(kept, (p) => p.type === 0x62 && n++);
+  assert.equal(n, 2, 'one packet a weapon');
+  const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: kept });
+  assert.equal(s.weapons.length, 2);
+  const [missile, far] = s.weapons;
+  assert.equal(missile.by.name, 'Alpha', 'launched by slot 4, Alpha');
+  assert.equal(missile.kind, 0);
+  assert.deepEqual(missile.points[0], [40, -3000, 75, 4000], '[t, x, z, altitude] as tracks');
+  assert.ok(missile.points.length > 4 && missile.points.length < 17, `samples every 0.25 s, the straight ones dropped: ${missile.points.length}`);
+  assert.equal(far.by, null, 'nobody near where it was first seen');
+  const [bravo, alpha] = s.tracks;
+  assert.equal(alpha.shots, undefined, 'a missile is not a round fired');
+  assert.equal(alpha.firing, undefined);
+  assert.deepEqual(bravo.firing, [[30.75, 50], [70.75, 75]], 'when the guns fired (a round a second here)');
 });
 
 test('flight paths: a shot-down aircraft falling is left out up to its respawn', () => {

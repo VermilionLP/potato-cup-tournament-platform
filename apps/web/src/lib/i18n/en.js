@@ -3190,7 +3190,7 @@ export default {
   "时间": "Time",
   "{0} 米": "{0} m",
   "不在空中": "not flying",
-  "虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置。点击下面时间线里的一条击杀可以跳到那一刻。": "The dashed line drops from each aircraft to the ground to show its height; ✕ marks where an aircraft was destroyed. Click a kill in the timeline below to jump to that moment.",
+  "虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置，机头前的黄色短线是机炮在开火，细虚线和白点是飞行中的导弹。点击下面时间线里的一条击杀可以跳到那一刻。": "The dashed line drops from each aircraft to the ground to show its height; ✕ marks where an aircraft was destroyed; yellow dashes ahead of a nose are its guns firing; thin dashed lines with a white dot are missiles in flight. Click a kill in the timeline below to jump to that moment.",
   "时间线里的颜色": "Colour in the timeline",
   "击毁": "destroyed",
   "阵亡（未计入击杀）": "died (no kill credited)",

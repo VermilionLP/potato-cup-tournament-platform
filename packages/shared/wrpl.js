@@ -520,13 +520,20 @@ const PKT_TRACK = 0x60;
 // The same with a byte after the position: flaps (top 4 bits) and airbrake
 // (bottom 4 bits), 0–15 each.
 const PKT_TRACK2 = 0x61;
+// Missiles, rockets, bombs and torpedoes in flight (see `readWeapons`), one
+// packet a weapon: u32 id, u8 kind (0 rocket / missile, 1 bomb, 2 torpedo),
+// u16 points, then per point u16 hundredths of a second after the packet's
+// time and f32 x, altitude, z.
+const PKT_WEAPON = 0x62;
 const SIG_KILL = 0x00025858;
 const SIG_AWARD = 0x0002582d;
 const MAX_HIT_BYTES = 16; // what is kept of a hit packet
 const AWARD_WINDOW = 1.5; // seconds after a kill its reward can come
 const MAX_EVENT_BYTES = 256 * 1024;
 const MAX_FLIGHT_BYTES = 1536 * 1024;
-export const MAX_EVENTS_SIZE = MAX_EVENT_BYTES + MAX_FLIGHT_BYTES + 64 * 1024;
+const MAX_WEAPON_BYTES = 512 * 1024;
+const WEAPON_STEP = 0.25; // seconds between kept weapon samples (they come about 50 a second)
+export const MAX_EVENTS_SIZE = MAX_EVENT_BYTES + MAX_FLIGHT_BYTES + MAX_WEAPON_BYTES + 64 * 1024;
 
 /** How a packet stream is compressed: 'zstd', 'zlib' or null (unknown). */
 export function streamCompression(input) {
@@ -675,10 +682,21 @@ export function eventPackets(stream) {
   const awards = [];
   const hits = [];
   const flight = [];
+  const weapons = new Map(); // id → { kind, pts: [[t, x, alt, z]] }
   readPackets(stream, (pk) => {
     if (pk.type === PKT_FLIGHT) flight.push(pk);
     if (pk.type !== PKT_MPI) return;
     const sig = sigOf(pk.data);
+    const list = sig === SIG_KILL || sig === SIG_AWARD ? null : readWeapons(pk.data);
+    if (list) {
+      for (const w of list) {
+        const e = weapons.get(w.id) || { kind: w.kind, pts: [] };
+        weapons.set(w.id, e);
+        const last = e.pts[e.pts.length - 1];
+        if (!last || pk.time >= last[0] + WEAPON_STEP - 1e-6) e.pts.push([pk.time, ...w.pos]);
+      }
+      return;
+    }
     if (sig === SIG_KILL) kills.push(pk);
     else if (sig === SIG_AWARD) awards.push(pk);
     else {
@@ -716,6 +734,13 @@ export function eventPackets(stream) {
       kept.push({ type: PKT_TRACK2, time: r.time, data });
       next = r.time + step;
     }
+  }
+  let room = MAX_WEAPON_BYTES;
+  for (const [id, w] of [...weapons].sort((a, b) => a[1].pts[0][0] - b[1].pts[0][0])) {
+    if (w.pts.length < 2) continue; // seen once: nothing to draw
+    const data = weaponData(id, w);
+    if ((room -= data.length + 10) < 0) break;
+    kept.push({ type: PKT_WEAPON, time: w.pts[0][0], data });
   }
   return writePackets(kept.sort((a, b) => a.time - b.time));
 }
@@ -767,7 +792,8 @@ function readKill({ time, data }) {
  * The kills, hits and flight paths in a (decompressed) stream, or in what
  * `eventPackets` kept of one: { kills: [{ time (s), killer, victim, team,
  * vehicle, weapon }], awards: [{ time, data }], hits: [{ time, victim }],
- * flight: [{ time, slot, pos: [x, altitude, z], ammo: [rounds per gun],
+ * weapons: [{ id, kind, pts: [[t, x, altitude, z]] }] (missiles, rockets,
+ * bombs, torpedoes in flight), flight: [{ time, slot, pos: [x, altitude, z], ammo: [rounds per gun],
  * flaps, airbrake (0–15) }] } with players as slots (see `addKills`).
  */
 export function streamEvents(stream) {
@@ -775,8 +801,14 @@ export function streamEvents(stream) {
   const awards = [];
   const hits = [];
   const flight = [];
+  const weapons = [];
   const ammo = new Map();
   readPackets(stream, (pk) => {
+    if (pk.type === PKT_WEAPON) {
+      const w = readWeaponData(pk);
+      if (w) weapons.push(w);
+      return;
+    }
     if (pk.type === PKT_TRACK || pk.type === PKT_TRACK2) {
       for (const a of readTrack(pk.data, ammo, pk.type === PKT_TRACK2)) flight.push({ time: pk.time, ...a });
       return;
@@ -800,7 +832,7 @@ export function streamEvents(stream) {
       if (p >= 0 && p + 6 <= pk.data.length) hits.push({ time: Math.round(pk.time * 100) / 100, victim: pk.data[p + 5] });
     }
   });
-  return { kills, awards, hits, flight };
+  return { kills, awards, hits, flight, weapons };
 }
 
 /** Whether `b` holds the u32 `id` at any bit offset. */
@@ -821,7 +853,10 @@ function holdsId(b, id) {
  * vehicle, weapon }] with killer / victim as { id, name, team } (null when
  * there was none or the slot could not be named: then { slot, team }),
  * and the flight paths: `summary.tracks` = [{ id, name, team (or slot),
- * points: [[t, x, z, altitude] | null between pieces] }]. Slots are
+ * points: [[t, x, z, altitude] | null between pieces], shots, firing:
+ * [[from, to]], controls, hitsTaken }], and `summary.weapons` = [{ by
+ * (who launched it, as killers are, or null), kind (0 missile / rocket,
+ * 1 bomb, 2 torpedo), points }]. Slots are
  * named by the reward packets (the killer's id is in them), then by kill
  * counts. Players without vehicles in the results (custom battles) get the
  * ones they killed with.
@@ -869,18 +904,24 @@ export function addKills(summary, events) {
     return p ? { id: p.id, name: p.name, team: p.team } : { slot, team: slotTeam.get(slot) ?? null };
   };
   const tracks = tracksOf(events.flight || [], events.kills);
-  const shots = shotsOf(events.flight || []);
+  const guns = gunsOf(events.flight || []);
+  const shots = shotsOf(events.flight || [], guns);
+  const firing = firingOf(events.flight || [], guns);
   const hits = events.hits || [];
   if (tracks.size) {
     summary.tracks = [...tracks].sort((a, b) => a[0] - b[0]).map(([slot, points]) => {
       /** @type {Record<string, any>} */
       const t = { ...who(slot), points };
       if (shots.get(slot)) t.shots = shots.get(slot);
+      if (firing.get(slot)) t.firing = firing.get(slot);
       const controls = controlsOf(events.flight || [], slot);
       if (controls) t.controls = controls;
       if (hits.length) t.hitsTaken = hits.filter((h) => h.victim === slot).length;
       return t;
     });
+  }
+  if (events.weapons?.length) {
+    summary.weapons = weaponsOf(events.weapons, events.flight || []).map(({ slot, kind, points }) => ({ by: who(slot), kind, points }));
   }
   if (!events.kills.length) return summary;
   summary.kills = events.kills.map((k) => ({
@@ -966,6 +1007,102 @@ class Bits {
   align() {
     this.o = (this.o + 7) & ~7;
   }
+}
+
+// ------------------------------------------------------ weapons in flight
+//
+// MPI messages f0db / f11a (WeaponSync in WrplReplayParser, which leaves it
+// switched off; the layout below was checked against an F-15J replay: the
+// missiles leave from next to their aircraft and end where the kills are).
+// After the u16 message id: a varint length in bits, then counts (u8) of
+// rockets (missiles too), bombs and torpedoes, each: 2 flags, u32 id, a bit
+// for an uncompressed position (3 f32) or else two u32 holding x, altitude
+// and z in 22 / 20 / 22 bits across ±15 km; unless the second flag: zigzag,
+// 3 f32, 6 u16, a bit (u16 follows), u8 flags (one varint per set bit), and
+// unless the first flag: f32, a bit, u16 n and n bits (the seeker).
+
+const MID_WEAPONS = [0xf0db, 0xf11a];
+const unit15k = (v) => Math.max(-1, Math.min(1, v)) * 15000;
+
+/** The weapons in flight in an MPI packet: [{ id, kind (0 rocket, 1 bomb, 2 torpedo), pos: [x, altitude, z] }], or null when it is not that message. */
+export function readWeapons(data) {
+  const d = bytesOf(data);
+  if (d.length < 8) return null;
+  let o = 1;
+  const oid = d[o] | (d[o + 1] << 8);
+  o += 2;
+  if ((oid & 0x7ff) === 0x7ff && oid !== 0xffff) while (o < d.length && d[o++] & 0x80);
+  if (o + 2 > d.length || !MID_WEAPONS.includes(d[o] | (d[o + 1] << 8))) return null;
+  const bs = new Bits(d.subarray(o + 2));
+  const out = [];
+  try {
+    const bits = bs.varint();
+    const start = bs.o;
+    for (let kind = 0; kind < 3; kind++) {
+      const n = bs.u8();
+      for (let i = 0; i < n; i++) {
+        const quick = bs.bit();
+        const bare = bs.bit();
+        const id = bs.u32();
+        let pos;
+        if (bs.bit()) pos = [bs.f32(), bs.f32(), bs.f32()];
+        else {
+          const a = bs.u32();
+          const b = bs.u32();
+          pos = [unit15k((a >>> 10) * 4.7683727e-7 - 1), unit15k((((a & 0x3ff) << 10) | (b >>> 22)) * 0.0000019073505 - 1), unit15k((b & 0x3fffff) * 4.7683727e-7 - 1)];
+        }
+        if (!bare) {
+          bs.zigzag();
+          bs.skip(3 * 32 + 6 * 16);
+          if (bs.bit()) bs.skip(16);
+          const flags = bs.u8();
+          for (let k = 0; k < 4; k++) if (flags & (1 << k)) bs.varint();
+          if (!quick) {
+            bs.skip(33);
+            bs.skip(bs.u16());
+          }
+        }
+        if (pos.every(Number.isFinite)) out.push({ id, kind, pos });
+      }
+    }
+    if (bs.o - start !== bits) return []; // laid out differently: nothing trusted
+  } catch {
+    return [];
+  }
+  return out;
+}
+
+/** A weapon's samples as a PKT_WEAPON packet's data. */
+function weaponData(id, w) {
+  const t0 = w.pts[0][0];
+  const pts = w.pts.filter((p) => p[0] - t0 < 655);
+  const out = new Uint8Array(7 + pts.length * 14);
+  const v = viewOf(out);
+  v.setUint32(0, id >>> 0, true);
+  out[4] = w.kind;
+  v.setUint16(5, pts.length, true);
+  pts.forEach(([t, x, alt, z], i) => {
+    const q = 7 + i * 14;
+    v.setUint16(q, Math.round((t - t0) * 100), true);
+    v.setFloat32(q + 2, x, true);
+    v.setFloat32(q + 6, alt, true);
+    v.setFloat32(q + 10, z, true);
+  });
+  return out;
+}
+
+/** A PKT_WEAPON packet → { id, kind, pts: [[t, x, altitude, z]] } or null. */
+function readWeaponData({ time, data }) {
+  if (data.length < 7) return null;
+  const v = viewOf(data);
+  const n = v.getUint16(5, true);
+  if (data.length < 7 + n * 14) return null;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const q = 7 + i * 14;
+    pts.push([time + v.getUint16(q, true) / 100, v.getFloat32(q + 2, true), v.getFloat32(q + 6, true), v.getFloat32(q + 10, true)]);
+  }
+  return { id: v.getUint32(0, true), kind: data[4], pts };
 }
 
 function skipSensor(bs) {
@@ -1111,14 +1248,87 @@ function controlsOf(flight, slot) {
   return changed ? out : null;
 }
 
-function shotsOf(flight) {
+const GUN_ROUNDS = 20; // more rounds than this at some point: a gun, not missiles or bombs
+
+/** Per slot, which of its weapons are guns (Set of indexes). */
+function gunsOf(flight) {
+  const most = new Map();
+  for (const f of flight) {
+    if (!f.ammo) continue;
+    const m = most.get(f.slot) || [];
+    f.ammo.forEach((n, i) => (m[i] = Math.max(m[i] || 0, n)));
+    most.set(f.slot, m);
+  }
+  const out = new Map();
+  for (const [slot, m] of most) out.set(slot, new Set(m.flatMap((n, i) => (n > GUN_ROUNDS ? [i] : []))));
+  return out;
+}
+
+/**
+ * When each slot fired its guns: Map slot → [[from, to]] (seconds), the
+ * stretches between samples its ammunition went down in, joined when
+ * less than a second apart.
+ */
+function firingOf(flight, guns = gunsOf(flight)) {
+  const last = new Map();
+  const out = new Map();
+  for (const f of flight) {
+    const prev = last.get(f.slot);
+    const gun = guns.get(f.slot);
+    if (prev && f.ammo && prev.ammo.length === f.ammo.length && f.ammo.some((n, i) => n < prev.ammo[i] && gun?.has(i))) {
+      const list = out.get(f.slot) || [];
+      out.set(f.slot, list);
+      const from = Math.round(prev.time * 100) / 100;
+      const to = Math.round(f.time * 100) / 100;
+      const end = list[list.length - 1];
+      if (end && from <= end[1] + 1) end[1] = to;
+      else list.push([from, to]);
+    }
+    if (f.ammo) last.set(f.slot, { time: f.time, ammo: f.ammo });
+  }
+  return out;
+}
+
+const WEAPON_TOLERANCE = 6; // metres, as TRACK_TOLERANCE (they fly fast and are drawn thin)
+const WEAPON_FROM = 300; // metres from an aircraft a weapon can first be seen and still be its
+
+/**
+ * Weapons in flight with who launched them: [{ slot (null when no aircraft
+ * was near where it was first seen), kind, points: [[t, x, z, altitude]] }].
+ */
+function weaponsOf(weapons, flight) {
+  const times = flight.map((f) => f.time);
+  return weapons.map((w) => {
+    const [t, x, alt, z] = w.pts[0];
+    let slot = null;
+    let best = WEAPON_FROM;
+    // the first flight sample at t - 0.6 s, then on to t + 0.6 s
+    let lo = 0;
+    let hi = times.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (times[mid] < t - 0.6) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo; i < flight.length && flight[i].time <= t + 0.6; i++) {
+      const p = flight[i].pos;
+      const d = Math.hypot(p[0] - x, p[1] - alt, p[2] - z);
+      if (d < best) [best, slot] = [d, flight[i].slot];
+    }
+    const points = simplify(w.pts.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1]), Math.round(q[3]), Math.round(q[2])]), WEAPON_TOLERANCE);
+    return { slot, kind: w.kind, points };
+  });
+}
+
+function shotsOf(flight, guns = gunsOf(flight)) {
   const last = new Map();
   const shots = new Map();
   for (const f of flight) {
     const prev = last.get(f.slot);
+    const gun = guns.get(f.slot);
     if (prev && f.ammo && prev.length === f.ammo.length) {
       let n = 0;
-      for (let i = 0; i < prev.length; i++) if (f.ammo[i] < prev[i]) n += prev[i] - f.ammo[i];
+      for (let i = 0; i < prev.length; i++) if (f.ammo[i] < prev[i] && gun?.has(i)) n += prev[i] - f.ammo[i];
       if (n) shots.set(f.slot, (shots.get(f.slot) || 0) + n);
     }
     if (f.ammo) last.set(f.slot, f.ammo);
@@ -1190,7 +1400,7 @@ function tracksOf(flight, kills = []) {
  * is within TRACK_TOLERANCE metres of where it was): straight flight keeps
  * few points, turns keep them all.
  */
-function simplify(pts) {
+function simplify(pts, tolerance = TRACK_TOLERANCE) {
   if (pts.length < 3) return pts;
   const keep = new Uint8Array(pts.length);
   keep[0] = keep[pts.length - 1] = 1;
@@ -1207,7 +1417,7 @@ function simplify(pts) {
       const d = Math.hypot(a[1] + (b[1] - a[1]) * f - p[1], a[2] + (b[2] - a[2]) * f - p[2], a[3] + (b[3] - a[3]) * f - p[3]);
       if (d > worst) [worst, at] = [d, k];
     }
-    if (worst > TRACK_TOLERANCE) {
+    if (worst > tolerance) {
       keep[at] = 1;
       stack.push([i, at], [at, j]);
     }

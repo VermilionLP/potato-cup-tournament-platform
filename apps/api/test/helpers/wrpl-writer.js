@@ -165,7 +165,7 @@ const u16 = (n) => [n & 0xff, n >> 8];
  * packet holding their user id, plus some noise packets:
  * kills: [{ time (s), killer: slot | null, victim: slot | null, team, vehicle, weapon, killerId }].
  */
-export function killStream(kills, flight = [], hits = []) {
+export function killStream(kills, flight = [], hits = [], weapons = []) {
   const packets = [];
   const push = (type, time, data) => packets.push({ type, time, data: Uint8Array.from(data) });
   push(1, 0, [0]);
@@ -174,6 +174,7 @@ export function killStream(kills, flight = [], hits = []) {
     push(4, h.time, [0x00, 0xff, 0x07, 0x81, 0x80, 0x04, 0xe9, 0xf0, 0x29, 0x00, 0x02, 0x9b, 0x02, h.victim, 0x00, 0x01, 0xac, 0x01, 0x00, 0xf6, 0x46, 0x76, 0x00]);
   }
   for (const f of flight) push(2, f.time, flightPacket(f.aircraft));
+  for (const w of weapons) push(4, w.time, weaponPacket(w.list));
   for (const k of kills) {
     const veh = [...enc.encode(k.vehicle)];
     const weapon = [...enc.encode(k.weapon)];
@@ -232,6 +233,48 @@ class BitWriter {
     for (let i = 0; i < this.bits.length; i++) out[i >> 3] |= this.bits[i] << (7 - (i & 7));
     return out;
   }
+}
+
+/**
+ * A weapons-in-flight MPI packet's data (message f0db, see readWeapons in
+ * packages/shared/wrpl.js): list: [{ id, kind (0 missile, 1 bomb, 2
+ * torpedo), pos: [x, altitude, z], packed (the two-u32 position) }].
+ */
+export function weaponPacket(list) {
+  const w = new BitWriter();
+  for (let kind = 0; kind < 3; kind++) {
+    const mine = list.filter((x) => (x.kind || 0) === kind);
+    w.byte(mine.length);
+    for (const x of mine) {
+      w.bit(0); w.bit(0); // the seeker and the rest follow
+      w.u32(x.id);
+      if (x.packed) {
+        const q = (v, bits) => Math.round(((v / 15000 + 1) / 2) * (2 ** bits - 1));
+        const [a, b, c] = [q(x.pos[0], 22), q(x.pos[1], 20), q(x.pos[2], 22)];
+        w.bit(0);
+        w.u32(((a << 10) | (b >>> 10)) >>> 0);
+        w.u32((((b & 0x3ff) << 22) | c) >>> 0);
+      } else {
+        w.bit(1);
+        for (const v of x.pos) w.f32(v);
+      }
+      w.byte(0); // zigzag
+      for (let i = 0; i < 3 * 4 + 6 * 2; i++) w.byte(0);
+      w.bit(0);
+      w.byte(1); w.byte(4); // flags: one varint
+      for (let i = 0; i < 33; i++) w.bit(0);
+      w.byte(5); w.byte(0); // 5 bits of seeker
+      for (let i = 0; i < 5; i++) w.bit(1);
+    }
+  }
+  const bits = w.bits.length;
+  const body = w.done();
+  const len = [];
+  for (let n = bits; ; n >>= 7) {
+    if (n < 0x80) { len.push(n); break; }
+    len.push((n & 0x7f) | 0x80);
+  }
+  return Uint8Array.from([0x00, 0x02, 0x58, 0xdb, 0xf0, ...len, ...body]);
 }
 
 /**

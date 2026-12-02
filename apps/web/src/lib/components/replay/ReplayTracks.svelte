@@ -23,7 +23,7 @@
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
   import ZoomOutIcon from "@lucide/svelte/icons/zoom-out";
 
-  let { tracks = [], kills = [], duration = null, at = $bindable(0), highlight = {} } = $props();
+  let { tracks = [], kills = [], weapons = [], duration = null, at = $bindable(0), highlight = {} } = $props();
 
   const TEAM_STROKE = { 1: "stroke-sky-500", 2: "stroke-rose-500" };
   const TEAM_FILL = { 1: "fill-sky-500", 2: "fill-rose-500" };
@@ -261,9 +261,39 @@
   // Aircraft drawn as a small model pointing along the flight and banked
   // into turns: about 26 px across, or its real size riding when that is bigger.
   const SPAN = 11.2;
+  const attitudes = $derived(tracks.map((t, i) => (now[i] ? attitude(now[i], where(pieces[i], at + 0.25), 0.25) : null)));
+
+  // Guns firing: tracers from the nose along the flight while the
+  // ammunition went down (`t.firing`, [[from, to]]).
+  const TRACER = 800; // metres drawn ahead
+  function tracer(i) {
+    const t = tracks[i];
+    const me = now[i];
+    const att = attitudes[i];
+    if (!me || !att || !t.firing?.some(([a, b]) => at >= a - 0.1 && at <= b + 0.1)) return [];
+    const p = (d) => [0, me.x + att.f[0] * d, me.z + att.f[2] * d, me.alt + att.f[1] * d];
+    return strips([p(12), p(TRACER * 0.5), p(TRACER)]);
+  }
+
+  // Missiles (rockets, bombs) in flight now: the way they came, the last
+  // seconds brighter, and where they are.
+  const flying = $derived(
+    weapons
+      .map((w) => {
+        const pts = w.points;
+        if (!pts?.length || at < pts[0][0] || at > pts[pts.length - 1][0] + 0.3 || !shown(at)) return null;
+        const head = trackAt(pts, at, 0.3);
+        if (!head) return null;
+        const past = pts.filter((q) => q[0] <= at);
+        const tip = [at, head.x, head.z, head.alt];
+        return { w, all: [...past, tip], recent: [...past.filter((q) => q[0] >= at - 3), tip], head };
+      })
+      .filter(Boolean),
+  );
+
   function planeShape(i) {
     const me = now[i];
-    const att = me ? attitude(me, where(pieces[i], at + 0.25), 0.25) : null;
+    const att = attitudes[i];
     if (!att) return null;
     const q = project(me.x, me.alt, me.z);
     if (q[2] < NEAR) return null;
@@ -437,6 +467,22 @@
             </g>
           {/if}
         {/each}
+        {#each flying as m, k (k)}
+          {@const cls = TEAM_STROKE[m.w.by?.team] || "stroke-muted-foreground"}
+          {#each strips(m.all) as pts, j (j)}
+            <polyline points={pts} fill="none" class="{cls} opacity-40" stroke-width={px} stroke-dasharray="{px * 3} {px * 3}" />
+          {/each}
+          {#each strips(m.recent) as pts, j (j)}
+            <polyline points={pts} fill="none" class="{cls} opacity-90" stroke-width={px * 1.8} stroke-linecap="round" />
+          {/each}
+          {@const h = spot(m.head.x, m.head.alt, m.head.z)}
+          {#if h}<circle cx={h[0]} cy={h[1]} r={px * 3} class="fill-foreground stroke-background" stroke-width={px} />{/if}
+        {/each}
+        {#each tracks as t, i (t.id ?? `s${t.slot}`)}
+          {#each tracer(i) as pts, j (j)}
+            <polyline points={pts} fill="none" class="stroke-amber-500" stroke-width={px * 2} stroke-dasharray="{px * 6} {px * 10}" stroke-dashoffset={-((at * 4) % 1) * px * 16} stroke-linecap="round" />
+          {/each}
+        {/each}
         {#each tracks as t, i (t.id ?? `s${t.slot}`)}
           {@const q = now[i] ? spot(now[i].x, now[i].alt, now[i].z) : null}
           {#if q}
@@ -587,7 +633,7 @@
           {#if ctl}<li class="-mt-1 text-right text-label text-muted-foreground">{ctl}</li>{/if}
         {/each}
       </ul>
-      <p class="text-label text-muted-foreground">虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置。点击下面时间线里的一条击杀可以跳到那一刻。</p>
+      <p class="text-label text-muted-foreground">虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置，机头前的黄色短线是机炮在开火，细虚线和白点是飞行中的导弹。点击下面时间线里的一条击杀可以跳到那一刻。</p>
     </div>
   </div>
 </section>
