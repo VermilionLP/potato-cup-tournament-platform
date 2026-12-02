@@ -1,0 +1,76 @@
+<script>
+  // Choosing a replay: drop or pick a .wrpl file (read in the browser,
+  // #lib/replays.js readReplayFile), or paste a server replay link / battle
+  // id. `onfile({ summary, parts }, fileName)` and `onserver(id)` (lower-case
+  // hex) are the parent's; `busy` disables both while it works.
+  import { Button } from "#lib/components/ui/button/index.js";
+  import { readReplayFile, serverReplayId } from "#lib/replays.js";
+  import FileUpIcon from "@lucide/svelte/icons/file-up";
+  import LinkIcon from "@lucide/svelte/icons/link";
+
+  let { onfile, onserver, busy = false, compact = false } = $props();
+
+  let dragging = $state(false);
+  let reading = $state(false);
+  let error = $state("");
+  let link = $state("");
+  let input = $state(/** @type {HTMLInputElement | null} */ (null));
+
+  async function take(file) {
+    if (!file) return;
+    error = "";
+    reading = true;
+    try {
+      const read = await readReplayFile(file);
+      await onfile?.(read, file.name);
+    } catch (err) {
+      error = err?.message || "读取失败";
+    } finally {
+      reading = false;
+      if (input) input.value = "";
+    }
+  }
+
+  function drop(e) {
+    e.preventDefault();
+    dragging = false;
+    take(e.dataTransfer?.files?.[0]);
+  }
+
+  async function submitLink(e) {
+    e.preventDefault();
+    error = "";
+    const id = serverReplayId(link);
+    if (!id) {
+      error = "看不懂这个录像 ID：请粘贴服务器录像链接或场次 ID";
+      return;
+    }
+    await onserver?.(id);
+  }
+</script>
+
+<div class="space-y-2">
+  <label
+    class="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed text-center transition-colors
+      {compact ? 'px-3 py-4' : 'px-4 py-8'} {dragging ? 'border-primary bg-primary/5' : 'border-input hover:border-primary/50'}"
+    ondragover={(e) => {
+      e.preventDefault();
+      dragging = true;
+    }}
+    ondragleave={() => (dragging = false)}
+    ondrop={drop}
+  >
+    <FileUpIcon class="{compact ? 'size-5' : 'size-7'} text-muted-foreground" aria-hidden="true" />
+    <span class="text-sm font-bold text-foreground">{reading ? "读取中…" : "拖入或选择 .wrpl 录像文件"}</span>
+    <span class="text-small text-muted-foreground">在浏览器里读取，文件不会整个上传。客户端录像在游戏目录的 Replays 文件夹里。</span>
+    <input bind:this={input} type="file" accept=".wrpl" class="sr-only" disabled={busy || reading} onchange={(e) => take(e.currentTarget.files?.[0])} />
+  </label>
+  <form class="flex gap-2" onsubmit={submitLink}>
+    <div class="relative min-w-0 flex-1">
+      <LinkIcon class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+      <input class="field w-full pl-8" bind:value={link} placeholder="或粘贴服务器录像链接 / 场次 ID" disabled={busy} />
+    </div>
+    <Button type="submit" size="sm" variant="outline" disabled={busy || !link.trim()}>{busy ? "读取中…" : "读取"}</Button>
+  </form>
+  {#if error}<p class="rounded-md bg-destructive/10 px-3 py-2 text-small text-destructive" role="alert">{error}</p>{/if}
+</div>

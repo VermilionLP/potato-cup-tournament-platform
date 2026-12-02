@@ -263,6 +263,16 @@ export const API = {
     request(`/tournaments/${enc(tournamentId)}/votes/past`, { method: 'DELETE', body: JSON.stringify({}) }),
 
   // Liquipedia export: { wikiScript, warnings, meta, saved }
+  // War Thunder replays (routes/replays.js): server replay previews and
+  // replays attached to matches (`body`: { parts, file_name } or { server }).
+  getServerReplay: (id) => request(`/replays/server/${enc(id)}`),
+  getReplayCounts: (tournamentId) => request(`/tournaments/${enc(tournamentId)}/replays`),
+  getMatchReplays: (tournamentId, matchId) => request(`/tournaments/${enc(tournamentId)}/matches/${enc(matchId)}/replays`),
+  attachReplay: (tournamentId, matchId, body) =>
+    request(`/tournaments/${enc(tournamentId)}/matches/${enc(matchId)}/replays`, { method: 'POST', body: JSON.stringify(body) }),
+  deleteReplay: (tournamentId, matchId, replayId) =>
+    request(`/tournaments/${enc(tournamentId)}/matches/${enc(matchId)}/replays/${enc(replayId)}`, { method: 'DELETE' }),
+
   // TSS (tss.warthunder.com) events exported to Liquipedia (admins).
   getTssExports: () => request('/tss'),
   getTss: (tssId) => request(`/tss/${enc(tssId)}`),

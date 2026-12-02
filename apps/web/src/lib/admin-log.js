@@ -101,6 +101,8 @@ export function describeEntry(entry) {
     case "match.report_confirm": return `采纳 ${vs(m)} 的选手报分`;
     case "match.report_dispute": return `对 ${vs(m)} 的报分提出异议`;
     case "match.report_clear": return `撤回 ${vs(m)} 的待确认报分`;
+    case "match.replay_add": return `给 ${vs(m)} 附上录像`;
+    case "match.replay_delete": return `移除 ${vs(m)} 的录像`;
     case "vote.cast": return "代为投票";
     case "vote.withdraw": return "撤回投票";
     case "vote.clear_past": return "清空过期的投票";

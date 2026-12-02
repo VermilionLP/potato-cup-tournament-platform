@@ -41,6 +41,8 @@ export const ACTIONS = {
   'POST /tournaments/:id/matches/:matchId/report/confirm': 'match.report_confirm',
   'POST /tournaments/:id/matches/:matchId/report/dispute': 'match.report_dispute',
   'DELETE /tournaments/:id/matches/:matchId/report': 'match.report_clear',
+  'POST /tournaments/:id/matches/:matchId/replays': 'match.replay_add',
+  'DELETE /tournaments/:id/matches/:matchId/replays/:replayId': 'match.replay_delete',
   'POST /tournaments/:id/vote': 'vote.cast',
   'DELETE /tournaments/:id/vote': 'vote.withdraw',
   'DELETE /tournaments/:id/votes/past': 'vote.clear_past',
