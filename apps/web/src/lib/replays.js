@@ -7,8 +7,9 @@
 // @potato-cup/shared/wrpl.js.
 
 import {
-  HEADER_SIZE, ReplayError, eventPackets, readReplayHeader, replayRanges, streamCompression, streamStart, summaryFromParts,
+  HEADER_SIZE, ReplayError, readReplayHeader, replayRanges, streamStart, summaryFromParts,
 } from "@potato-cup/shared/wrpl.js";
+import { eventsOf } from "#lib/replay-stream.js";
 import { timeLabel, weatherLabel } from "#lib/missions.js";
 
 export { serverReplayId } from "@potato-cup/shared/wrpl.js";
@@ -23,9 +24,12 @@ async function slice(file, start, end) {
 /**
  * Reads a .wrpl File: { summary, parts } where `parts` are the bytes the
  * server needs to attach it ({ header, settings, results }, Uint8Array or
- * null). Throws ReplayError with a message for people.
+ * null). Throws ReplayError with a message for people. `onProgress(f,
+ * label)`: how far it is (0–1) and what it is doing, for a progress bar.
+ * @param {any} file
+ * @param {(f: number, label: string) => void} [onProgress]
  */
-export async function readReplayFile(file) {
+export async function readReplayFile(file, onProgress = () => {}) {
   if (!file || typeof file.slice !== "function") throw new ReplayError("请选择一个 .wrpl 录像文件");
   if (file.size > MAX_FILE) throw new ReplayError("文件太大，不像是录像文件");
   const headerBytes = await slice(file, 0, HEADER_SIZE);
@@ -37,8 +41,12 @@ export async function readReplayFile(file) {
     results: ranges.results ? await slice(file, ranges.results[0], file.size) : null,
     events: null,
   };
-  if (parts.results) parts.events = await readEvents(file, header, parts.settings);
+  onProgress(0.05, "读取文件");
+  if (parts.results) parts.events = await readEvents(file, header, parts.settings, onProgress);
+  onProgress(0.95, "整理航迹");
+  await new Promise((r) => setTimeout(r, 0)); // let the bar show it
   const summary = summaryFromParts(header, parts);
+  onProgress(1, "完成");
   return { summary, parts };
 }
 
@@ -46,20 +54,37 @@ export async function readReplayFile(file) {
  * The kill packets of a client replay (`eventPackets`), or null when the
  * stream cannot be unpacked (the summary is shown without a timeline).
  */
-async function readEvents(file, header, settings) {
+async function readEvents(file, header, settings, onProgress) {
   try {
     const start = header.settingsSize > 0 ? (settings ? streamStart(header, settings) : null) : HEADER_SIZE;
     if (start == null || header.resultsOffset <= start) return null;
     const raw = await slice(file, start, header.resultsOffset);
-    const kind = streamCompression(raw);
-    let stream;
-    if (kind === "zstd") {
-      const { decompress } = await import("fzstd");
-      stream = decompress(raw);
-    } else if (kind === "zlib") {
-      stream = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
-    } else return null;
-    return eventPackets(stream);
+    // unpacking 10–30 %, the packets 30–95 %
+    const tell = (stage, f) => onProgress(stage === "unpack" ? 0.1 + f * 0.2 : 0.3 + f * 0.65, stage === "unpack" ? "解压数据" : "读取击杀、航迹和镜头");
+    tell("unpack", 0);
+    if (typeof Worker === "undefined") return await eventsOf(raw, tell);
+    // on the main thread instead (the bytes read again: they went to the worker)
+    const here = () => slice(file, start, header.resultsOffset).then((r) => eventsOf(r, tell)).catch(() => null);
+    return await new Promise((resolve) => {
+      let worker;
+      try {
+        worker = new Worker(new URL("./replay-events.worker.js", import.meta.url), { type: "module" });
+      } catch {
+        resolve(here());
+        return;
+      }
+      worker.onmessage = ({ data }) => {
+        if ("events" in data) {
+          worker.terminate();
+          resolve(data.events);
+        } else tell(data.stage, data.f);
+      };
+      worker.onerror = () => {
+        worker.terminate();
+        resolve(here());
+      };
+      worker.postMessage(raw, [raw.buffer]);
+    });
   } catch {
     return null;
   }

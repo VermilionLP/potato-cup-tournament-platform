@@ -12,6 +12,8 @@
 
   let dragging = $state(false);
   let reading = $state(false);
+  let progress = $state(0); // 0–1 while reading
+  let step = $state("");
   let error = $state("");
   let link = $state("");
   let input = $state(/** @type {HTMLInputElement | null} */ (null));
@@ -20,8 +22,13 @@
     if (!file) return;
     error = "";
     reading = true;
+    progress = 0;
+    step = "";
     try {
-      const read = await readReplayFile(file);
+      const read = await readReplayFile(file, (f, label) => {
+        progress = f;
+        step = label;
+      });
       await onfile?.(read, file.name);
     } catch (err) {
       error = err?.message || "读取失败";
@@ -62,7 +69,16 @@
   >
     <FileUpIcon class="{compact ? 'size-5' : 'size-7'} text-muted-foreground" aria-hidden="true" />
     <span class="text-sm font-bold text-foreground">{reading ? "读取中…" : "拖入或选择 .wrpl 录像文件"}</span>
-    <span class="text-small text-muted-foreground">在浏览器里读取，文件不会整个上传。客户端录像在游戏目录的 Replays 文件夹里。</span>
+    {#if reading}
+      <div class="w-full max-w-xs space-y-1" role="progressbar" aria-label="读取进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(progress * 100)}>
+        <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <div class="h-full rounded-full bg-primary transition-[width] duration-150" style="width: {Math.round(progress * 100)}%"></div>
+        </div>
+        <span class="flex justify-between text-small text-muted-foreground"><span>{step || "读取文件"}</span><span class="num">{`${Math.round(progress * 100)}%`}</span></span>
+      </div>
+    {:else}
+      <span class="text-small text-muted-foreground">在浏览器里读取，文件不会整个上传。客户端录像在游戏目录的 Replays 文件夹里。</span>
+    {/if}
     <input bind:this={input} type="file" accept=".wrpl" class="sr-only" disabled={busy || reading} onchange={(e) => take(e.currentTarget.files?.[0])} />
   </label>
   <form class="flex gap-2" onsubmit={submitLink}>

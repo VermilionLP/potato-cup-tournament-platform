@@ -551,12 +551,14 @@ export function streamCompression(input) {
 }
 
 /** Calls fn({ type, time (seconds), data }) for each packet of a decompressed stream. */
-export function readPackets(input, fn) {
+export function readPackets(input, fn, onProgress = null) {
   const b = bytesOf(input);
   const v = viewOf(b);
   let p = 0;
   let ts = 0;
+  let told = 0;
   while (p < b.length) {
+    if (onProgress && p - told >= 1 << 20) onProgress((told = p) / b.length);
     const c = b[p];
     let size, n;
     if (c & 0x80) {
@@ -688,7 +690,7 @@ function readTrack(data, last, controls = false, euler = false) {
  * or fewer when that would not fit, as a small stream of their own (what
  * the browser sends; `streamEvents` reads it).
  */
-export function eventPackets(stream) {
+export function eventPackets(stream, onProgress = null) {
   const kills = [];
   const awards = [];
   const hits = [];
@@ -696,6 +698,7 @@ export function eventPackets(stream) {
   const weapons = new Map(); // id → { kind, pts: [[t, x, alt, z]] }
   const camera = [];
   const made = []; // [time, entity] of weapons made (type 6 packets)
+  const tell = (f) => onProgress?.(f);
   readPackets(stream, (pk) => {
     if (pk.type === PKT_FLIGHT) flight.push(pk);
     if (pk.type === PKT_ECS) {
@@ -726,14 +729,17 @@ export function eventPackets(stream) {
       const p = hitStart(pk.data);
       if (p >= 0) hits.push({ ...pk, data: pk.data.subarray(0, Math.min(pk.data.length, p + MAX_HIT_BYTES)) });
     }
-  });
+  }, (f) => tell(f * 0.7));
+  tell(0.7);
   const near = awards.filter((a) => kills.some((k) => a.time >= k.time - 0.3 && a.time <= k.time + AWARD_WINDOW));
   let size = 0;
   const fits = (pk) => (size += pk.data.length + 10) <= MAX_EVENT_BYTES;
   const kept = [...kills, ...near].sort((a, b) => a.time - b.time).filter(fits);
   kept.push(...hits.filter(fits));
   const read = [];
-  for (const pk of flight) {
+  for (let i = 0; i < flight.length; i++) {
+    const pk = flight[i];
+    if (i % 2000 === 0) tell(0.7 + (i / flight.length) * 0.2);
     try {
       const aircraft = readFlight(pk.data);
       if (aircraft.length) read.push({ time: pk.time, aircraft });
@@ -765,6 +771,7 @@ export function eventPackets(stream) {
     if ((room -= data.length + 10) < 0) break;
     kept.push({ type: PKT_WEAPON2, time: w.pts[0][0], data });
   }
+  tell(0.9);
   const looked = cameraOf(camera, read.flatMap((r) => r.aircraft.map((a) => ({ time: r.time, slot: a.slot, euler: a.euler }))));
   for (const c of looked) kept.push({ type: PKT_CAMERA, time: c.views[0][0], data: cameraData(c, Math.floor(MAX_CAMERA_BYTES / looked.length)) });
   return writePackets(kept.sort((a, b) => a.time - b.time));
