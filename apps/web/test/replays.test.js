@@ -236,3 +236,26 @@ test("flapsLimit: the speed flaps break at, between the flight model's points", 
   assert.equal(flapsLimit([], 0.5), null);
   assert.ok(Math.abs(airData(0, 100).rho - 1.225) < 0.001);
 });
+
+test("duelSeries: range, closure, nose and tail angles, who is on whose tail", async () => {
+  const { duelSeries, duelTotals, duelPair, piecesOf } = await import("../src/lib/replays.js");
+  // A flies north 1 km behind B, both at 100 m/s, then B turns round to face A
+  const line = (x0, z0, vz, from, to) => Array.from({ length: to - from + 1 }, (_, i) => [from + i, x0, z0 + vz * (from + i), 3000]);
+  const a = { id: "1", team: 1, points: line(0, 0, 100, 0, 20) };
+  const b = { id: "2", team: 2, points: [...line(0, 1000, 100, 0, 10), null, ...line(0, 4000, -100, 12, 20)] };
+  const s = duelSeries(a, b, 1);
+  const at = (t) => s.find((x) => x.t === t);
+  assert.ok(Math.abs(at(5).range - 1000) < 1);
+  assert.ok(Math.abs(at(5).closure) < 1, "same speed: not closing");
+  assert.ok(at(5).a.ata < 1 && at(5).a.aot < 1, "A points at B, right behind it");
+  assert.ok(at(5).b.ata > 179 && at(5).b.aot > 179);
+  assert.equal(at(5).side, 1);
+  assert.equal(at(11), undefined, "B's gap: no sample");
+  assert.equal(at(15).side, 0, "head on is neutral");
+  assert.ok(Math.abs(at(15).closure - 720) < 5, "head on at 2 × 100 m/s");
+  const tot = duelTotals(s, 1);
+  assert.ok(tot.a >= 10 && tot.b === 0);
+  assert.deepEqual(duelPair([{ team: 1, points: [[0, 0, 0, 0]] }, { team: 1, points: [[0, 0, 0, 0]] }, { team: 2, points: [[0, 0, 0, 0]] }]), [0, 2]);
+  assert.equal(duelPair([{ team: 1, points: [] }]), null);
+  assert.equal(piecesOf([[0], null, [1], [2]]).length, 2);
+});
