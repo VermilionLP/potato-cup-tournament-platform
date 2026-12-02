@@ -9,9 +9,12 @@
   // was). `at` (seconds) is bindable so the kill timeline can move it.
   // Drawn as SVG with an orthographic camera; no map picture under it (the
   // game's map images and their bounds are not on this site), only a grid
-  // at ground level.
-  import { onDestroy } from "svelte";
-  import { clockLabel } from "#lib/replays.js";
+  // at ground level. Battles played as several rounds (custom duels: all
+  // aircraft back at their spawns together, `trackRounds`) can show every
+  // round, the round at the slider's time, or picked rounds; the camera can
+  // follow one aircraft (and turn with its heading).
+  import { onDestroy, untrack } from "svelte";
+  import { clockLabel, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -40,6 +43,50 @@
   const all = $derived(pieces.flat(2));
   const end = $derived(Math.max(Number(duration) || 0, ...all.map((p) => p[0])) || 1);
 
+  // Rounds: which part of the battle is drawn.
+  const rounds = $derived(trackRounds(tracks, duration));
+  let roundMode = $state("all"); // "all" | "current" | "pick"
+  let picked = $state(/** @type {number[]} */ ([]));
+  const roundAt = (t) => {
+    let hit = rounds[0];
+    for (const r of rounds) if (t >= r.start - 1) hit = r;
+    return hit;
+  };
+  const windows = $derived.by(() => {
+    if (rounds.length < 2 || roundMode === "all") return null;
+    if (roundMode === "current") return [roundAt(at)].filter(Boolean);
+    const list = rounds.filter((r) => picked.includes(r.n));
+    return list.length ? list : null;
+  });
+  const shown = (t) => !windows || windows.some((r) => t >= r.start - 1 && t < r.end);
+  // The pieces drawn: split where they leave the shown rounds.
+  const drawn = $derived(
+    pieces.map((list) => {
+      if (!windows) return list;
+      const out = [];
+      for (const piece of list) {
+        let cur = [];
+        for (const p of piece) {
+          if (shown(p[0])) cur.push(p);
+          else if (cur.length) (out.push(cur), (cur = []));
+        }
+        if (cur.length) out.push(cur);
+      }
+      return out;
+    }),
+  );
+  function pickRound(n) {
+    if (roundMode !== "pick") picked = [];
+    roundMode = "pick";
+    picked = picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n].sort((a, b) => a - b);
+    if (!picked.length) roundMode = "all";
+    else if (picked.length === 1) {
+      const r = rounds.find((x) => x.n === n);
+      if (r && !shown(at)) at = r.start + 1;
+    }
+  }
+  const roundKills = (r) => kills.filter((k) => k.time >= r.start - 1 && k.time < r.end).length;
+
   // The scene: centred on the paths, the ground at sea level (or lower).
   const scene = $derived.by(() => {
     if (!all.length) return { cx: 0, cz: 0, half: 1000, ground: 0, top: 1000 };
@@ -64,6 +111,12 @@
   let stretch = $state(2); // height ×
   let width = $state(500); // drawn width in px (for strokes and text)
 
+  // Following an aircraft: the frame's middle on it; with `heading`, the
+  // camera also turns to look along its flight.
+  let follow = $state(""); // a track's key, or ""
+  let heading = $state(false);
+  const keyOf = (t) => t.id ?? `s${t.slot}`;
+
   /** World [x, altitude, z] → screen [sx, sy] (y down). */
   const project = $derived.by(() => {
     const { cx, cz, ground } = scene;
@@ -83,9 +136,11 @@
   const view = $derived.by(() => {
     const r = Math.hypot(scene.half * Math.SQRT2, ((scene.top - scene.ground) * stretch) / 2) * 1.08;
     const size = (2 * r) / zoom;
-    // keep the scene's middle height in the middle of the frame
-    const [, my] = project(scene.cx, scene.ground + (scene.top - scene.ground) / 2, scene.cz);
-    return { x: -size / 2, y: my - size / 2, size };
+    const i = follow ? tracks.findIndex((t) => keyOf(t) === follow) : -1;
+    const me = i >= 0 ? now[i] : null;
+    // the followed aircraft, or the scene's middle height, in the middle of the frame
+    const [mx, my] = me ? project(me.x, me.alt, me.z) : [0, project(scene.cx, scene.ground + (scene.top - scene.ground) / 2, scene.cz)[1]];
+    return { x: mx - size / 2, y: my - size / 2, size };
   });
   const px = $derived(view.size / Math.max(200, width)); // one screen pixel in scene units
 
@@ -116,20 +171,37 @@
       const lerp = (k) => a[k] + (b[k] - a[k]) * f;
       const dt = b[0] - a[0];
       const speed = dt > 0 ? (Math.hypot(b[1] - a[1], b[2] - a[2], b[3] - a[3]) / dt) * 3.6 : null;
-      return { x: lerp(1), z: lerp(2), alt: lerp(3), speed };
+      return { x: lerp(1), z: lerp(2), alt: lerp(3), speed, dx: b[1] - a[1], dz: b[2] - a[2] };
     }
     return null;
   }
   const now = $derived(tracks.map((t, i) => where(pieces[i], at)));
   const pastKills = $derived(
     kills
-      .filter((k) => k.time <= at && k.victim)
+      .filter((k) => k.time <= at && k.victim && shown(k.time))
       .map((k) => {
         const i = tracks.findIndex((t) => (k.victim.id ? t.id === k.victim.id : t.slot === k.victim.slot));
         return i >= 0 ? where(pieces[i], k.time - 0.1) : null;
       })
       .filter(Boolean),
   );
+
+  // Heading follow: turn the camera (smoothly) so the aircraft flies into the screen.
+  $effect(() => {
+    if (!follow || !heading) return;
+    const i = tracks.findIndex((t) => keyOf(t) === follow);
+    const me = i >= 0 ? now[i] : null;
+    if (!me || Math.hypot(me.dx, me.dz) < 1) return;
+    const target = Math.atan2(me.dx, me.dz);
+    const cur = untrack(() => yaw);
+    const diff = Math.atan2(Math.sin(target - cur), Math.cos(target - cur));
+    yaw = Math.abs(diff) > 2 || !playing ? target : cur + diff * 0.15;
+  });
+  function followTrack(key) {
+    follow = key;
+    if (key && zoom < 2.5) zoom = 2.5;
+    if (!key) heading = false;
+  }
 
   // Turning the camera by dragging (mouse or one finger).
   let drag = null;
@@ -139,6 +211,7 @@
   }
   function move(e) {
     if (!drag) return;
+    if (heading && Math.abs(e.clientX - drag.x) > 4) heading = false;
     yaw = drag.yaw + (e.clientX - drag.x) * 0.01;
     pitch = Math.min(Math.PI / 2, Math.max(0, drag.pitch + (e.clientY - drag.y) * 0.01));
   }
@@ -203,7 +276,7 @@
           <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} class="stroke-border" stroke-width={px} />
         {/each}
         {#each tracks as t, i (t.id ?? `s${t.slot}`)}
-          {#each pieces[i] as piece, j (j)}
+          {#each drawn[i] as piece, j (j)}
             <polyline points={line(piece)} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-25" stroke-width={px * 1.2} stroke-linejoin="round" />
             {@const done = piece.filter((p) => p[0] <= at)}
             {#if done.length > 1}
@@ -258,6 +331,44 @@
             onclick={() => (stretch = k)}>{`×${k}`}</button
           >
         {/each}
+      </div>
+      {#if rounds.length > 1}
+        <div class="space-y-1 text-small">
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="text-muted-foreground">{`回合（${rounds.length}）`}</span>
+            {#each [["all", "全部"], ["current", "当前回合"]] as [key, label] (key)}
+              <button
+                type="button"
+                class="cursor-pointer rounded-md border px-2 py-0.5 hover:bg-muted {roundMode === key ? 'border-primary text-foreground' : 'border-border text-muted-foreground'}"
+                aria-pressed={roundMode === key}
+                onclick={() => ((roundMode = key), (picked = []))}>{label}</button
+              >
+            {/each}
+          </div>
+          <div class="flex flex-wrap gap-1">
+            {#each rounds as r (r.n)}
+              {@const on = roundMode === "pick" ? picked.includes(r.n) : roundMode === "current" && roundAt(at)?.n === r.n}
+              <button
+                type="button"
+                class="num cursor-pointer rounded-md border px-1.5 py-0.5 hover:bg-muted {on ? 'border-primary text-foreground' : 'border-border text-muted-foreground'}"
+                aria-pressed={roundMode === "pick" && picked.includes(r.n)}
+                title={`${clockLabel(r.start)}–${clockLabel(r.end)} · 击杀 ${roundKills(r)}`}
+                onclick={() => pickRound(r.n)}>{r.n}</button
+              >
+            {/each}
+          </div>
+          <p class="text-label text-muted-foreground">点编号只看这几个回合（可多选），再点一次取消。</p>
+        </div>
+      {/if}
+      <div class="flex flex-wrap items-center gap-1 text-small">
+        <span class="text-muted-foreground">视角跟随</span>
+        <select class="field-compact max-w-[9rem]" value={follow} onchange={(e) => followTrack(e.currentTarget.value)} aria-label="视角跟随">
+          <option value="">不跟随</option>
+          {#each tracks as t (keyOf(t))}<option value={keyOf(t)}>{nameOf(t)}</option>{/each}
+        </select>
+        {#if follow}
+          <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
+        {/if}
       </div>
       <ul class="space-y-1 text-small">
         {#each tracks as t, i (t.id ?? `s${t.slot}`)}

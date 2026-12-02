@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  attachBody, clockLabel, conditionsLabel, durationLabel, mapLabel, matchPlayers, modeLabel, outcomeLabel, readReplayFile, toBase64, unitNames, weaponLabel,
+  attachBody, clockLabel, conditionsLabel, durationLabel, mapLabel, matchPlayers, modeLabel, outcomeLabel, readReplayFile, toBase64, trackRounds, unitNames, weaponLabel,
 } from "../src/lib/replays.js";
 import { deflateSync, zstdCompressSync } from "node:zlib";
 import { buildReplay, clientResults, killStream } from "../../api/test/helpers/wrpl-writer.js";
@@ -88,4 +88,21 @@ test("unit ids get a display name, Chinese first", () => {
   assert.equal(names.get("f_15e"), "F15E攻击鹰");
   assert.equal(names.get("su_27sm"), "su-27sm");
   assert.equal(unitNames({ names: { "f-15e": "f_15e", "f15e攻击鹰": "f_15e" } }, true).get("f_15e"), "f-15e");
+});
+
+test("rounds: all aircraft back at their spawns together starts a round", () => {
+  const path = (spans) => spans.flatMap(([a, b], i) => [...(i ? [null] : []), ...Array.from({ length: b - a + 1 }, (_, k) => [a + k, 0, 0, 5000])]);
+  // two duellists respawn together at 112 and 242 (within 3 s); one more respawn alone at 180
+  const tracks = [
+    { id: "1", points: path([[29, 104], [112, 170], [180, 228], [242, 300]]) },
+    { id: "2", points: path([[29, 104], [113, 228], [244, 300]]) },
+  ];
+  assert.deepEqual(trackRounds(tracks, 320), [
+    { n: 1, start: 29, end: 112 },
+    { n: 2, start: 112, end: 242 },
+    { n: 3, start: 242, end: 320 },
+  ]);
+  // an ordinary battle (respawns one by one): one round; no paths: none
+  assert.equal(trackRounds([{ id: "1", points: path([[0, 50], [60, 90]]) }, { id: "2", points: path([[0, 90]]) }]).length, 1);
+  assert.deepEqual(trackRounds([]), []);
 });
