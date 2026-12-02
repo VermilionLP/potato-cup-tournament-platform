@@ -12,9 +12,12 @@
   // at ground level. Battles played as several rounds (custom duels: all
   // aircraft back at their spawns together, `trackRounds`) can show every
   // round, the round at the slider's time, or picked rounds; the camera can
-  // follow one aircraft (and turn with its heading).
+  // follow one aircraft (and turn with its heading), or ride behind it as
+  // in the game (a perspective camera: drag to look around it, wheel for
+  // distance). Paths and moving aircraft follow curves between samples
+  // (`trackAt`, `smoothPiece`).
   import { onDestroy, untrack } from "svelte";
-  import { clockLabel, trackRounds } from "#lib/replays.js";
+  import { clockLabel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -75,6 +78,10 @@
       return out;
     }),
   );
+  // What is drawn: the pieces with points added along their curves.
+  const dense = $derived(drawn.map((list) => list.map((piece) => smoothPiece(piece))));
+  // Where each aircraft is at the slider's time.
+  const now = $derived(tracks.map((t, i) => where(pieces[i], at)));
   function pickRound(n) {
     if (roundMode !== "pick") picked = [];
     roundMode = "pick";
@@ -117,8 +124,46 @@
   let heading = $state(false);
   const keyOf = (t) => t.id ?? `s${t.slot}`;
 
-  /** World [x, altitude, z] → screen [sx, sy] (y down). */
+  // Riding behind the followed aircraft: a perspective camera `chaseDist`
+  // metres behind it, looking along its flight, turned by `chaseYaw` /
+  // raised by `chasePitch` (radians) when dragged.
+  let chase = $state(false);
+  let chaseDist = $state(80);
+  let chaseYaw = $state(0);
+  let chasePitch = $state(0.15);
+  const FOCAL = 1 / Math.tan((60 * Math.PI) / 360); // 60° across
+  const NEAR = 1; // metres in front of the camera that are still drawn
+  const followed = $derived(follow ? tracks.findIndex((t) => keyOf(t) === follow) : -1);
+  const riding = $derived(chase && followed >= 0 && !!now[followed]);
+  let lastAim = [0, 0, 1];
+  const camera = $derived.by(() => {
+    if (!riding) return null;
+    const me = now[followed];
+    const v = Math.hypot(me.vx, me.valt, me.vz);
+    const aim = v > 5 ? [me.vx / v, me.valt / v, me.vz / v] : untrack(() => lastAim);
+    lastAim = aim;
+    const yawC = Math.atan2(aim[0], aim[2]) + chaseYaw;
+    const pitchC = Math.max(-1.4, Math.min(1.4, Math.asin(Math.max(-1, Math.min(1, aim[1]))) - chasePitch));
+    const f = [Math.sin(yawC) * Math.cos(pitchC), Math.sin(pitchC), Math.cos(yawC) * Math.cos(pitchC)];
+    const r = [Math.cos(yawC), 0, -Math.sin(yawC)];
+    let u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    if (u[1] < 0) u = u.map((c) => -c);
+    // aim a little ahead of the aircraft, so it sits below the middle
+    const look = [me.x + aim[0] * chaseDist * 0.3, me.alt + aim[1] * chaseDist * 0.3, me.z + aim[2] * chaseDist * 0.3];
+    return { pos: [look[0] - f[0] * chaseDist * 1.3, look[1] - f[1] * chaseDist * 1.3, look[2] - f[2] * chaseDist * 1.3], f, r, u };
+  });
+
+  /** World [x, altitude, z] → screen [sx, sy (down), depth (≥ NEAR when in sight)]. */
   const project = $derived.by(() => {
+    if (camera) {
+      const { pos, f, r, u } = camera;
+      return (x, alt, z) => {
+        const d = [x - pos[0], alt - pos[1], z - pos[2]];
+        const depth = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+        const k = FOCAL / Math.max(depth, 1e-3);
+        return [(d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) * k, -(d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) * k, depth];
+      };
+    }
     const { cx, cz, ground } = scene;
     const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
     const [cp, sp] = [Math.cos(pitch), Math.sin(pitch)];
@@ -129,11 +174,12 @@
       const Z = z - cz;
       const x1 = X * cy - Z * sy;
       const z1 = X * sy + Z * cy;
-      return [x1, -(Y * cp + z1 * sp)];
+      return [x1, -(Y * cp + z1 * sp), NEAR];
     };
   });
   // A fixed frame (the scene's bounding sphere), so turning does not jump.
   const view = $derived.by(() => {
+    if (camera) return { x: -1, y: -1, size: 2 };
     const r = Math.hypot(scene.half * Math.SQRT2, ((scene.top - scene.ground) * stretch) / 2) * 1.08;
     const size = (2 * r) / zoom;
     const i = follow ? tracks.findIndex((t) => keyOf(t) === follow) : -1;
@@ -144,38 +190,74 @@
   });
   const px = $derived(view.size / Math.max(200, width)); // one screen pixel in scene units
 
-  const line = (pts) => pts.map((p) => project(p[1], p[3], p[2]).join(",")).join(" ");
+  /**
+   * Points [t, x, z, altitude] as SVG polyline strings: one, or several
+   * where the line passes behind the riding camera (cut where it does).
+   */
+  function strips(pts) {
+    const out = [];
+    let cur = [];
+    let prev = null;
+    const at = (p) => project(p[1], p[3], p[2]);
+    const cut = (a, qa, b, qb) => {
+      const f = (qa[2] - NEAR) / (qa[2] - qb[2]);
+      return project(a[1] + (b[1] - a[1]) * f, a[3] + (b[3] - a[3]) * f, a[2] + (b[2] - a[2]) * f);
+    };
+    for (const p of pts) {
+      const q = at(p);
+      const inSight = q[2] >= NEAR;
+      if (prev) {
+        const wasIn = prev.q[2] >= NEAR;
+        if (wasIn && !inSight) {
+          cur.push(cut(prev.p, prev.q, p, q));
+          if (cur.length > 1) out.push(cur);
+          cur = [];
+        } else if (!wasIn && inSight) cur = [cut(p, q, prev.p, prev.q)];
+      }
+      if (inSight) cur.push(q);
+      prev = { p, q };
+    }
+    if (cur.length > 1) out.push(cur);
+    return out.map((list) => list.map((q) => `${q[0].toFixed(4)},${q[1].toFixed(4)}`).join(" "));
+  }
+  /** A point on screen, or null when it is behind the riding camera. */
+  function spot(x, alt, z) {
+    const q = project(x, alt, z);
+    return q[2] >= NEAR ? q : null;
+  }
 
-  // Ground grid: lines every 1 / 2 / 5 / 10 km, about 8 across.
+  // Ground grid: lines every 1 / 2 / 5 / 10 km, about 8 across (riding:
+  // around the aircraft, finer when low), and riding, the horizon.
   const grid = $derived.by(() => {
-    const { cx, cz, half, ground } = scene;
-    const steps = [1000, 2000, 5000, 10000, 20000];
-    const step = steps.find((s) => (2 * half) / s <= 10) || 50000;
+    const { ground } = scene;
+    const me = camera ? now[followed] : null;
+    const half = me ? Math.max(4000, (me.alt - ground) * 6) : scene.half;
+    const [cx, cz] = me ? [me.x, me.z] : [scene.cx, scene.cz];
+    const steps = me ? [500, 1000, 2000, 5000] : [1000, 2000, 5000, 10000, 20000];
+    const step = steps.find((s) => (2 * half) / s <= (me ? 24 : 10)) || 50000;
     const lo = (c) => Math.floor((c - half) / step) * step;
     const hi = (c) => Math.ceil((c + half) / step) * step;
     const lines = [];
-    for (let x = lo(cx); x <= hi(cx); x += step) lines.push([project(x, ground, lo(cz)), project(x, ground, hi(cz))]);
-    for (let z = lo(cz); z <= hi(cz); z += step) lines.push([project(lo(cx), ground, z), project(hi(cx), ground, z)]);
-    return { lines, step };
+    const seg = (x0, z0, x1, z1) => lines.push(...strips([[0, x0, z0, ground], [0, x1, z1, ground]]));
+    for (let x = lo(cx); x <= hi(cx); x += step) seg(x, lo(cz), x, hi(cz));
+    for (let z = lo(cz); z <= hi(cz); z += step) seg(lo(cx), z, hi(cx), z);
+    let horizon = [];
+    if (me) {
+      const R = 200000;
+      const ring = Array.from({ length: 73 }, (_, i) => [0, cx + R * Math.sin((i * Math.PI) / 36), cz + R * Math.cos((i * Math.PI) / 36), ground]);
+      horizon = strips(ring);
+    }
+    return { lines, step, horizon };
   });
 
-  /** Where a track is at `t`: { x, z, alt, speed (km/h) } or null (not flying then). */
+  /** Where a track is at `t`: { x, z, alt, vx, vz, valt, speed (km/h) } or null (not flying then). */
   function where(trackPieces, t) {
     for (const piece of trackPieces) {
-      if (t < piece[0][0] || t > piece[piece.length - 1][0] + 2) continue;
-      let i = piece.findIndex((p) => p[0] > t);
-      if (i === -1) i = piece.length - 1;
-      const b = piece[i];
-      const a = piece[Math.max(0, i - 1)];
-      const f = b[0] > a[0] ? Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))) : 1;
-      const lerp = (k) => a[k] + (b[k] - a[k]) * f;
-      const dt = b[0] - a[0];
-      const speed = dt > 0 ? (Math.hypot(b[1] - a[1], b[2] - a[2], b[3] - a[3]) / dt) * 3.6 : null;
-      return { x: lerp(1), z: lerp(2), alt: lerp(3), speed, dx: b[1] - a[1], dz: b[2] - a[2] };
+      const p = trackAt(piece, t);
+      if (p) return p;
     }
     return null;
   }
-  const now = $derived(tracks.map((t, i) => where(pieces[i], at)));
   const pastKills = $derived(
     kills
       .filter((k) => k.time <= at && k.victim && shown(k.time))
@@ -191,8 +273,8 @@
     if (!follow || !heading) return;
     const i = tracks.findIndex((t) => keyOf(t) === follow);
     const me = i >= 0 ? now[i] : null;
-    if (!me || Math.hypot(me.dx, me.dz) < 1) return;
-    const target = Math.atan2(me.dx, me.dz);
+    if (!me || Math.hypot(me.vx, me.vz) < 1) return;
+    const target = Math.atan2(me.vx, me.vz);
     const cur = untrack(() => yaw);
     const diff = Math.atan2(Math.sin(target - cur), Math.cos(target - cur));
     yaw = Math.abs(diff) > 2 || !playing ? target : cur + diff * 0.15;
@@ -200,23 +282,36 @@
   function followTrack(key) {
     follow = key;
     if (key && zoom < 2.5) zoom = 2.5;
-    if (!key) heading = false;
+    if (!key) heading = chase = false;
+  }
+  function backToTail() {
+    chaseYaw = 0;
+    chasePitch = 0.15;
+    chaseDist = 80;
   }
 
   // Turning the camera by dragging (mouse or one finger).
   let drag = null;
   function down(e) {
-    drag = { x: e.clientX, y: e.clientY, yaw, pitch };
+    drag = { x: e.clientX, y: e.clientY, yaw, pitch, chaseYaw, chasePitch };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }
   function move(e) {
     if (!drag) return;
+    if (riding) {
+      chaseYaw = drag.chaseYaw - (e.clientX - drag.x) * 0.01;
+      chasePitch = Math.min(1.4, Math.max(-1.2, drag.chasePitch + (e.clientY - drag.y) * 0.01));
+      return;
+    }
     if (heading && Math.abs(e.clientX - drag.x) > 4) heading = false;
     yaw = drag.yaw + (e.clientX - drag.x) * 0.01;
     pitch = Math.min(Math.PI / 2, Math.max(0, drag.pitch + (e.clientY - drag.y) * 0.01));
   }
   const up = () => (drag = null);
-  const zoomBy = (f) => (zoom = Math.min(8, Math.max(0.5, zoom * f)));
+  function zoomBy(f) {
+    if (riding) chaseDist = Math.min(3000, Math.max(20, chaseDist / f));
+    else zoom = Math.min(8, Math.max(0.5, zoom * f));
+  }
   function wheel(node) {
     const on = (e) => {
       e.preventDefault();
@@ -226,6 +321,7 @@
     return { destroy: () => node.removeEventListener("wheel", on) };
   }
   function preset(name) {
+    chase = false;
     [yaw, pitch] = VIEWS[name];
     zoom = 1;
   }
@@ -254,6 +350,19 @@
   onDestroy(() => cancelAnimationFrame(frame));
 
   const gridKm = $derived(grid.step / 1000);
+  /** Riding: where to point at an aircraft that is out of the frame, or null when it is in it. */
+  function edgeArrow(p) {
+    const q = project(p.x, p.alt, p.z);
+    // behind the camera: towards the side it is on (q keeps its sides there)
+    const [sx, sy] = q[2] < NEAR && !q[0] && !q[1] ? [0, 1] : q;
+    if (q[2] >= NEAR && Math.abs(sx) < 0.97 && Math.abs(sy) < 0.97) return null;
+    const k = 0.92 / Math.max(Math.abs(sx), Math.abs(sy), 1e-6);
+    return { x: sx * k, y: sy * k, deg: (Math.atan2(sy, sx) * 180) / Math.PI };
+  }
+  function distanceLabel(a, b) {
+    const d = Math.hypot(a.x - b.x, a.z - b.z, a.alt - b.alt);
+    return d >= 1000 ? ` · ${(d / 1000).toFixed(1)} km` : ` · ${Math.round(d)} m`;
+  }
 </script>
 
 <section class="rounded-xl border border-border bg-card/40">
@@ -274,34 +383,67 @@
         onpointercancel={up}
         use:wheel
       >
-        {#each grid.lines as [a, b], i (i)}
-          <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} class="stroke-border" stroke-width={px} />
+        {#each grid.horizon as pts, i (i)}
+          <polyline points={pts} fill="none" class="stroke-muted-foreground/60" stroke-width={px * 1.5} />
+        {/each}
+        {#each grid.lines as pts, i (i)}
+          <polyline points={pts} fill="none" class="stroke-border" stroke-width={px} />
         {/each}
         {#each tracks as t, i (t.id ?? `s${t.slot}`)}
-          {#each drawn[i] as piece, j (j)}
-            <polyline points={line(piece)} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-25" stroke-width={px * 1.2} stroke-linejoin="round" />
-            {@const done = piece.filter((p) => p[0] <= at)}
-            {#if done.length > 1}
-              <polyline points={line(done.slice(-120))} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-90" stroke-width={px * 2} stroke-linejoin="round" />
+          {#each dense[i] as piece, j (j)}
+            {#if !riding}
+              {#each strips(piece) as pts, m (m)}
+                <polyline points={pts} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-25" stroke-width={px * 1.2} stroke-linejoin="round" />
+              {/each}
+            {/if}
+            {@const recent = piece.filter((p) => p[0] <= at && p[0] >= at - (riding ? 30 : 120))}
+            {@const tip = now[i] && recent.length && at - recent[recent.length - 1][0] < 1 ? [[at, now[i].x, now[i].z, now[i].alt]] : []}
+            {#if recent.length + tip.length > 1}
+              {#each strips([...recent, ...tip]) as pts, m (m)}
+                <polyline points={pts} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-90" stroke-width={px * 2} stroke-linejoin="round" />
+              {/each}
             {/if}
           {/each}
         {/each}
         {#each pastKills as k, i (i)}
-          {@const [x, y] = project(k.x, k.alt, k.z)}
-          <g transform="translate({x} {y})" class="stroke-foreground/70" stroke-width={px * 1.5}>
-            <line x1={-px * 5} y1={-px * 5} x2={px * 5} y2={px * 5} /><line x1={-px * 5} y1={px * 5} x2={px * 5} y2={-px * 5} />
-          </g>
-        {/each}
-        {#each tracks as t, i (t.id ?? `s${t.slot}`)}
-          {#if now[i]}
-            {@const [x, y] = project(now[i].x, now[i].alt, now[i].z)}
-            {@const [gx, gy] = project(now[i].x, scene.ground, now[i].z)}
-            <line x1={x} y1={y} x2={gx} y2={gy} class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-60" stroke-width={px} stroke-dasharray="{px * 4} {px * 3}" />
-            <circle cx={gx} cy={gy} r={px * 2} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} opacity-60" />
-            <circle cx={x} cy={y} r={px * 5} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.5} />
-            <text x={x + px * 8} y={y + px * 4} font-size={px * 13} class="fill-foreground font-semibold">{nameOf(t)}</text>
+          {@const q = spot(k.x, k.alt, k.z)}
+          {#if q}
+            <g transform="translate({q[0]} {q[1]})" class="stroke-foreground/70" stroke-width={px * 1.5}>
+              <line x1={-px * 5} y1={-px * 5} x2={px * 5} y2={px * 5} /><line x1={-px * 5} y1={px * 5} x2={px * 5} y2={-px * 5} />
+            </g>
           {/if}
         {/each}
+        {#each tracks as t, i (t.id ?? `s${t.slot}`)}
+          {@const q = now[i] ? spot(now[i].x, now[i].alt, now[i].z) : null}
+          {#if q}
+            {#each strips([[0, now[i].x, now[i].z, now[i].alt], [0, now[i].x, now[i].z, scene.ground]]) as pts, m (m)}
+              <polyline points={pts} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-60" stroke-width={px} stroke-dasharray="{px * 4} {px * 3}" />
+            {/each}
+            {@const g = spot(now[i].x, scene.ground, now[i].z)}
+            {#if g}<circle cx={g[0]} cy={g[1]} r={px * 2} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} opacity-60" />{/if}
+            <circle cx={q[0]} cy={q[1]} r={px * 5} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.5} />
+            {@const far = riding && i !== followed ? distanceLabel(now[i], now[followed]) : ""}
+            <text x={q[0] + px * 8} y={q[1] + px * 4} font-size={px * 13} class="fill-foreground font-semibold">{nameOf(t)}{far}</text>
+          {/if}
+        {/each}
+        {#if riding}
+          <!-- aircraft out of the frame (or behind): an arrow at the edge towards them -->
+          {#each tracks as t, i (t.id ?? `s${t.slot}`)}
+            {@const edge = i !== followed && now[i] ? edgeArrow(now[i]) : null}
+            {#if edge}
+              <g transform="translate({edge.x} {edge.y}) rotate({edge.deg})" class={TEAM_FILL[t.team] || "fill-muted-foreground"}>
+                <path d="M {px * 9} 0 L {-px * 5} {-px * 6} L {-px * 5} {px * 6} Z" />
+              </g>
+              <text
+                x={edge.x - Math.sign(edge.x) * px * 12}
+                y={edge.y + (edge.y > 0.8 ? -px * 10 : px * 16)}
+                font-size={px * 12}
+                text-anchor={edge.x > 0.3 ? "end" : edge.x < -0.3 ? "start" : "middle"}
+                class="fill-foreground font-semibold">{nameOf(t)}{distanceLabel(now[i], now[followed])}</text
+              >
+            {/if}
+          {/each}
+        {/if}
       </svg>
       <div class="absolute right-2 top-2 flex gap-1">
         <button type="button" class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-card/80 hover:bg-muted" onclick={() => zoomBy(1.25)} aria-label="放大"><ZoomInIcon class="h-3.5 w-3.5" /></button>
@@ -380,7 +522,12 @@
           {#each tracks as t (keyOf(t))}<option value={keyOf(t)}>{nameOf(t)}</option>{/each}
         </select>
         {#if follow}
-          <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
+          <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={chase} class="accent-primary" />机尾视角（像游戏里）</label>
+          {#if chase}
+            <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到机尾</button>
+          {:else}
+            <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
+          {/if}
         {/if}
       </div>
       <ul class="space-y-1 text-small">

@@ -186,7 +186,7 @@ const flight = Array.from({ length: 240 }, (_, i) => {
   };
 });
 
-test('flight state: positions per slot, paths per player, thinned for sending', () => {
+test('flight state: positions per slot, paths per player, sent compactly', () => {
   assert.deepEqual(readFlight(flightPacket([{ slot: 7, pos: [1.5, 2, -3] }, { slot: 9, pos: [4, 5, 6], weapons: [3] }])), [
     { slot: 7, pos: [1.5, 2, -3], ammo: [] },
     { slot: 9, pos: [4, 5, 6], ammo: [1] },
@@ -197,8 +197,10 @@ test('flight state: positions per slot, paths per player, thinned for sending', 
   const stream = killStream(duelKills, flight, hits);
   const kept = eventPackets(stream);
   const flights = [];
-  readPackets(kept, (p) => p.type === 2 && p.time < 90 && flights.push(p.time));
-  assert.ok(flights.length >= 59 && flights.length <= 61, `about one a second: ${flights.length}`);
+  readPackets(kept, (p) => p.type === 0x60 && flights.push(p));
+  readPackets(kept, (p) => assert.notEqual(p.type, 2, 'flight packets are sent as what was read of them'));
+  assert.equal(flights.filter((p) => p.time < 90).length, 240, 'every sample when they fit');
+  assert.ok(flights[1].data.length < 40, `compact: ${flights[1].data.length} bytes for two aircraft`);
 
   const file = buildReplay({ results: duelResults() });
   const header = readReplayHeader(file);
@@ -214,4 +216,23 @@ test('flight state: positions per slot, paths per player, thinned for sending', 
   const only = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: killStream([], flight.slice(0, 8)) });
   assert.equal(only.kills, undefined);
   assert.deepEqual(only.tracks.map((t) => [t.slot, t.team]), [[3, null], [4, null]]);
+});
+
+test('flight paths: a shot-down aircraft falling is left out up to its respawn', () => {
+  const flight = [];
+  for (let t = 30; t <= 60; t += 0.5) {
+    if (t > 45 && t < 52) continue; // gone after the wreck, back at 52
+    const pos = t < 40 ? [100 * (t - 30), 3000, 0] : t <= 45 ? [1000, 3000 - 200 * (t - 40), 50] : [9000 + 100 * (t - 52), 2000, 2000];
+    flight.push({ time: t, aircraft: [{ slot: 5, pos }, { slot: 6, pos: [0, 1000 + (t - 30) * 10, 5000] }] });
+  }
+  const kills = [{ time: 40.2, killer: 6, victim: 5, team: 1, vehicle: 'yak-3', weapon: 'frag_i_t' }];
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: eventPackets(killStream(kills, flight)) });
+  const five = s.tracks.find((t) => t.slot === 5 || t.points.some((p) => p && p[1] === 9000)).points;
+  const breaks = five.flatMap((p, i) => (p === null ? [i] : []));
+  assert.equal(breaks.length, 1);
+  assert.ok(five[breaks[0] - 1][0] <= 40.5, `the first piece ends at the kill: ${five[breaks[0] - 1]}`);
+  assert.equal(five[breaks[0] + 1][0], 52, 'the next starts at the respawn');
+  assert.ok(five.length < 40, `straight flight keeps few points: ${five.length}`);
 });
