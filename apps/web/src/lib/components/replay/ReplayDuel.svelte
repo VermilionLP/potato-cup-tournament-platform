@@ -5,8 +5,9 @@
   // Clicking or dragging on the charts moves the replay's moment (`at`).
   // `view` picks what shows (the tabs of ReplayAnalysis): "duel" the range,
   // closing speed and angles; "advantage" energy against angles; "merges"
-  // the merges. `bare` leaves out the card's frame and title.
-  import { clockLabel, duelMerges, duelPair, duelSeries, duelTotals, energyAngles, energySeries, OFFENSIVE, trackRounds } from "#lib/replays.js";
+  // the merges; "pursuit" lead, pure and lag pursuit. `bare` leaves out the
+  // card's frame and title.
+  import { clockLabel, duelMerges, duelPair, duelSeries, duelTotals, energyAngles, energySeries, OFFENSIVE, PURSUIT, pursuitKind, pursuitTotals, trackRounds } from "#lib/replays.js";
 
   let { tracks = [], kills = [], duration = null, at = $bindable(0), highlight = {}, view = "duel", bare = false } = $props();
 
@@ -78,14 +79,14 @@
   const t1 = $derived(series.length ? Math.max(series[series.length - 1].t, t0 + 1) : 1);
   let width = $state(640);
   const PAD = 44;
-  const H = { bands: 14, range: 90, closure: 70, angle: 90, de: 70, da: 70 };
+  const H = { bands: 14, range: 90, closure: 70, angle: 90, de: 70, da: 70, pursuit: 120 };
   const GAP = 18;
-  const PANELS = { duel: ["range", "closure", "angle"], advantage: ["de", "da"], merges: ["range"] };
+  const PANELS = { duel: ["range", "closure", "angle"], advantage: ["de", "da"], merges: ["range"], pursuit: ["pursuit"] };
   const panels = $derived(PANELS[view] || PANELS.duel);
   const has = (k) => panels.includes(k);
   // each panel's top, in the order shown
   const top = $derived.by(() => {
-    const out = { bands: 0, range: 0, closure: 0, angle: 0, de: 0, da: 0 };
+    const out = { bands: 0, range: 0, closure: 0, angle: 0, de: 0, da: 0, pursuit: 0 };
     let y = H.bands + GAP;
     for (const k of panels) {
       out[k] = y;
@@ -130,6 +131,21 @@
   const closePath = $derived(line((s) => s.closure, top.closure, H.closure, -closeMax, closeMax));
   const ataA = $derived(line((s) => s.a.ata, top.angle, H.angle, 0, 180));
   const ataB = $derived(line((s) => s.b.ata, top.angle, H.angle, 0, 180));
+  // pursuit: + lead, − lag, around 0 pure (only while chasing)
+  const PMAX = 90;
+  const pY = (v) => top.pursuit + (H.pursuit / 2) * (1 - Math.max(-PMAX, Math.min(PMAX, v)) / PMAX);
+  const leadA = $derived(line((s) => s.a.lead, top.pursuit, H.pursuit, -PMAX, PMAX));
+  const leadB = $derived(line((s) => s.b.lead, top.pursuit, H.pursuit, -PMAX, PMAX));
+  const pursuitRows = $derived(
+    A && B
+      ? [
+          { who: "a", t: A, color: colorA, tot: pursuitTotals(series, "a", STEP) },
+          { who: "b", t: B, color: colorB, tot: pursuitTotals(series, "b", STEP) },
+        ]
+      : [],
+  );
+  const PKIND = { lead: "前置追踪", pure: "纯追踪", lag: "滞后追踪" };
+  const share = (v, all) => (all ? `${Math.round((v / all) * 100)}%` : "—");
   // a filled curve around 0: above in A's colour, below in B's
   function area(points, key, y0, h, max) {
     const mid = y0 + h / 2;
@@ -314,6 +330,26 @@
           <path d={ataB} fill="none" stroke={colorB} stroke-width="1.5" />
           {/if}
 
+          {#if has("pursuit")}
+          <!-- pursuit: lead above, lag below, the pure band around 0 -->
+          <rect x={PAD} y={pY(PURSUIT.pure)} width={Math.max(0, width - PAD - 8)} height={pY(-PURSUIT.pure) - pY(PURSUIT.pure)} class="fill-muted/60" />
+          {#each [PMAX, 45, 0, -45, -PMAX] as v (v)}
+            <line x1={PAD} x2={width - 8} y1={pY(v)} y2={pY(v)} class="stroke-border" stroke-width="1" stroke-dasharray={v === 0 ? "" : "2 3"} />
+            <text x={PAD - 6} y={pY(v) + 3} text-anchor="end" class="num fill-muted-foreground text-[10px]">{v > 0 ? `+${v}°` : `${v}°`}</text>
+          {/each}
+          <text x={width - 8} y={top.pursuit - 4} text-anchor="end" class="fill-muted-foreground text-[10px]">追踪角（只在追对方时有值）</text>
+          <text x={PAD + 4} y={top.pursuit + 11} class="fill-muted-foreground text-[10px]">↑ 前置：指向对方前方</text>
+          <text x={PAD + 4} y={pY(0) + 3} class="fill-muted-foreground text-[10px]">纯追踪</text>
+          <text x={PAD + 4} y={top.pursuit + H.pursuit - 4} class="fill-muted-foreground text-[10px]">↓ 滞后：指向对方后方</text>
+          <path d={leadA} fill="none" stroke={colorA} stroke-width="1.5" />
+          <path d={leadB} fill="none" stroke={colorB} stroke-width="1.5" />
+          {#each pursuitRows as row (row.who)}
+            {#each row.tot.overshoots as t (t)}
+              <path d="M{xOf(t)},{top.pursuit + H.pursuit + 2} l-4,6 h8 z" fill={row.color}><title>{`${nameOf(row.t)} 冲前 ${clockLabel(t)}`}</title></path>
+            {/each}
+          {/each}
+          {/if}
+
           <!-- energy and angle advantage: A's colour above the line, B's below -->
           <defs>
             <clipPath id="duel-up-de"><rect x="0" y={top.de} width={width} height={H.de / 2} /></clipPath>
@@ -387,12 +423,69 @@
             · 高度差 <span class="num text-foreground">{here.alt >= 0 ? "+" : ""}{Math.round(here.alt)} m</span>
             · <span class="font-semibold text-foreground">{sideLabel(here)}</span>
           </p>
-          <p><span style="color:{colorA}">●</span> {nameOf(A)}：机头偏离对方 <span class="num text-foreground">{deg(here.a.ata)}</span>，在对方尾后 <span class="num text-foreground">{deg(here.a.aot)}</span></p>
-          <p><span style="color:{colorB}">●</span> {nameOf(B)}：机头偏离对方 <span class="num text-foreground">{deg(here.b.ata)}</span>，在对方尾后 <span class="num text-foreground">{deg(here.b.aot)}</span></p>
+          {#if view === "pursuit"}
+            {#each [{ k: "a", t: A, c: colorA }, { k: "b", t: B, c: colorB }] as p (p.k)}
+              {@const lead = here[p.k].lead}
+              <p>
+                <span style="color:{p.c}">●</span> {nameOf(p.t)}：{#if lead == null}没在追对方{:else}<span class="font-semibold text-foreground">{PKIND[pursuitKind(lead)]}</span>，追踪角 <span class="num text-foreground">{`${lead >= 0 ? "+" : ""}${Math.round(lead)}°`}</span>{/if}
+              </p>
+            {/each}
+          {:else}
+            <p><span style="color:{colorA}">●</span> {nameOf(A)}：机头偏离对方 <span class="num text-foreground">{deg(here.a.ata)}</span>，在对方尾后 <span class="num text-foreground">{deg(here.a.aot)}</span></p>
+            <p><span style="color:{colorB}">●</span> {nameOf(B)}：机头偏离对方 <span class="num text-foreground">{deg(here.b.ata)}</span>，在对方尾后 <span class="num text-foreground">{deg(here.b.aot)}</span></p>
+          {/if}
         {:else}
           <p class="sm:col-span-2">这一刻两架没有同时在飞。</p>
         {/if}
       </div>
+      {#if view === "pursuit"}
+        <div class="border-t border-border/60">
+          <p class="px-3 pt-2 text-small font-bold text-foreground">{round ? `第 ${round.n} 回合的追踪` : "全场的追踪"}</p>
+          <div class="overflow-x-auto px-3 pb-2">
+            <table class="w-full min-w-[40rem] text-sm">
+              <thead class="text-label font-bold uppercase tracking-wider text-muted-foreground">
+                <tr>
+                  <th class="py-1 text-left">玩家</th>
+                  <th class="py-1 text-right">追对方</th>
+                  <th class="py-1 text-left pl-4">前置 / 纯 / 滞后</th>
+                  <th class="py-1 text-right" title="各种追踪时的平均接近速度，正为接近">平均接近 km/h</th>
+                  <th class="py-1 text-right" title="近距离占位后冲到了对方前面">冲前</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border/40">
+                {#each pursuitRows as row (row.who)}
+                  {@const tot = row.tot}
+                  <tr>
+                    <td class="py-1.5"><span class="flex items-center gap-1.5"><span class="h-2 w-2 shrink-0 rounded-full" style="background:{row.color}"></span><span class="truncate font-semibold text-foreground">{nameOf(row.t)}</span></span></td>
+                    <td class="num py-1.5 text-right">{`${Math.round(tot.time)} 秒`}</td>
+                    <td class="py-1.5 pl-4">
+                      <div class="flex h-2 w-full min-w-32 overflow-hidden rounded bg-muted">
+                        {#each ["lead", "pure", "lag"] as k (k)}
+                          <div style="width:{tot.time ? (tot[k] / tot.time) * 100 : 0}%;background:{row.color};opacity:{k === 'lead' ? 1 : k === 'pure' ? 0.6 : 0.3}" title={PKIND[k]}></div>
+                        {/each}
+                      </div>
+                      <div class="num mt-0.5 flex gap-2 text-small text-muted-foreground">
+                        {#each ["lead", "pure", "lag"] as k (k)}<span>{`${PKIND[k]} ${share(tot[k], tot.time)}`}</span>{/each}
+                      </div>
+                    </td>
+                    <td class="num py-1.5 text-right text-small">{["lead", "pure", "lag"].map((k) => signed(tot.closure[k])).join(" / ")}</td>
+                    <td class="num py-1.5 text-right">
+                      {#if tot.overshoots.length}
+                        <span class="inline-flex flex-wrap justify-end gap-1">
+                          {#each tot.overshoots as t (t)}<button type="button" class="cursor-pointer rounded border border-border px-1 text-small hover:border-primary/50" onclick={() => (at = t)}>{clockLabel(t)}</button>{/each}
+                        </span>
+                      {:else}0{/if}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="border-t border-border/60 px-3 py-2 text-small text-muted-foreground">
+          {`追踪角：追对方时航迹方向偏离视线的角度，偏向对方前方（对方要去的地方）为前置，±${PURSUIT.pure}° 以内为纯追踪，偏向对方后方为滞后。前置追踪拉近距离、为射击取提前量，过头了容易冲到对方前面；纯追踪直接对准对方，转弯更费劲；滞后追踪保持距离和能量，等对方犯错再切进去。“追对方”是对方在机头前 ${PURSUIT.nose}° 以内、自己没有超过对方翼尖连线（偏离对方机尾 ${PURSUIT.tail}° 以内）、距离 ${PURSUIT.range / 1000} km 以内。“冲前”是在 1 km 内占位后 3 秒内冲到了对方翼尖连线前面（三角标记）。`}
+        </p>
+      {/if}
       {#if view === "merges"}
         <div class="border-t border-border/60">
           <div class="flex flex-wrap items-baseline justify-between gap-2 px-3 pt-2">

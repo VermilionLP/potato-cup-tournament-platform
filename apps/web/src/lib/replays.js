@@ -815,6 +815,38 @@ function angleBetween(a, b) {
 export const OFFENSIVE = { nose: 60, tail: 90 };
 
 /**
+ * Pursuit: how a chasing aircraft points at the one it chases. Lead: its
+ * flight path points ahead of the target (where the target is going);
+ * pure: at the target, within `PURSUIT.pure` degrees; lag: behind it. An
+ * aircraft is chasing when the other is in front of it (within
+ * `PURSUIT.nose` degrees), it is not ahead of the other's wings line
+ * (within `PURSUIT.tail` degrees of the other's tail) and within
+ * `PURSUIT.range` metres.
+ */
+export const PURSUIT = { pure: 5, nose: 90, tail: 120, range: 3000 };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/**
+ * The pursuit angle of an aircraft flying `v` towards a target along
+ * `los` (from it to the target) and flying `vt`: degrees off the line of
+ * sight, positive ahead of the target (lead) and negative behind (lag),
+ * measured in the plane of the line of sight and the target's motion
+ * across it; null when it is not chasing.
+ */
+export function pursuitAngle(v, los, vt, ata, aot, range) {
+  if (ata == null || aot == null || ata >= PURSUIT.nose || aot >= PURSUIT.tail || !(range <= PURSUIT.range) || range < 1) return null;
+  const l = los.map((c) => c / range);
+  const across = vt.map((c, i) => c - dot(vt, l) * l[i]); // the target's motion across the line of sight
+  const n = Math.hypot(...across);
+  const along = dot(v, l);
+  // the target flying straight along the line of sight: no ahead or behind
+  if (n < 0.1 * Math.hypot(...vt)) return Math.abs(ata) <= PURSUIT.pure ? 0 : null;
+  const side = dot(v, across) / n;
+  return (Math.atan2(side, along) * 180) / Math.PI;
+}
+/** "lead", "pure" or "lag" for a pursuit angle (null when not chasing). */
+export const pursuitKind = (p) => (p == null ? null : p > PURSUIT.pure ? "lead" : p < -PURSUIT.pure ? "lag" : "pure");
+
+/**
  * Two aircraft against each other, every `step` seconds while both fly:
  * [{ t, range (m), closure (km/h, + closing), alt (m, A's height over B),
  *  a: { ata, aot }, b: { ata, aot }, side (1: A on B's tail, -1: B on A's,
@@ -848,6 +880,8 @@ export function duelSeries(trackA, trackB, step = 0.5) {
     // off the other's tail: the other's velocity against the line to it
     const aA = { ata: ata(va, los), aot: angleBetween(vb, los) };
     const aB = { ata: ata(vb, back), aot: angleBetween(va, back) };
+    aA.lead = pursuitAngle(va, los, vb, aA.ata, aA.aot, range);
+    aB.lead = pursuitAngle(vb, back, va, aB.ata, aB.aot, range);
     const on = (s) => s.ata != null && s.aot != null && s.ata < OFFENSIVE.nose && s.aot < OFFENSIVE.tail;
     const side = on(aA) ? 1 : on(aB) ? -1 : 0;
     const cross = angleBetween(va, vb);
@@ -870,6 +904,38 @@ export function duelTotals(series, step = 0.5) {
     else out.neutral += step;
     if (out.minRange == null || s.range < out.minRange) (out.minRange = s.range), (out.minAt = s.t);
   }
+  return out;
+}
+
+/**
+ * One side's pursuit over a duel series (`who` "a" or "b"): seconds
+ * chasing in each kind, the mean closing speed (km/h) in each, and the
+ * overshoots: times it sat on the other's tail (OFFENSIVE) within 1 km
+ * and within 3 s flew past the other's wing line (the other's tail more
+ * than 90° off), the two flying the same way (not a head-on pass).
+ */
+export function pursuitTotals(series, who, step = 0.5) {
+  const out = { time: 0, lead: 0, pure: 0, lag: 0, closure: { lead: null, pure: null, lag: null }, overshoots: [] };
+  const sum = { lead: 0, pure: 0, lag: 0 };
+  const mine = who === "a" ? 1 : -1;
+  let chasing = null; // when it last sat on the other's tail close in
+  for (const s of series) {
+    const me = s[who];
+    const kind = pursuitKind(me.lead);
+    if (kind) {
+      out.time += step;
+      out[kind] += step;
+      sum[kind] += s.closure;
+    }
+    if (s.side === mine && s.range < 1000) chasing = s.t;
+    if (chasing != null && s.t - chasing > 3) chasing = null;
+    if (chasing != null && me.aot != null && me.aot > 90 && s.cross < 90 && s.range < 1000) {
+      const last = out.overshoots[out.overshoots.length - 1];
+      if (last == null || s.t - last > 5) out.overshoots.push(s.t);
+      chasing = null;
+    }
+  }
+  for (const k of ["lead", "pure", "lag"]) out.closure[k] = out[k] ? sum[k] / (out[k] / step) : null;
   return out;
 }
 
