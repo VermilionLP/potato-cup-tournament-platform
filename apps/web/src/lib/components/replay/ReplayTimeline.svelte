@@ -2,11 +2,13 @@
   // The kills of a replay in order (summary.kills, read from the packet
   // stream by @potato-cup/shared/wrpl.js): when, who killed whom, with which
   // weapon and vehicle. A strip above marks each kill along the battle, in
-  // the killer's team colour. `highlight` as in ReplaySummary.
+  // the killer's team colour. `highlight` as in ReplaySummary. With
+  // `onpick`, a kill is a button that passes its time (to move the flight
+  // paths' slider there).
   import { clockLabel, weaponLabel } from "#lib/replays.js";
   import SkullIcon from "@lucide/svelte/icons/skull";
 
-  let { kills = [], duration = null, highlight = {}, vehicleName = (unit) => unit } = $props();
+  let { kills = [], duration = null, highlight = {}, vehicleName = (unit) => unit, onpick = null } = $props();
 
   const end = $derived(Math.max(Number(duration) || 0, ...kills.map((k) => k.time)) || 1);
   const TEAM_TEXT = { 1: "text-sky-600 dark:text-sky-400", 2: "text-rose-600 dark:text-rose-400" };
@@ -34,7 +36,14 @@
   </div>
   <ol class="divide-y divide-border/40 px-3 pb-1">
     {#each kills as k, i (i)}
-      <li class="grid grid-cols-[2.75rem_minmax(0,1fr)] items-baseline gap-x-2 py-1.5 text-sm">
+      <li>
+        <svelte:element
+          this={onpick ? "button" : "div"}
+          type={onpick ? "button" : undefined}
+          role={onpick ? undefined : "presentation"}
+          class="grid w-full grid-cols-[2.75rem_minmax(0,1fr)] items-baseline gap-x-2 py-1.5 text-left text-sm {onpick ? 'cursor-pointer hover:bg-muted/40' : ''}"
+          onclick={onpick ? () => onpick(k.time) : undefined}
+        >
         <span class="num text-small text-muted-foreground">{clockLabel(k.time)}</span>
         <span class="min-w-0">
           <span class="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
@@ -53,6 +62,7 @@
             {[k.weapon ? weaponLabel(k.weapon) : "", k.killer && k.vehicle ? vehicleName(k.vehicle) : ""].filter(Boolean).join(" · ")}
           </span>
         </span>
+        </svelte:element>
       </li>
     {/each}
   </ol>

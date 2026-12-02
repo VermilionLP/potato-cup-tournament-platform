@@ -33,13 +33,14 @@ test("a replay file: header, settings, results and the kills from the stream are
   /** @type {[number, (b: Uint8Array) => Uint8Array][]} */
   const formats = [[2, (b) => deflateSync(b)], [10, (b) => zstdCompressSync(b)]];
   for (const [gap, pack] of formats) {
-    const stream = killStream(kills);
+    const stream = killStream(kills, [10, 10.25, 11].map((time) => ({ time, aircraft: [{ slot: 5, pos: [100 * time, 3000, 50] }] })));
     const bytes = buildReplay({ settings: { type: "domination" }, results: clientResults({ status: "fail", author: { id: 2, name: "tomato" }, players }), stream: pack(stream), gap });
     const file = fileOf(bytes);
     const { summary, parts } = await readReplayFile(file);
     assert.equal(summary.winner, 1);
     assert.equal(summary.gameType, "domination");
     assert.deepEqual(summary.kills.map((k) => [k.time, k.killer.name, k.victim.name, k.weapon]), [[75.2, "Potato_King", "tomato", "us_aim_120a_default"], [130, "Potato_King", "tomato", "ap_i_t"]]);
+    assert.deepEqual(summary.tracks.map((t) => [t.name, t.points.length]), [["Potato_King", 2]], "flight paths, about one point a second");
     const body = attachBody({ parts }, "x.wrpl");
     assert.equal(body.file_name, "x.wrpl");
     assert.equal(atob(body.parts.header).length, 1224);

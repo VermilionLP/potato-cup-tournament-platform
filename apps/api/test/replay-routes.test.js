@@ -31,7 +31,7 @@ test('a client replay is summarised from the parts the browser sends', () => {
   const events = killStream([{ time: 61.5, killer: 7, victim: 9, team: 1, vehicle: 'f_15e', weapon: 'us_aim_9m', killerId: 11 }]);
   const withKills = summaryOfParts({ ...partsOf(file), events: b64(events) });
   assert.deepEqual(withKills.kills.map((k) => [k.time, k.killer.name, k.weapon]), [[61.5, 'Alpha', 'us_aim_9m']]);
-  assert.throws(() => summaryOfParts({ ...partsOf(file), events: 'A'.repeat(400 * 1024) }), /格式不对/);
+  assert.throws(() => summaryOfParts({ ...partsOf(file), events: 'A'.repeat(3 * 1024 * 1024) }), /格式不对/);
 });
 
 // A fake CDN with `count` parts; the last has the results. Honors Range.

@@ -165,11 +165,12 @@ const u16 = (n) => [n & 0xff, n >> 8];
  * packet holding their user id, plus some noise packets:
  * kills: [{ time (s), killer: slot | null, victim: slot | null, team, vehicle, weapon, killerId }].
  */
-export function killStream(kills) {
+export function killStream(kills, flight = []) {
   const packets = [];
   const push = (type, time, data) => packets.push({ type, time, data: Uint8Array.from(data) });
   push(1, 0, [0]);
   push(4, 1, [0x00, 0xff, 0x07, 0x81, 1, 2, 3]);
+  for (const f of flight) push(2, f.time, flightPacket(f.aircraft));
   for (const k of kills) {
     const veh = [...enc.encode(k.vehicle)];
     const weapon = [...enc.encode(k.weapon)];
@@ -185,6 +186,7 @@ export function killStream(kills) {
     }
     push(2, k.time + 0.1, [5, 6, 7, 8]);
   }
+  packets.sort((a, b) => a.time - b.time);
   const chunks = [];
   for (const { type, time, data } of packets) {
     const size = 1 + 4 + data.length;
@@ -194,4 +196,69 @@ export function killStream(kills) {
     chunks.push(...head, ...data);
   }
   return Uint8Array.from(chunks);
+}
+
+/** Bits written from each byte's top; whole values as little-endian bytes. */
+class BitWriter {
+  constructor() {
+    this.bits = [];
+  }
+  bit(v) {
+    this.bits.push(v ? 1 : 0);
+  }
+  byte(v) {
+    for (let i = 7; i >= 0; i--) this.bit((v >> i) & 1);
+  }
+  bytes(list) {
+    for (const v of list) this.byte(v);
+  }
+  u32(v) {
+    this.bytes([v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >>> 24]);
+  }
+  f32(v) {
+    const b = new Uint8Array(4);
+    new DataView(b.buffer).setFloat32(0, v, true);
+    this.bytes(b);
+  }
+  align() {
+    while (this.bits.length % 8) this.bit(0);
+  }
+  done() {
+    this.align();
+    const out = new Uint8Array(this.bits.length / 8);
+    for (let i = 0; i < this.bits.length; i++) out[i >> 3] |= this.bits[i] << (7 - (i & 7));
+    return out;
+  }
+}
+
+/**
+ * A flight state packet's data (FMSync, see packages/shared/wrpl.js):
+ * aircraft: [{ slot, pos: [x, altitude, z], weapons }], the least the game
+ * writes for each (no engines, sensors or targets).
+ */
+export function flightPacket(aircraft) {
+  const w = new BitWriter();
+  for (const a of aircraft) {
+    w.bit(1); // slot written out
+    w.byte(a.slot); // slots below 128: one varint byte
+    w.bit(0); // has data
+    w.bit(0); w.bit(0);
+    w.bit(0); w.u32(0xdeadbeef); w.bit(1);
+    w.bit(0); // no extra flags
+    const weapons = a.weapons || [];
+    w.byte(weapons.length * 2); // zigzag count
+    for (const n of weapons) { w.byte(2); w.byte(n * 2); for (let i = 0; i < n; i++) w.byte(6); }
+    for (const v of a.pos) w.f32(v);
+    w.u32(1); w.u32(2);
+    w.align();
+    w.bytes([1, 2, 3, 4, 5, 6, 7]);
+    w.byte(0); // engines
+    w.byte(0); // sensors
+    w.byte(0); // countermeasures
+    for (let i = 0; i < 4; i++) w.bit(0); // targets
+    w.bit(0); w.bit(0);
+  }
+  w.bit(1); w.byte(0xff); w.byte(0x0f); // slot 0x7ff: the end
+  for (let i = 0; i < 3; i++) w.f32(0);
+  return Uint8Array.from([0, ...w.done()]);
 }

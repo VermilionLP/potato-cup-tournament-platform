@@ -414,7 +414,7 @@ export function summaryFromParts(header, { settings = null, results = null, even
   if (events?.length) {
     try {
       const found = streamEvents(events);
-      if (found.kills.length) addKills(summary, found);
+      if (found.kills.length || found.flight.length) addKills(summary, found);
     } catch {
       // a timeline that cannot be read is left out
     }
@@ -488,9 +488,14 @@ export function serverReplayUrl(id, part, base = 'https://wt-replays-cdnnow.cdn.
 //   - the size, big-endian with its length in the first byte's high bits
 //     (1xxxxxxx: 1 byte, 01: 2, 001: 3, 0001: 4, 0000 0000: a u32 after);
 //   - a byte with the packet type; with 0x10 set the time is the previous
-//     packet's, otherwise a u32 time (1/256 ms) follows;
+//     packet's, otherwise a byte (0) and a u32 time in ms follow (read
+//     here together as a u32 in 1/256 ms, the extra byte as the lowest);
 //   - the data. Type 4 packets are game events, named by their first 4
-//     bytes. Worked out from a real 2026 client replay: no published notes.
+//     bytes; type 2 packets are the aircraft's flight state, 4 a second
+//     (`readFlight`). Kills were worked out from a real 2026 client
+//     replay; the flight state follows FMSync in LivingTheDagor's
+//     WrplReplayParser (github.com/LivingTheDagor/WrplReplayParser,
+//     BSD-3-Clause).
 //
 // A kill (00 02 58 58):
 //   [4..9] ?  [10] killer's team + 1  [12..13] ?  [14] length + killer's
@@ -499,13 +504,17 @@ export function serverReplayUrl(id, part, base = 'https://wt-replays-cdnnow.cdn.
 //   the byte grid.
 // Slots are not players' ids: the killer's id is in the reward packet that
 // follows the kill (00 02 58 2d, two bits off the grid), which is how
-// `addKills` names them.
+// `addKills` names them. The same slots number the aircraft in the flight
+// state packets.
 
+const PKT_FLIGHT = 2;
 const PKT_MPI = 4;
 const SIG_KILL = 0x00025858;
 const SIG_AWARD = 0x0002582d;
 const AWARD_WINDOW = 1.5; // seconds after a kill its reward can come
 const MAX_EVENT_BYTES = 256 * 1024;
+const MAX_FLIGHT_BYTES = 1536 * 1024;
+export const MAX_EVENTS_SIZE = MAX_EVENT_BYTES + MAX_FLIGHT_BYTES + 64 * 1024;
 
 /** How a packet stream is compressed: 'zstd', 'zlib' or null (unknown). */
 export function streamCompression(input) {
@@ -581,24 +590,41 @@ export function writePackets(list) {
 }
 
 /**
- * The packets a timeline needs out of a whole decompressed stream (a few
- * KB of several MB): the kills and the rewards just after them, as a small
- * stream of their own (what the browser sends; `streamEvents` reads both).
+ * The packets a timeline and the flight paths need out of a whole
+ * decompressed stream (a few hundred KB at most of several MB): the kills,
+ * the rewards just after them, and the aircraft's flight state thinned to
+ * one packet every second or more (so that it fits), as a small stream of
+ * their own (what the browser sends; `streamEvents` reads it).
  */
 export function eventPackets(stream) {
   const kills = [];
   const awards = [];
+  const flight = [];
   readPackets(stream, (pk) => {
+    if (pk.type === PKT_FLIGHT) flight.push(pk);
     if (pk.type !== PKT_MPI) return;
     const sig = sigOf(pk.data);
     if (sig === SIG_KILL) kills.push(pk);
     else if (sig === SIG_AWARD) awards.push(pk);
   });
   const near = awards.filter((a) => kills.some((k) => a.time >= k.time - 0.3 && a.time <= k.time + AWARD_WINDOW));
-  const list = [...kills, ...near].sort((a, b) => a.time - b.time);
   let size = 0;
-  const kept = list.filter((pk) => (size += pk.data.length + 10) <= MAX_EVENT_BYTES);
-  return writePackets(kept);
+  const kept = [...kills, ...near].sort((a, b) => a.time - b.time).filter((pk) => (size += pk.data.length + 10) <= MAX_EVENT_BYTES);
+  if (flight.length) {
+    const total = flight.reduce((n, pk) => n + pk.data.length + 10, 0);
+    const span = Math.max(1, flight[flight.length - 1].time - flight[0].time);
+    // seconds between kept packets: 1, or more when every packet would not fit
+    const step = Math.max(1, Math.ceil((total / MAX_FLIGHT_BYTES) * (span / flight.length) * 10) / 10);
+    let next = -Infinity;
+    let used = 0;
+    for (const pk of flight) {
+      if (pk.time + 1e-6 < next) continue;
+      if ((used += pk.data.length + 10) > MAX_FLIGHT_BYTES) break;
+      kept.push(pk);
+      next = pk.time + step;
+    }
+  }
+  return writePackets(kept.sort((a, b) => a.time - b.time));
 }
 
 /** The bytes of `b` from `start`, moved `bits` bits to the left. */
@@ -645,14 +671,24 @@ function readKill({ time, data }) {
 }
 
 /**
- * The kills in a (decompressed) stream, or in what `eventPackets` kept of
- * one: { kills: [{ time (s), killer, victim, team, vehicle, weapon }],
- * awards: [{ time, data }] } with players as slots (see `addKills`).
+ * The kills and flight paths in a (decompressed) stream, or in what
+ * `eventPackets` kept of one: { kills: [{ time (s), killer, victim, team,
+ * vehicle, weapon }], awards: [{ time, data }], flight: [{ time, slot,
+ * pos: [x, altitude, z] }] } with players as slots (see `addKills`).
  */
 export function streamEvents(stream) {
   const kills = [];
   const awards = [];
+  const flight = [];
   readPackets(stream, (pk) => {
+    if (pk.type === PKT_FLIGHT) {
+      try {
+        for (const a of readFlight(pk.data)) flight.push({ time: pk.time, ...a });
+      } catch {
+        // a flight packet laid out differently: skipped
+      }
+      return;
+    }
     if (pk.type !== PKT_MPI) return;
     const sig = sigOf(pk.data);
     if (sig === SIG_KILL) {
@@ -660,7 +696,7 @@ export function streamEvents(stream) {
       if (k) kills.push(k);
     } else if (sig === SIG_AWARD) awards.push(pk);
   });
-  return { kills, awards };
+  return { kills, awards, flight };
 }
 
 /** Whether `b` holds the u32 `id` at any bit offset. */
@@ -679,7 +715,9 @@ function holdsId(b, id) {
 /**
  * Puts the kills on a summary: `summary.kills` = [{ time, killer, victim,
  * vehicle, weapon }] with killer / victim as { id, name, team } (null when
- * there was none or the slot could not be named: then { slot }). Slots are
+ * there was none or the slot could not be named: then { slot, team }),
+ * and the flight paths: `summary.tracks` = [{ id, name, team (or slot),
+ * points: [[t, x, z, altitude] | null between pieces] }]. Slots are
  * named by the reward packets (the killer's id is in them), then by kill
  * counts. Players without vehicles in the results (custom battles) get the
  * ones they killed with.
@@ -718,11 +756,17 @@ export function addKills(summary, events) {
   const idle = players.filter((p) => ![...bySlot.values()].includes(p.id) && (p.deaths > 0 || p.airKills + p.groundKills + p.navalKills > 0));
   if (left.length === 1 && idle.length === 1) bySlot.set(left[0], idle[0].id);
 
+  // A slot's team from its kills, for slots that stay unnamed.
+  const slotTeam = new Map();
+  for (const k of events.kills) if (k.killer != null && k.team) slotTeam.set(k.killer, k.team);
   const who = (slot) => {
     if (slot == null) return null;
     const p = players.find((x) => x.id === bySlot.get(slot));
-    return p ? { id: p.id, name: p.name, team: p.team } : { slot };
+    return p ? { id: p.id, name: p.name, team: p.team } : { slot, team: slotTeam.get(slot) ?? null };
   };
+  const tracks = tracksOf(events.flight || []);
+  if (tracks.size) summary.tracks = [...tracks].sort((a, b) => a[0] - b[0]).map(([slot, points]) => ({ ...who(slot), points }));
+  if (!events.kills.length) return summary;
   summary.kills = events.kills.map((k) => ({
     time: k.time,
     killer: who(k.killer),
@@ -737,4 +781,188 @@ export function addKills(summary, events) {
     p.vehicles = used.map((unit) => ({ unit, type: null, main: false }));
   }
   return summary;
+}
+
+// ------------------------------------------------------ flight state
+//
+// A type 2 packet: the aircraft one after another, as a bit stream (bits
+// from each byte's top; whole values are bytes in little-endian order,
+// starting at any bit). Ported from FMSync (WrplReplayParser, above); only
+// the position is kept, the rest is read to get to the next aircraft.
+
+class Bits {
+  constructor(b) {
+    this.b = b;
+    this.o = 0;
+    this.n = b.length * 8;
+  }
+  bit() {
+    if (this.o >= this.n) throw new ReplayError('飞行数据不完整');
+    const r = (this.b[this.o >> 3] >> (7 - (this.o & 7))) & 1;
+    this.o++;
+    return r === 1;
+  }
+  bits(k) {
+    let v = 0;
+    for (let i = 0; i < k; i++) v = v * 2 + (this.bit() ? 1 : 0);
+    return v;
+  }
+  u8() {
+    return this.bits(8);
+  }
+  bytes(k) {
+    const out = new Uint8Array(k);
+    for (let i = 0; i < k; i++) out[i] = this.u8();
+    return out;
+  }
+  u16() {
+    const b = this.bytes(2);
+    return b[0] | (b[1] << 8);
+  }
+  i16() {
+    const v = this.u16();
+    return v >= 0x8000 ? v - 0x10000 : v;
+  }
+  u32() {
+    return viewOf(this.bytes(4)).getUint32(0, true);
+  }
+  f32() {
+    return viewOf(this.bytes(4)).getFloat32(0, true);
+  }
+  /** 7 bits a byte, low first, the top bit saying another follows. */
+  varint(max = 5) {
+    let v = 0;
+    for (let i = 0; i < max; i++) {
+      const c = this.u8();
+      v += (c & 0x7f) * 2 ** (7 * i);
+      if (!(c & 0x80)) break;
+    }
+    return v;
+  }
+  zigzag() {
+    const v = this.varint();
+    return v % 2 ? -(v + 1) / 2 : v / 2;
+  }
+  skip(bits) {
+    this.o += bits;
+    if (this.o > this.n) throw new ReplayError('飞行数据不完整');
+  }
+  align() {
+    this.o = (this.o + 7) & ~7;
+  }
+}
+
+function skipSensor(bs) {
+  const on = bs.bit();
+  const type = bs.u8() >> 4;
+  if (type === 1) {
+    if (!bs.bit()) return;
+    const packed = bs.i16();
+    bs.skip(32 + 3 * 16);
+    if (packed < 0) bs.skip(8);
+    if (bs.bit()) bs.skip(8);
+  } else if (type === 2) {
+    if (!on) return;
+    bs.skip(1 + 16 + 96 + 96 + 32);
+  } else if (type === 4) {
+    if (bs.bit()) bs.skip(96);
+  } else throw new ReplayError(`未知的传感器数据 ${type}`);
+  if (bs.bit()) {
+    const n = bs.bits(6);
+    bs.skip(n * 32 + 6);
+  }
+}
+
+function skipTarget(bs) {
+  bs.skip(16);
+  if (bs.bit()) bs.skip(96);
+  if (bs.bit()) bs.skip(96 + 48);
+  else bs.skip(192);
+  bs.skip(32 + 2);
+  if (bs.bit()) bs.skip(8);
+  bs.skip(1);
+  const has14 = bs.bit();
+  bs.skip(1);
+  if (has14) bs.skip(8);
+  if (bs.bit()) bs.skip(32);
+}
+
+/**
+ * The aircraft in a flight state packet's data: [{ slot, pos: [x,
+ * altitude, z] }] (metres). Throws for data it cannot follow.
+ */
+export function readFlight(data) {
+  // the packet's first byte belongs to its header (see above)
+  const bs = new Bits(bytesOf(data).subarray(1));
+  const out = [];
+  let slot = 0;
+  for (let guard = 0; guard < 4096; guard++) {
+    if (bs.bit()) slot = bs.varint(3) & 0x7ff;
+    else slot += 1;
+    if (slot === 0x7ff) return out;
+    if (bs.bit()) continue; // nothing for this one
+    const a = bs.bit();
+    const b = bs.bit();
+    if (a && b) continue;
+    bs.skip(1 + 32 + 1);
+    if (bs.bit()) {
+      bs.skip(3);
+      bs.skip(bs.bits(4));
+    }
+    const weapons = bs.zigzag();
+    if (weapons < 0 || weapons > 256) throw new ReplayError('飞行数据损坏（武器）');
+    for (let i = 0; i < weapons; i++) {
+      bs.zigzag();
+      const k = bs.zigzag();
+      for (let j = 0; j < k; j++) bs.zigzag();
+    }
+    const pos = [bs.f32(), bs.f32(), bs.f32()];
+    if (pos.every(Number.isFinite) && pos.every((v) => Math.abs(v) < 1e6)) out.push({ slot, pos });
+    bs.skip(64);
+    bs.align();
+    bs.skip(56);
+    const engines = bs.u8();
+    if (engines > 15) throw new ReplayError('飞行数据损坏（发动机）');
+    for (let i = 0; i < engines; i++) {
+      const more = bs.bit();
+      bs.skip(8);
+      if (more) bs.skip(16);
+      if (bs.bit()) bs.skip(8);
+      bs.skip(16);
+    }
+    const sensors = bs.u8();
+    if (sensors > 4) throw new ReplayError('飞行数据损坏（传感器）');
+    for (let i = 0; i < sensors; i++) skipSensor(bs);
+    if (sensors) bs.skip(8);
+    const flares = bs.u8();
+    if (flares > 2) throw new ReplayError('飞行数据损坏（干扰弹）');
+    bs.skip(flares * 16 + (flares ? 8 : 0));
+    const targets = bs.bits(4);
+    if (targets > 8) throw new ReplayError('飞行数据损坏（目标）');
+    for (let i = 0; i < targets; i++) skipTarget(bs);
+    if (bs.bit()) bs.skip(32);
+    if (bs.bit()) bs.skip(bs.u32());
+  }
+  throw new ReplayError('飞行数据损坏');
+}
+
+const TRACK_JUMP = 3000; // metres between samples that start a new piece (a respawn)
+const TRACK_GAP = 10; // seconds without samples that start a new piece
+
+/**
+ * Flight paths per slot from `streamEvents(...).flight`: Map slot →
+ * [[t (s), x, z, altitude]] rounded to whole metres / tenths of seconds,
+ * with null between pieces (respawns, gaps).
+ */
+function tracksOf(flight) {
+  const bySlot = new Map();
+  for (const f of flight) {
+    const list = bySlot.get(f.slot) || [];
+    const [x, alt, z] = f.pos;
+    const prev = list[list.length - 1];
+    if (prev && (f.time - prev[0] > TRACK_GAP || Math.hypot(x - prev[1], z - prev[2]) > TRACK_JUMP)) list.push(null);
+    list.push([Math.round(f.time * 10) / 10, Math.round(x), Math.round(z), Math.round(alt)]);
+    bySlot.set(f.slot, list);
+  }
+  return bySlot;
 }
