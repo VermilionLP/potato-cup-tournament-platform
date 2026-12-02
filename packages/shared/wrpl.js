@@ -502,6 +502,10 @@ export function serverReplayUrl(id, part, base = 'https://wt-replays-cdnnow.cdn.
 //   vehicle  then u16 killer slot, u16 victim slot (ff ff: none, e.g. a
 //   crash), 4 bytes, and the weapon as a length + name written one bit off
 //   the byte grid.
+// A hit (UnitHitEffects, message f0e9 in WrplReplayParser's names): 00,
+//   then ff 07 and a compressed id (the hit object), e9 f0, and a payload
+//   that starts ?? ?? 02 9b 02 and the hit aircraft's slot. One per hit
+//   effect: a shell that lands, not every bullet.
 // Slots are not players' ids: the killer's id is in the reward packet that
 // follows the kill (00 02 58 2d, two bits off the grid), which is how
 // `addKills` names them. The same slots number the aircraft in the flight
@@ -511,6 +515,7 @@ const PKT_FLIGHT = 2;
 const PKT_MPI = 4;
 const SIG_KILL = 0x00025858;
 const SIG_AWARD = 0x0002582d;
+const MAX_HIT_BYTES = 16; // what is kept of a hit packet
 const AWARD_WINDOW = 1.5; // seconds after a kill its reward can come
 const MAX_EVENT_BYTES = 256 * 1024;
 const MAX_FLIGHT_BYTES = 1536 * 1024;
@@ -559,6 +564,15 @@ export function readPackets(input, fn) {
 
 const sigOf = (data) => (data.length >= 4 ? viewOf(data).getUint32(0, false) : -1);
 
+/** Where a hit packet's payload starts, or -1 when the packet is not one. */
+function hitStart(d) {
+  if (d.length < 10 || d[0] !== 0 || d[1] !== 0xff || d[2] !== 0x07) return -1;
+  for (let i = 3; i < 9 && i + 8 <= d.length; i++) {
+    if (d[i] === 0xe9 && d[i + 1] === 0xf0 && d[i + 4] === 0x02 && d[i + 5] === 0x9b && d[i + 6] === 0x02) return i + 2;
+  }
+  return -1;
+}
+
 function vlqBytes(n) {
   if (n < 0x40) return [0x80 | n];
   if (n < 0x4000) return [0x40 | (n >> 8), n & 0xff];
@@ -599,6 +613,7 @@ export function writePackets(list) {
 export function eventPackets(stream) {
   const kills = [];
   const awards = [];
+  const hits = [];
   const flight = [];
   readPackets(stream, (pk) => {
     if (pk.type === PKT_FLIGHT) flight.push(pk);
@@ -606,10 +621,16 @@ export function eventPackets(stream) {
     const sig = sigOf(pk.data);
     if (sig === SIG_KILL) kills.push(pk);
     else if (sig === SIG_AWARD) awards.push(pk);
+    else {
+      const p = hitStart(pk.data);
+      if (p >= 0) hits.push({ ...pk, data: pk.data.subarray(0, Math.min(pk.data.length, p + MAX_HIT_BYTES)) });
+    }
   });
   const near = awards.filter((a) => kills.some((k) => a.time >= k.time - 0.3 && a.time <= k.time + AWARD_WINDOW));
   let size = 0;
-  const kept = [...kills, ...near].sort((a, b) => a.time - b.time).filter((pk) => (size += pk.data.length + 10) <= MAX_EVENT_BYTES);
+  const fits = (pk) => (size += pk.data.length + 10) <= MAX_EVENT_BYTES;
+  const kept = [...kills, ...near].sort((a, b) => a.time - b.time).filter(fits);
+  kept.push(...hits.filter(fits));
   if (flight.length) {
     const total = flight.reduce((n, pk) => n + pk.data.length + 10, 0);
     const span = Math.max(1, flight[flight.length - 1].time - flight[0].time);
@@ -671,14 +692,16 @@ function readKill({ time, data }) {
 }
 
 /**
- * The kills and flight paths in a (decompressed) stream, or in what
+ * The kills, hits and flight paths in a (decompressed) stream, or in what
  * `eventPackets` kept of one: { kills: [{ time (s), killer, victim, team,
- * vehicle, weapon }], awards: [{ time, data }], flight: [{ time, slot,
- * pos: [x, altitude, z] }] } with players as slots (see `addKills`).
+ * vehicle, weapon }], awards: [{ time, data }], hits: [{ time, victim }],
+ * flight: [{ time, slot, pos: [x, altitude, z], ammo: [rounds per gun] }] }
+ * with players as slots (see `addKills`).
  */
 export function streamEvents(stream) {
   const kills = [];
   const awards = [];
+  const hits = [];
   const flight = [];
   readPackets(stream, (pk) => {
     if (pk.type === PKT_FLIGHT) {
@@ -695,8 +718,12 @@ export function streamEvents(stream) {
       const k = readKill(pk);
       if (k) kills.push(k);
     } else if (sig === SIG_AWARD) awards.push(pk);
+    else {
+      const p = hitStart(pk.data);
+      if (p >= 0 && p + 6 <= pk.data.length) hits.push({ time: Math.round(pk.time * 100) / 100, victim: pk.data[p + 5] });
+    }
   });
-  return { kills, awards, flight };
+  return { kills, awards, hits, flight };
 }
 
 /** Whether `b` holds the u32 `id` at any bit offset. */
@@ -765,7 +792,17 @@ export function addKills(summary, events) {
     return p ? { id: p.id, name: p.name, team: p.team } : { slot, team: slotTeam.get(slot) ?? null };
   };
   const tracks = tracksOf(events.flight || []);
-  if (tracks.size) summary.tracks = [...tracks].sort((a, b) => a[0] - b[0]).map(([slot, points]) => ({ ...who(slot), points }));
+  const shots = shotsOf(events.flight || []);
+  const hits = events.hits || [];
+  if (tracks.size) {
+    summary.tracks = [...tracks].sort((a, b) => a[0] - b[0]).map(([slot, points]) => {
+      /** @type {Record<string, any>} */
+      const t = { ...who(slot), points };
+      if (shots.get(slot)) t.shots = shots.get(slot);
+      if (hits.length) t.hitsTaken = hits.filter((h) => h.victim === slot).length;
+      return t;
+    });
+  }
   if (!events.kills.length) return summary;
   summary.kills = events.kills.map((k) => ({
     time: k.time,
@@ -911,13 +948,14 @@ export function readFlight(data) {
     }
     const weapons = bs.zigzag();
     if (weapons < 0 || weapons > 256) throw new ReplayError('飞行数据损坏（武器）');
+    const ammo = [];
     for (let i = 0; i < weapons; i++) {
-      bs.zigzag();
+      ammo.push(bs.zigzag());
       const k = bs.zigzag();
       for (let j = 0; j < k; j++) bs.zigzag();
     }
     const pos = [bs.f32(), bs.f32(), bs.f32()];
-    if (pos.every(Number.isFinite) && pos.every((v) => Math.abs(v) < 1e6)) out.push({ slot, pos });
+    if (pos.every(Number.isFinite) && pos.every((v) => Math.abs(v) < 1e6)) out.push({ slot, pos, ammo });
     bs.skip(64);
     bs.align();
     bs.skip(56);
@@ -944,6 +982,27 @@ export function readFlight(data) {
     if (bs.bit()) bs.skip(bs.u32());
   }
   throw new ReplayError('飞行数据损坏');
+}
+
+/**
+ * Rounds fired per slot: what each gun's ammunition went down by from one
+ * flight sample to the next (a respawn refills it, which is not counted).
+ * Only the recording player's ammunition is in a replay; everyone else's
+ * stays full, so they come out as 0.
+ */
+function shotsOf(flight) {
+  const last = new Map();
+  const shots = new Map();
+  for (const f of flight) {
+    const prev = last.get(f.slot);
+    if (prev && f.ammo && prev.length === f.ammo.length) {
+      let n = 0;
+      for (let i = 0; i < prev.length; i++) if (f.ammo[i] < prev[i]) n += prev[i] - f.ammo[i];
+      if (n) shots.set(f.slot, (shots.get(f.slot) || 0) + n);
+    }
+    if (f.ammo) last.set(f.slot, f.ammo);
+  }
+  return shots;
 }
 
 const TRACK_JUMP = 3000; // metres between samples that start a new piece (a respawn)
