@@ -530,9 +530,9 @@
           {#each tracks as t (keyOf(t))}<option value={keyOf(t)}>{nameOf(t)}</option>{/each}
         </select>
         {#if follow}
-          <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={chase} class="accent-primary" />机尾视角（像游戏里）</label>
+          <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={chase} class="accent-primary" />第一人称视角</label>
           {#if chase}
-            <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到机尾</button>
+            <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到第一人称视角</button>
           {:else}
             <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
           {/if}
