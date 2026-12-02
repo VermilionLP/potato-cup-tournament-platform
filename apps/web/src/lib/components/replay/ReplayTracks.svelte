@@ -645,14 +645,14 @@
   }
   const kmLabel = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
   /** Label i: { x, y (per cent of the frame), team, rows: [[text]] } or null. */
-  function labelOf(i) {
+  function labelOf(i, own = false) {
     const me = now[i];
-    // riding: not the aircraft ridden (its numbers are in the corner)
-    if (!me || !fields.length || (riding && i === followed)) return null;
-    const q = spot(me.x, me.alt, me.z);
-    if (!q) return null;
-    const x = ((q[0] - view.x) / view.w) * 100;
-    const y = ((q[1] - view.y) / view.size) * 100;
+    // riding: not the aircraft ridden (`own`: its box, for the corner, wherever it is)
+    if (!me || !fields.length || (riding && i === followed && !own)) return null;
+    const q = own ? null : spot(me.x, me.alt, me.z);
+    if (!q && !own) return null;
+    const x = q ? ((q[0] - view.x) / view.w) * 100 : 0;
+    const y = q ? ((q[1] - view.y) / view.size) * 100 : 0;
     if (x < -5 || x > 105 || y < -5 || y > 105) return null;
     const on = (k) => fields.includes(k);
     const m = motionOf(i);
@@ -1170,10 +1170,22 @@
       {#if riding}
         {@const me = now[followed]}
         {@const ctl = controlsLabel(controlsAt(tracks[followed].controls, at))}
-        <div class="num pointer-events-none absolute bottom-2 right-2 rounded-md bg-card/80 px-2 py-1 text-right text-small text-foreground">
-          <div>{`${Math.round(me.speed ?? 0)} km/h · ${Math.round(me.alt)} 米`}</div>
-          {#if ctl}<div class="text-muted-foreground">{ctl}</div>{/if}
-        </div>
+        {@const own = labelOf(followed, true)}
+        <!-- the ridden aircraft's numbers: its label's fields, or else speed and height -->
+        {#if own}
+          <div class="pointer-events-none absolute bottom-2 right-2 whitespace-nowrap rounded-md border bg-card/90 px-2 py-1 text-[12px] leading-tight {own.over ? 'border-destructive ring-1 ring-destructive' : TEAM_BORDER[own.team] || 'border-muted-foreground'} {TEAM_TEXT[own.team] || 'text-foreground'}">
+            {#each own.rows as row, r (r)}
+              <div class="num flex justify-end gap-1.5 {r === 0 && fields.includes('name') ? 'font-semibold' : ''}">
+                {#each row as cell, c (c)}<span>{cell}</span>{/each}
+              </div>
+            {/each}
+          </div>
+        {:else}
+          <div class="num pointer-events-none absolute bottom-2 right-2 rounded-md bg-card/80 px-2 py-1 text-right text-small text-foreground">
+            <div>{`${Math.round(me.speed ?? 0)} km/h · ${Math.round(me.alt)} 米`}</div>
+            {#if ctl}<div class="text-muted-foreground">{ctl}</div>{/if}
+          </div>
+        {/if}
       {/if}
       <span class="pointer-events-none absolute bottom-2 left-2 text-label text-muted-foreground">{`网格 ${gridKm} km`}</span>
     </div>
