@@ -304,7 +304,63 @@
   const SPAN = 11.2;
   // Which way each aircraft points: the replay's own (`t.attitude`), or
   // else from its path (along the flight, banked into turns).
-  const attitudes = $derived(tracks.map((t, i) => (now[i] ? attitudeAt(t.attitude, at) || attitude(now[i], where(pieces[i], at + 0.25), 0.25) : null)));
+  // `noses`: only the replay's own (what the nose really did, for the nose line).
+  const noses = $derived(tracks.map((t, i) => (now[i] ? attitudeAt(t.attitude, at) : null)));
+  const attitudes = $derived(tracks.map((t, i) => (now[i] ? noses[i] || attitude(now[i], where(pieces[i], at + 0.25), 0.25) : null)));
+
+  // Optional extras (`show`): lines from the recent path down to the
+  // ground with its shadow there, and each aircraft's velocity (an arrow,
+  // longer the faster) with where its nose points (a dashed line as long).
+  let show = $state({ drops: false, vectors: false });
+  let planeScale = $state(1); // aircraft models' size ×
+  const DROP_EVERY = 2; // seconds between lines down
+  /** The SVG path of lines down to the ground from points along `pts` (and the shadow under them). */
+  function curtain(pts) {
+    if (pts.length < 2) return { drops: "", shadow: [] };
+    const g = scene.ground;
+    let d = "";
+    let next = -Infinity;
+    for (const p of pts) {
+      if (p[0] < next) continue;
+      next = Math.floor(p[0] / DROP_EVERY) * DROP_EVERY + DROP_EVERY;
+      const a = spot(p[1], p[3], p[2]);
+      const b = spot(p[1], g, p[2]);
+      if (a && b) d += `M${a[0].toFixed(4)},${a[1].toFixed(4)}L${b[0].toFixed(4)},${b[1].toFixed(4)}`;
+    }
+    return { drops: d, shadow: strips(pts.map((p) => [p[0], p[1], p[2], g])) };
+  }
+  /** Velocity arrow and nose line of aircraft i: { vel, head, nose, angle (degrees) } or null. */
+  function vectors(i) {
+    const me = now[i];
+    const v = me ? Math.hypot(me.vx, me.valt, me.vz) : 0;
+    if (!me || v < 5) return null;
+    const flat = camera ? 1 : 1 / stretch; // true angles on screen, as for the model
+    // length: overview, in screen pixels (80 px at 800 km/h); riding, metres (1.2 s of flight)
+    const len = camera ? Math.max(30, v * 1.2) : px * Math.min(150, Math.max(30, (v * 3.6) / 10));
+    const dir = [me.vx / v, me.valt / v, me.vz / v];
+    const at3 = (u, k) => spot(me.x + u[0] * len * k, me.alt + u[1] * len * k * flat, me.z + u[2] * len * k);
+    const from = spot(me.x, me.alt, me.z);
+    const tip = at3(dir, 1);
+    const back = at3(dir, 0.8);
+    if (!from || !tip) return null;
+    const line = (a, b) => `M${a[0].toFixed(4)},${a[1].toFixed(4)}L${b[0].toFixed(4)},${b[1].toFixed(4)}`;
+    let head = "";
+    if (back) {
+      const dx = tip[0] - back[0];
+      const dy = tip[1] - back[1];
+      const n = Math.hypot(dx, dy);
+      if (n > 1e-9) {
+        const [ux, uy] = [dx / n, dy / n];
+        const s = camera ? Math.min(n, px * 7) : px * 7;
+        const pt = (k, w) => `${(tip[0] - ux * s * k - uy * s * w).toFixed(4)},${(tip[1] - uy * s * k + ux * s * w).toFixed(4)}`;
+        head = `M${tip[0].toFixed(4)},${tip[1].toFixed(4)}L${pt(1, 0.5)}L${pt(1, -0.5)}Z`;
+      }
+    }
+    const att = noses[i];
+    const noseTip = att ? at3(att.f, 1) : null;
+    const angle = att ? Math.round((Math.acos(Math.max(-1, Math.min(1, att.f[0] * dir[0] + att.f[1] * dir[1] + att.f[2] * dir[2]))) * 180) / Math.PI) : null;
+    return { vel: line(from, tip), head, nose: noseTip ? line(from, noseTip) : "", angle };
+  }
 
   // Guns firing: tracers from the nose along the flight while the
   // ammunition went down (`t.firing`, [[from, to]]).
@@ -350,7 +406,8 @@
     if (!att) return null;
     const q = project(me.x, me.alt, me.z);
     if (q[2] < NEAR) return null;
-    const size = camera ? Math.max(1, (px * 26 * q[2]) / (FOCAL * SPAN)) : (px * 26) / SPAN;
+    const across = px * 26 * planeScale;
+    const size = camera ? Math.max(planeScale, (across * q[2]) / (FOCAL * SPAN)) : across / SPAN;
     const m = planeModel(att, size);
     const flat = camera ? 1 : 1 / stretch; // not stretched up with the heights
     const points = (list) => {
@@ -435,6 +492,11 @@
 
   // Playing: `rate` battle seconds a second (1× is real time).
   const RATES = [1, 2, 5, 10, 20];
+  // Segmented buttons (one choice of a few).
+  const GROUP = "inline-flex w-fit overflow-hidden rounded-md border border-border";
+  const SEG = "cursor-pointer border-l border-border px-2 py-0.5 first:border-l-0";
+  const SEG_ON = "bg-primary text-primary-foreground";
+  const SEG_OFF = "text-muted-foreground hover:bg-muted hover:text-foreground";
   let rate = $state(5);
   let playing = $state(false);
   let frame = 0;
@@ -477,8 +539,9 @@
     <span class="text-sm font-bold text-foreground">航迹</span>
     <span class="text-small text-muted-foreground">拖动转视角，滚轮缩放；没有地图底图</span>
   </header>
-  <div class="grid items-start gap-3 p-3 md:grid-cols-[minmax(0,1fr)_15rem]">
-    <div class="relative mx-auto w-full max-w-[64rem]" bind:clientWidth={width}>
+  <div class="grid items-start gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
+    <div class="mx-auto w-full max-w-[64rem] space-y-2">
+    <div class="relative w-full" bind:clientWidth={width}>
       <svg
         viewBox="{view.x} {view.y} {view.w} {view.size}"
         class="aspect-video w-full cursor-grab touch-none select-none rounded-lg border border-border/60 bg-muted/30 active:cursor-grabbing"
@@ -505,6 +568,13 @@
             {/if}
             {@const recent = timeSlice(piece, at - (riding ? 30 : 120), at)}
             {@const tip = now[i] && recent.length && at - recent[recent.length - 1][0] < 1 ? [[at, now[i].x, now[i].z, now[i].alt]] : []}
+            {#if show.drops && recent.length + tip.length > 1}
+              {@const c = curtain([...recent, ...tip])}
+              {#each c.shadow as pts, m (m)}
+                <polyline points={pts} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-40" stroke-width={px * 1.2} stroke-linejoin="round" />
+              {/each}
+              {#if c.drops}<path d={c.drops} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-30" stroke-width={px} />{/if}
+            {/if}
             {#if recent.length + tip.length > 1}
               {#each strips([...recent, ...tip]) as pts, m (m)}
                 <polyline points={pts} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-90" stroke-width={px * 2} stroke-linejoin="round" />
@@ -547,6 +617,12 @@
             {/each}
             {@const g = spot(now[i].x, scene.ground, now[i].z)}
             {#if g}<circle cx={g[0]} cy={g[1]} r={px * 2} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} opacity-60" />{/if}
+            {@const vec = show.vectors ? vectors(i) : null}
+            {#if vec}
+              {#if vec.nose}<path d={vec.nose} fill="none" class="stroke-foreground/80" stroke-width={px * 1.5} stroke-dasharray="{px * 4} {px * 3}" stroke-linecap="round" />{/if}
+              <path d={vec.vel} fill="none" class={TEAM_STROKE[t.team] || "stroke-muted-foreground"} stroke-width={px * 2} stroke-linecap="round" />
+              {#if vec.head}<path d={vec.head} class={TEAM_FILL[t.team] || "fill-muted-foreground"} />{/if}
+            {/if}
             {@const shape = planeShape(i)}
             {#if shape}
               {#each [shape.section, shape.side] as pts, m (m)}
@@ -555,10 +631,10 @@
               <polygon points={shape.body} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.2} stroke-linejoin="round" />
               <polygon points={shape.fin} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px} stroke-linejoin="round" />
             {:else}
-              <circle cx={q[0]} cy={q[1]} r={px * 5} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.5} />
+              <circle cx={q[0]} cy={q[1]} r={px * 5 * planeScale} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.5} />
             {/if}
             {@const far = riding && i !== followed ? distanceLabel(now[i], now[followed]) : ""}
-            <text x={q[0] + px * 12} y={q[1] + px * 4} font-size={px * 13} class="fill-foreground font-semibold">{nameOf(t)}{far}</text>
+            <text x={q[0] + px * (2 + 10 * planeScale)} y={q[1] + px * 4} font-size={px * 13} class="fill-foreground font-semibold">{nameOf(t)}{far}</text>
           {/if}
         {/each}
         {#if riding}
@@ -594,105 +670,134 @@
       {/if}
       <span class="pointer-events-none absolute bottom-2 left-2 text-label text-muted-foreground">{`网格 ${gridKm} km`}</span>
     </div>
-    <div class="space-y-2">
-      <div class="flex items-center gap-2">
+    <!-- playing: under the picture, as wide as it -->
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div class="flex min-w-[14rem] flex-1 items-center gap-2">
         <button type="button" class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border hover:bg-muted" onclick={toggle} aria-label={playing ? "暂停" : "播放"}>
           {#if playing}<PauseIcon class="h-4 w-4" />{:else}<PlayIcon class="h-4 w-4" />{/if}
         </button>
         <input type="range" min="0" max={end} step="0.25" bind:value={at} class="min-w-0 flex-1 accent-primary" aria-label="时间" />
-        <span class="num w-11 shrink-0 text-right text-small text-muted-foreground">{clockLabel(at)}</span>
+        <span class="num shrink-0 text-right text-small text-muted-foreground">{`${clockLabel(at)} / ${clockLabel(end)}`}</span>
       </div>
-      <div class="flex flex-wrap items-center gap-1 text-small">
-        <span class="text-muted-foreground">视角</span>
-        {#each [["angled", "斜视"], ["side", "侧视"], ["top", "俯视"]] as [key, label] (key)}
-          <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={() => preset(key)}>{label}</button>
-        {/each}
+      <div class="flex items-center gap-2 text-small" role="group" aria-label="播放速度">
+        <span class="text-muted-foreground">倍速</span>
+        <div class={GROUP}>
+          {#each RATES as k (k)}
+            <button type="button" class="{SEG} {rate === k ? SEG_ON : SEG_OFF}" aria-pressed={rate === k} onclick={() => (rate = k)}>{`${k}×`}</button>
+          {/each}
+        </div>
       </div>
-      <div class="flex flex-wrap items-center gap-1 text-small">
-        <span class="text-muted-foreground">高度放大</span>
-        {#each [1, 2, 4] as k (k)}
-          <button
-            type="button"
-            class="cursor-pointer rounded-md border px-2 py-0.5 hover:bg-muted {stretch === k ? 'border-primary text-foreground' : 'border-border text-muted-foreground'}"
-            aria-pressed={stretch === k}
-            onclick={() => (stretch = k)}>{`×${k}`}</button
-          >
-        {/each}
-      </div>
-      <div class="flex flex-wrap items-center gap-1 text-small">
-        <span class="text-muted-foreground">播放速度</span>
-        {#each RATES as k (k)}
-          <button
-            type="button"
-            class="cursor-pointer rounded-md border px-2 py-0.5 hover:bg-muted {rate === k ? 'border-primary text-foreground' : 'border-border text-muted-foreground'}"
-            aria-pressed={rate === k}
-            onclick={() => (rate = k)}>{`${k}×`}</button
-          >
-        {/each}
-      </div>
-      {#if rounds.length > 1}
-        <div class="space-y-1 text-small">
-          <div class="flex flex-wrap items-center gap-1">
-            <span class="text-muted-foreground">{`回合（${rounds.length}）`}</span>
-            {#each [["all", "全部"], ["current", "当前回合"]] as [key, label] (key)}
-              <button
-                type="button"
-                class="cursor-pointer rounded-md border px-2 py-0.5 hover:bg-muted {roundMode === key ? 'border-primary text-foreground' : 'border-border text-muted-foreground'}"
-                aria-pressed={roundMode === key}
-                onclick={() => ((roundMode = key), (picked = []))}>{label}</button
-              >
+    </div>
+    </div>
+    <aside class="space-y-3 text-small">
+      <section class="space-y-1.5">
+        <h3 class="text-label font-semibold uppercase tracking-wide text-muted-foreground">镜头</h3>
+        <div class="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5">
+          <span class="text-muted-foreground">视角</span>
+          <div class={GROUP}>
+            {#each [["angled", "斜视"], ["side", "侧视"], ["top", "俯视"]] as [key, label] (key)}
+              <button type="button" class="{SEG} {SEG_OFF}" onclick={() => preset(key)}>{label}</button>
             {/each}
+          </div>
+          <span class="text-muted-foreground">高度放大</span>
+          <div class={GROUP}>
+            {#each [1, 2, 4] as k (k)}
+              <button type="button" class="{SEG} {stretch === k ? SEG_ON : SEG_OFF}" aria-pressed={stretch === k} onclick={() => (stretch = k)}>{`×${k}`}</button>
+            {/each}
+          </div>
+          <span class="text-muted-foreground">跟随</span>
+          <select class="field-compact w-full" value={follow} onchange={(e) => followTrack(e.currentTarget.value)} aria-label="视角跟随">
+            <option value="">不跟随</option>
+            {#each tracks as t (keyOf(t))}<option value={keyOf(t)}>{nameOf(t)}</option>{/each}
+          </select>
+        </div>
+        {#if follow}
+          <div class="space-y-1 rounded-md border border-border/60 p-2">
+            <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" bind:checked={chase} class="accent-primary" />第一人称视角</label>
+            {#if chase}
+              {#if hasView}
+                <label class="flex cursor-pointer items-center gap-1.5" title="玩家在游戏里的镜头朝向：录制者本人的，观战录像里每位选手的"><input type="checkbox" bind:checked={playerView} class="accent-primary" />跟随玩家镜头</label>
+              {/if}
+              <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到第一人称视角</button>
+            {:else}
+              <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
+            {/if}
+          </div>
+        {/if}
+      </section>
+      <section class="space-y-1.5">
+        <h3 class="text-label font-semibold uppercase tracking-wide text-muted-foreground">显示</h3>
+        <label class="flex cursor-pointer items-center gap-1.5" title="最近一段航迹每 2 秒一条竖线落到地面，地面上画出航迹的投影"><input type="checkbox" bind:checked={show.drops} class="accent-primary" />航迹到地面的连线</label>
+        <label class="flex cursor-pointer items-center gap-1.5" title="实线箭头是速度方向（越快越长），虚线是机头指向"><input type="checkbox" bind:checked={show.vectors} class="accent-primary" />速度矢量和机头指向</label>
+        <label class="flex items-center gap-2">
+          <span class="shrink-0 text-muted-foreground">模型大小</span>
+          <input type="range" min="0.5" max="4" step="0.25" bind:value={planeScale} class="min-w-0 flex-1 accent-primary" />
+          <span class="num w-9 shrink-0 text-right text-muted-foreground">{`×${planeScale}`}</span>
+        </label>
+      </section>
+      {#if rounds.length > 1}
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-label font-semibold uppercase tracking-wide text-muted-foreground">{`回合（${rounds.length}）`}</h3>
+            <div class={GROUP}>
+              {#each [["all", "全部"], ["current", "当前回合"]] as [key, label] (key)}
+                <button
+                  type="button"
+                  class="{SEG} {roundMode === key ? SEG_ON : SEG_OFF}"
+                  aria-pressed={roundMode === key}
+                  onclick={() => {
+                    roundMode = key;
+                    picked = [];
+                  }}>{label}</button
+                >
+              {/each}
+            </div>
           </div>
           <div class="flex flex-wrap gap-1">
             {#each rounds as r (r.n)}
-              {@const on = roundMode === "pick" ? picked.includes(r.n) : roundMode === "current" && roundAt(at)?.n === r.n}
+              {@const on = roundMode === "pick" && picked.includes(r.n)}
               <button
                 type="button"
-                class="num cursor-pointer rounded-md border px-1.5 py-0.5 hover:bg-muted {on ? 'border-primary text-foreground' : 'border-border text-muted-foreground'}"
-                aria-pressed={roundMode === "pick" && picked.includes(r.n)}
+                class="num min-w-7 cursor-pointer rounded-md border px-1.5 py-0.5 {on ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:bg-muted'}"
+                aria-pressed={on}
                 title={`${clockLabel(r.start)}–${clockLabel(r.end)} · 击杀 ${roundKills(r)}`}
                 onclick={() => pickRound(r.n)}>{r.n}</button
               >
             {/each}
           </div>
           <p class="text-label text-muted-foreground">点编号只看这几个回合（可多选），再点一次取消。</p>
-        </div>
+        </section>
       {/if}
-      <div class="flex flex-wrap items-center gap-1 text-small">
-        <span class="text-muted-foreground">视角跟随</span>
-        <select class="field-compact max-w-[9rem]" value={follow} onchange={(e) => followTrack(e.currentTarget.value)} aria-label="视角跟随">
-          <option value="">不跟随</option>
-          {#each tracks as t (keyOf(t))}<option value={keyOf(t)}>{nameOf(t)}</option>{/each}
-        </select>
-        {#if follow}
-          <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={chase} class="accent-primary" />第一人称视角</label>
-          {#if chase}
-            <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到第一人称视角</button>
-            {#if hasView}
-              <label class="flex cursor-pointer items-center gap-1 text-muted-foreground" title="玩家在游戏里的镜头朝向：录制者本人的，观战录像里每位选手的"><input type="checkbox" bind:checked={playerView} class="accent-primary" />跟随玩家镜头</label>
-            {/if}
-          {:else}
-            <label class="flex cursor-pointer items-center gap-1 text-muted-foreground"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
-          {/if}
-        {/if}
-      </div>
-      <ul class="space-y-1 text-small">
-        {#each tracks as t, i (t.id ?? `s${t.slot}`)}
-          <li class="flex items-baseline justify-between gap-2">
-            <span class="truncate font-semibold {TEAM_TEXT[t.team] || 'text-foreground'}">{nameOf(t)}</span>
-            {#if now[i]}
-              {@const metres = Math.round(now[i].alt)}
-              {@const kmh = now[i].speed != null ? Math.round(now[i].speed) : null}
-              <span class="num shrink-0 text-muted-foreground">{`${metres} 米`}{kmh != null ? ` · ${kmh} km/h` : ""}</span>
-            {:else}
-              <span class="shrink-0 text-muted-foreground">不在空中</span>
-            {/if}
-          </li>
-          {@const ctl = now[i] ? controlsLabel(controlsAt(t.controls, at)) : ""}
-          {#if ctl}<li class="-mt-1 text-right text-label text-muted-foreground">{ctl}</li>{/if}
-        {/each}
-      </ul>
-      <p class="text-label text-muted-foreground">虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置，机头前的黄色短线是机炮在开火，细虚线和白点是飞行中的导弹（旁边是型号和离最近敌机的距离，型号从击杀记录认出，认不出就写「导弹」）。点击下面时间线里的一条击杀可以跳到那一刻。</p>
-    </div>
+      <section class="space-y-1.5">
+        <h3 class="text-label font-semibold uppercase tracking-wide text-muted-foreground">飞机</h3>
+        <ul class="space-y-1">
+          {#each tracks as t, i (t.id ?? `s${t.slot}`)}
+            {@const ctl = now[i] ? controlsLabel(controlsAt(t.controls, at)) : ""}
+            {@const vec = show.vectors && now[i] ? vectors(i) : null}
+            <li class="rounded-md border border-border/60 px-2 py-1">
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="truncate font-semibold {TEAM_TEXT[t.team] || 'text-foreground'}">{nameOf(t)}</span>
+                {#if now[i]}
+                  {@const kmh = now[i].speed != null ? Math.round(now[i].speed) : null}
+                  <span class="num shrink-0 text-muted-foreground">{`${Math.round(now[i].alt)} 米`}{kmh != null ? ` · ${kmh} km/h` : ""}</span>
+                {:else}
+                  <span class="shrink-0 text-muted-foreground">不在空中</span>
+                {/if}
+              </div>
+              {#if ctl || vec?.angle != null}
+                <div class="flex justify-between gap-2 text-label text-muted-foreground">
+                  <span class="num">{vec?.angle != null ? `机头与速度夹角 ${vec.angle}°` : ""}</span>
+                  <span>{ctl}</span>
+                </div>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+      <details class="text-label text-muted-foreground">
+        <summary class="cursor-pointer select-none">图例</summary>
+        <p class="mt-1">虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置，机头前的黄色短线是机炮在开火，细虚线和白点是飞行中的导弹（旁边是型号和离最近敌机的距离，型号从击杀记录认出，认不出就写「导弹」）。打开「速度矢量和机头指向」后，实线箭头是速度方向，虚线是机头指向。点击下面时间线里的一条击杀可以跳到那一刻。</p>
+      </details>
+    </aside>
   </div>
 </section>
