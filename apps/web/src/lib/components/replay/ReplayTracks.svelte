@@ -17,7 +17,7 @@
   // distance). Paths and moving aircraft follow curves between samples
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, untrack } from "svelte";
-  import { clockLabel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
+  import { clockLabel, controlsAt, controlsLabel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -449,6 +449,14 @@
         <button type="button" class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-card/80 hover:bg-muted" onclick={() => zoomBy(1.25)} aria-label="放大"><ZoomInIcon class="h-3.5 w-3.5" /></button>
         <button type="button" class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-card/80 hover:bg-muted" onclick={() => zoomBy(0.8)} aria-label="缩小"><ZoomOutIcon class="h-3.5 w-3.5" /></button>
       </div>
+      {#if riding}
+        {@const me = now[followed]}
+        {@const ctl = controlsLabel(controlsAt(tracks[followed].controls, at))}
+        <div class="num pointer-events-none absolute bottom-2 right-2 rounded-md bg-card/80 px-2 py-1 text-right text-small text-foreground">
+          <div>{`${Math.round(me.speed ?? 0)} km/h · ${Math.round(me.alt)} 米`}</div>
+          {#if ctl}<div class="text-muted-foreground">{ctl}</div>{/if}
+        </div>
+      {/if}
       <span class="pointer-events-none absolute bottom-2 left-2 text-label text-muted-foreground">{`网格 ${gridKm} km`}</span>
     </div>
     <div class="space-y-2">
@@ -542,6 +550,8 @@
               <span class="shrink-0 text-muted-foreground">不在空中</span>
             {/if}
           </li>
+          {@const ctl = now[i] ? controlsLabel(controlsAt(t.controls, at)) : ""}
+          {#if ctl}<li class="-mt-1 text-right text-label text-muted-foreground">{ctl}</li>{/if}
         {/each}
       </ul>
       <p class="text-label text-muted-foreground">虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置。点击下面时间线里的一条击杀可以跳到那一刻。</p>

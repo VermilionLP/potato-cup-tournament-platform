@@ -309,3 +309,28 @@ export function smoothPiece(piece, step = 0.25) {
   }
   return out;
 }
+
+/**
+ * An aircraft's flaps and airbrake at `t` from a track's `controls`
+ * ([[t, flaps, airbrake]] where they change, 0–15): { flaps, airbrake } in
+ * per cent, or null without data.
+ */
+export function controlsAt(controls, t) {
+  if (!controls?.length) return null;
+  let hit = null;
+  let lo = 0;
+  let hi = controls.length - 1;
+  if (t < controls[0][0]) return { flaps: 0, airbrake: 0 };
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (controls[mid][0] <= t) (hit = controls[mid]), (lo = mid + 1);
+    else hi = mid - 1;
+  }
+  return { flaps: Math.round((hit[1] / 15) * 100), airbrake: Math.round((hit[2] / 15) * 100) };
+}
+
+/** "襟翼 20% · 减速板 100%" (the parts that are out), or "". */
+export function controlsLabel(c) {
+  if (!c) return "";
+  return [c.flaps ? `襟翼 ${c.flaps}%` : "", c.airbrake ? `减速板 ${c.airbrake}%` : ""].filter(Boolean).join(" · ");
+}

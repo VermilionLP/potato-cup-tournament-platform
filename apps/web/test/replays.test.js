@@ -123,3 +123,15 @@ test("trackAt / smoothPiece: curves through the samples", async () => {
   assert.equal(dense.length, 8 * 4 + 1);
   assert.deepEqual(dense[4], circle[1]);
 });
+
+test("controlsAt / controlsLabel: flaps and airbrake at a moment", async () => {
+  const { controlsAt, controlsLabel } = await import("../src/lib/replays.js");
+  const c = [[30, 0, 0], [121, 3, 0], [151, 0, 0], [181.5, 0, 15], [211, 0, 0]];
+  assert.equal(controlsAt(undefined, 50), null);
+  assert.deepEqual(controlsAt(c, 10), { flaps: 0, airbrake: 0 });
+  assert.deepEqual(controlsAt(c, 130), { flaps: 20, airbrake: 0 });
+  assert.deepEqual(controlsAt(c, 200), { flaps: 0, airbrake: 100 });
+  assert.equal(controlsLabel(controlsAt(c, 130)), "襟翼 20%");
+  assert.equal(controlsLabel(controlsAt(c, 200)), "减速板 100%");
+  assert.equal(controlsLabel(controlsAt(c, 300)), "");
+});

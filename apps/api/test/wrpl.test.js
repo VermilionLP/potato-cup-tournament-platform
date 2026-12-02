@@ -188,8 +188,8 @@ const flight = Array.from({ length: 240 }, (_, i) => {
 
 test('flight state: positions per slot, paths per player, sent compactly', () => {
   assert.deepEqual(readFlight(flightPacket([{ slot: 7, pos: [1.5, 2, -3] }, { slot: 9, pos: [4, 5, 6], weapons: [3] }])), [
-    { slot: 7, pos: [1.5, 2, -3], ammo: [] },
-    { slot: 9, pos: [4, 5, 6], ammo: [1] },
+    { slot: 7, pos: [1.5, 2, -3], ammo: [], flaps: 0, airbrake: 0 },
+    { slot: 9, pos: [4, 5, 6], ammo: [1], flaps: 0, airbrake: 0 },
   ]);
   assert.throws(() => readFlight(flightPacket([{ slot: 7, pos: [1, 2, 3] }]).subarray(0, 10)), ReplayError);
 
@@ -197,7 +197,7 @@ test('flight state: positions per slot, paths per player, sent compactly', () =>
   const stream = killStream(duelKills, flight, hits);
   const kept = eventPackets(stream);
   const flights = [];
-  readPackets(kept, (p) => p.type === 0x60 && flights.push(p));
+  readPackets(kept, (p) => p.type === 0x61 && flights.push(p));
   readPackets(kept, (p) => assert.notEqual(p.type, 2, 'flight packets are sent as what was read of them'));
   assert.equal(flights.filter((p) => p.time < 90).length, 240, 'every sample when they fit');
   assert.ok(flights[1].data.length < 40, `compact: ${flights[1].data.length} bytes for two aircraft`);
@@ -216,6 +216,21 @@ test('flight state: positions per slot, paths per player, sent compactly', () =>
   const only = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: killStream([], flight.slice(0, 8)) });
   assert.equal(only.kills, undefined);
   assert.deepEqual(only.tracks.map((t) => [t.slot, t.team]), [[3, null], [4, null]]);
+});
+
+test('flaps and airbrake: read per aircraft, kept at changes, one-sample flickers ignored', () => {
+  assert.deepEqual(readFlight(flightPacket([{ slot: 7, pos: [1, 2, 3], flaps: 3, airbrake: 15 }]))[0], { slot: 7, pos: [1, 2, 3], ammo: [], flaps: 3, airbrake: 15 });
+  const flight = [];
+  for (let t = 30; t <= 60; t += 0.5) {
+    const flaps = t >= 40 && t < 50 ? 3 : t === 55 ? 15 : 0; // 55: a one-sample flicker
+    flight.push({ time: t, aircraft: [{ slot: 5, pos: [100 * t, 3000, 0], flaps, airbrake: t >= 45 && t < 48 ? 15 : 0 }, { slot: 6, pos: [0, 1000, 100 * t] }] });
+  }
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: eventPackets(killStream([], flight)) });
+  const five = s.tracks.find((t) => t.slot === 5);
+  assert.deepEqual(five.controls, [[30, 0, 0], [40, 3, 0], [45, 3, 15], [48, 3, 0], [50, 0, 0]], 'the time each move began, from the start');
+  assert.equal(s.tracks.find((t) => t.slot === 6).controls, undefined, 'nothing moved: no controls');
 });
 
 test('flight paths: a shot-down aircraft falling is left out up to its respawn', () => {

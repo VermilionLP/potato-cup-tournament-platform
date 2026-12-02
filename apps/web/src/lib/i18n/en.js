@@ -3166,6 +3166,8 @@ export default {
   "侧视": "Side",
   "俯视": "Top",
   "播放速度": "Playback speed",
+  "襟翼 {0}%": "Flaps {0}%",
+  "减速板 {0}%": "Airbrake {0}%",
   "机尾视角（像游戏里）": "Tail camera (as in the game)",
   "回到机尾": "Back to the tail",
   "开火与命中": "Shots and hits",
