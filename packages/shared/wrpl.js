@@ -528,6 +528,10 @@ const PKT_TRACK3 = 0x63;
 // u16 points, then per point u16 hundredths of a second after the packet's
 // time and f32 x, altitude, z.
 const PKT_WEAPON = 0x62;
+// The same with 3 bytes after the kind: which entity it was made as (see
+// `ecsWeapon`; 0 0 0 when not known).
+const PKT_WEAPON2 = 0x65;
+const PKT_ECS = 6;
 const SIG_KILL = 0x00025858;
 const SIG_AWARD = 0x0002582d;
 const MAX_HIT_BYTES = 16; // what is kept of a hit packet
@@ -691,8 +695,14 @@ export function eventPackets(stream) {
   const flight = [];
   const weapons = new Map(); // id → { kind, pts: [[t, x, alt, z]] }
   const camera = [];
+  const made = []; // [time, entity] of weapons made (type 6 packets)
   readPackets(stream, (pk) => {
     if (pk.type === PKT_FLIGHT) flight.push(pk);
+    if (pk.type === PKT_ECS) {
+      const e = ecsWeapon(pk.data);
+      if (e) made.push([pk.time, e]);
+      return;
+    }
     if (pk.type !== PKT_MPI) return;
     const view = readCamera(pk.data);
     if (view) {
@@ -751,9 +761,9 @@ export function eventPackets(stream) {
   let room = MAX_WEAPON_BYTES;
   for (const [id, w] of [...weapons].sort((a, b) => a[1].pts[0][0] - b[1].pts[0][0])) {
     if (w.pts.length < 2) continue; // seen once: nothing to draw
-    const data = weaponData(id, w);
+    const data = weaponData(id, w, madeAs(made, w.pts[0][0]));
     if ((room -= data.length + 10) < 0) break;
-    kept.push({ type: PKT_WEAPON, time: w.pts[0][0], data });
+    kept.push({ type: PKT_WEAPON2, time: w.pts[0][0], data });
   }
   const looked = cameraOf(camera, read.flatMap((r) => r.aircraft.map((a) => ({ time: r.time, slot: a.slot, euler: a.euler }))));
   for (const c of looked) kept.push({ type: PKT_CAMERA, time: c.views[0][0], data: cameraData(c, Math.floor(MAX_CAMERA_BYTES / looked.length)) });
@@ -826,7 +836,7 @@ export function streamEvents(stream) {
       if (c) cameras.push(c);
       return;
     }
-    if (pk.type === PKT_WEAPON) {
+    if (pk.type === PKT_WEAPON || pk.type === PKT_WEAPON2) {
       const w = readWeaponData(pk);
       if (w) weapons.push(w);
       return;
@@ -961,7 +971,14 @@ export function addKills(summary, events) {
     });
   }
   if (events.weapons?.length) {
-    summary.weapons = weaponsOf(events.weapons, events.flight || []).map(({ slot, kind, points }) => ({ by: slot == null || kslot(slot) == null ? null : who(kslot(slot)), kind, points }));
+    const list = weaponsOf(events.weapons, events.flight || []);
+    const names = missileNames(list, flightKills, events.flight || []);
+    summary.weapons = list.map(({ slot, kind, points }, i) => {
+      /** @type {Record<string, any>} */
+      const w = { by: slot == null || kslot(slot) == null ? null : who(kslot(slot)), kind, points };
+      if (names[i]) w.name = names[i];
+      return w;
+    });
   }
   if (!events.kills.length) return summary;
   summary.kills = events.kills.map((k) => ({
@@ -1112,17 +1129,20 @@ export function readWeapons(data) {
   return out;
 }
 
-/** A weapon's samples as a PKT_WEAPON packet's data. */
-function weaponData(id, w) {
+/** A weapon's samples as a PKT_WEAPON2 packet's data (`entity`: 3 bytes, see `ecsWeapon`). */
+function weaponData(id, w, entity = 0) {
   const t0 = w.pts[0][0];
   const pts = w.pts.filter((p) => p[0] - t0 < 655);
-  const out = new Uint8Array(7 + pts.length * 14);
+  const out = new Uint8Array(10 + pts.length * 14);
   const v = viewOf(out);
   v.setUint32(0, id >>> 0, true);
   out[4] = w.kind;
-  v.setUint16(5, pts.length, true);
+  out[5] = (entity >>> 16) & 0xff;
+  out[6] = (entity >>> 8) & 0xff;
+  out[7] = entity & 0xff;
+  v.setUint16(8, pts.length, true);
   pts.forEach(([t, x, alt, z], i) => {
-    const q = 7 + i * 14;
+    const q = 10 + i * 14;
     v.setUint16(q, Math.round((t - t0) * 100), true);
     v.setFloat32(q + 2, x, true);
     v.setFloat32(q + 6, alt, true);
@@ -1131,18 +1151,48 @@ function weaponData(id, w) {
   return out;
 }
 
-/** A PKT_WEAPON packet → { id, kind, pts: [[t, x, altitude, z]] } or null. */
-function readWeaponData({ time, data }) {
-  if (data.length < 7) return null;
+/** A PKT_WEAPON(2) packet → { id, kind, entity (0: not known), pts: [[t, x, altitude, z]] } or null. */
+function readWeaponData({ type, time, data }) {
+  const head = type === PKT_WEAPON2 ? 10 : 7;
+  if (data.length < head) return null;
   const v = viewOf(data);
-  const n = v.getUint16(5, true);
-  if (data.length < 7 + n * 14) return null;
+  const n = v.getUint16(head - 2, true);
+  if (data.length < head + n * 14) return null;
   const pts = [];
   for (let i = 0; i < n; i++) {
-    const q = 7 + i * 14;
+    const q = head + i * 14;
     pts.push([time + v.getUint16(q, true) / 100, v.getFloat32(q + 2, true), v.getFloat32(q + 6, true), v.getFloat32(q + 10, true)]);
   }
-  return { id: v.getUint32(0, true), kind: data[4], pts };
+  const entity = type === PKT_WEAPON2 ? (data[5] << 16) | (data[6] << 8) | data[7] : 0;
+  return { id: v.getUint32(0, true), kind: data[4], entity, pts };
+}
+
+// Type 6 packets are the game's entities being made (net ECS, which
+// WrplReplayParser reads with the game's templates; not ported). A missile
+// leaving its aircraft is one of 150–400 bytes: 00 24, its id, then two
+// bytes for its template, 05 or 06, 00 02 00 and a byte that, in an F-15J
+// duel, told the AIM-120A (02) from the AAM-4 (03): the same 3 bytes, the
+// same missile. Which name goes with them is learnt from the kills
+// (`missileNames`), since the templates are not read.
+
+/** A type 6 packet → a weapon entity's 3 bytes (template and the byte after 00 02 00) as a number, or 0. */
+function ecsWeapon(data) {
+  const d = bytesOf(data);
+  if (d.length < 150 || d.length > 400 || d[0] !== 0 || d[1] !== 0x24) return 0;
+  for (let i = 3; i <= 8; i++) {
+    if ((d[i + 2] === 5 || d[i + 2] === 6) && d[i + 3] === 0 && d[i + 4] === 2 && d[i + 5] === 0) return (d[i] << 16) | (d[i + 1] << 8) | d[i + 6];
+  }
+  return 0;
+}
+
+/** The entity made just before a weapon was first seen at `t` ([[time, entity]] in order), or 0. */
+function madeAs(made, t) {
+  let e = 0;
+  for (const [time, entity] of made) {
+    if (time > t + 0.05) break;
+    if (time >= t - 0.3) e = entity;
+  }
+  return e;
 }
 
 function skipSensor(bs) {
@@ -1325,6 +1375,42 @@ function attitudesOf(flight, slot) {
   return out.length > 1 ? out : null;
 }
 
+const KILL_REACH = 300; // metres from the victim a missile ends at its kill
+
+/**
+ * Which missile each of `list` (weaponsOf's, with `entity`) was, as the
+ * game names them in kills ("us_aim_120a_default"), or null: a missile
+ * that ends within 1.5 s and KILL_REACH metres of a kill is the weapon the
+ * kill names, and others made as the same entity (see `ecsWeapon`) are
+ * the same missile (unless kills disagree on it). `kills` with victims as
+ * flight slots.
+ */
+function missileNames(list, kills, flight) {
+  const names = list.map(() => null);
+  const byEntity = new Map();
+  for (const k of kills) {
+    if (!k.weapon || k.victim == null) continue;
+    let best = null;
+    list.forEach((w, i) => {
+      const end = w.points[w.points.length - 1];
+      const dt = Math.abs(end[0] - k.time);
+      if (dt > 1.5) return;
+      let near = Infinity;
+      for (const f of flight) {
+        if (f.slot !== k.victim || Math.abs(f.time - end[0]) > 0.5) continue;
+        near = Math.min(near, Math.hypot(f.pos[0] - end[1], f.pos[2] - end[2], f.pos[1] - end[3]));
+      }
+      // a kill nobody is credited with (the victim crashed fleeing it): further off
+      if (near <= (k.killer == null ? KILL_REACH * 5 : KILL_REACH) && (!best || dt < best[1])) best = [i, dt];
+    });
+    if (!best) continue;
+    names[best[0]] = k.weapon;
+    const e = list[best[0]].entity;
+    if (e) byEntity.set(e, byEntity.has(e) && byEntity.get(e) !== k.weapon ? '' : k.weapon);
+  }
+  return names.map((n, i) => n || byEntity.get(list[i].entity) || null);
+}
+
 const GUN_ROUNDS = 20; // more rounds than this at some point: a gun, not missiles or bombs
 
 /** Per slot, which of its weapons are guns (Set of indexes). */
@@ -1393,7 +1479,7 @@ function weaponsOf(weapons, flight) {
       if (d < best) [best, slot] = [d, flight[i].slot];
     }
     const points = simplify(w.pts.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1]), Math.round(q[3]), Math.round(q[2])]), WEAPON_TOLERANCE);
-    return { slot, kind: w.kind, points };
+    return { slot, kind: w.kind, entity: w.entity || 0, points };
   });
 }
 

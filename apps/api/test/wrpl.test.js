@@ -253,7 +253,7 @@ test('weapons in flight: missiles read, kept, and put to who launched them; guns
   const header = readReplayHeader(file);
   const kept = eventPackets(killStream(duelKills, air, [], weapons));
   let n = 0;
-  readPackets(kept, (p) => p.type === 0x62 && n++);
+  readPackets(kept, (p) => p.type === 0x65 && n++);
   assert.equal(n, 2, 'one packet a weapon');
   const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: kept });
   assert.equal(s.weapons.length, 2);
@@ -267,6 +267,25 @@ test('weapons in flight: missiles read, kept, and put to who launched them; guns
   assert.equal(alpha.shots, undefined, 'a missile is not a round fired');
   assert.equal(alpha.firing, undefined);
   assert.deepEqual(bravo.firing, [[30.75, 50], [70.75, 75]], 'when the guns fired (a round a second here)');
+});
+
+test('missiles named from the kills: the one that killed, and others made as the same entity', () => {
+  const air = [];
+  for (let t = 30; t <= 70; t += 0.25) air.push({ time: t, aircraft: [{ slot: 3, pos: [0, 3000, 0] }, { slot: 4, pos: [-5000, 3000, 0] }] });
+  const weapons = [];
+  // missile 7 (AAM-4 entity) flies from slot 4 into slot 3 by 45 s; 8 (same entity) and 9 (another) miss
+  const fly = (id, from, to, z) => {
+    for (let t = from; t <= to; t += 0.25) weapons.push({ time: t, list: [{ id, pos: [-5000 + ((t - from) / (to - from)) * 5000, 3000, z] }] });
+  };
+  fly(7, 40, 45, 0);
+  fly(8, 50, 55, 2000);
+  fly(9, 60, 65, 2000);
+  const made = [{ time: 39.95, entity: [0xec, 0x01, 3] }, { time: 49.95, entity: [0xec, 0x01, 3] }, { time: 59.95, entity: [0xec, 0x01, 2] }];
+  const kills = [{ time: 45.1, killer: 4, victim: 3, team: 1, vehicle: 'f_15j_kai', weapon: 'jp_aam4', killerId: 42001 }];
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: eventPackets(killStream(kills, air, [], weapons.sort((a, b) => a.time - b.time), [], made)) });
+  assert.deepEqual(s.weapons.map((w) => w.name ?? null), ['jp_aam4', 'jp_aam4', null]);
 });
 
 test('attitude: the replay\'s heading, pitch and bank, kept where they move', () => {
