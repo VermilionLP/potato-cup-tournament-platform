@@ -772,3 +772,110 @@ export function cameraAt(list, t) {
   if (t < list[hi][0] && list[hi][0] - list[lo][0] > 1.5) return null;
   return attitudeAt(list, t);
 }
+
+// Duel geometry: how two aircraft stood against each other over time.
+
+/** A track's points split into pieces (runs without a break). */
+export function piecesOf(points = []) {
+  const out = [];
+  let cur = [];
+  for (const p of points) {
+    if (p) cur.push(p);
+    else if (cur.length) (out.push(cur), (cur = []));
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+/** Where a track (its pieces) is at `t`, as `trackAt`, or null. */
+export function pieceAt(pieces, t, grace = 0) {
+  for (const piece of pieces) {
+    const p = trackAt(piece, t, grace);
+    if (p) return p;
+  }
+  return null;
+}
+
+const DEG = 180 / Math.PI;
+/** The angle (degrees, 0–180) between two vectors, or null if either is ~0. */
+function angleBetween(a, b) {
+  const la = Math.hypot(...a);
+  const lb = Math.hypot(...b);
+  if (!(la > 1e-6 && lb > 1e-6)) return null;
+  const c = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb);
+  return Math.acos(Math.max(-1, Math.min(1, c))) * DEG;
+}
+
+/**
+ * Who is on whose tail: A is offensive when its flight path points within
+ * `OFFENSIVE.nose` degrees of B (`ata`) and it is behind B, within
+ * `OFFENSIVE.tail` degrees of B's tail (`aot`); B the other way round;
+ * else neutral.
+ */
+export const OFFENSIVE = { nose: 60, tail: 90 };
+
+/**
+ * Two aircraft against each other, every `step` seconds while both fly:
+ * [{ t, range (m), closure (km/h, + closing), alt (m, A's height over B),
+ *  a: { ata, aot }, b: { ata, aot }, side (1: A on B's tail, -1: B on A's,
+ *  0: neutral) }]. `ata` is how far (degrees) the aircraft's flight path
+ * points off the line to the other (0: straight at it); `aot` is how far
+ * it is off the other's tail (0: right behind it, 180: head on). Both from
+ * the paths' velocities, which is where the aircraft is going (its nose
+ * differs by the angle of attack).
+ */
+export function duelSeries(trackA, trackB, step = 0.5) {
+  const pa = piecesOf(trackA?.points);
+  const pb = piecesOf(trackB?.points);
+  if (!pa.length || !pb.length) return [];
+  const from = Math.max(pa[0][0][0], pb[0][0][0]);
+  const lastOf = (ps) => ps[ps.length - 1][ps[ps.length - 1].length - 1][0];
+  const to = Math.min(lastOf(pa), lastOf(pb));
+  const out = [];
+  for (let t = Math.ceil(from / step) * step; t <= to; t += step) {
+    const a = pieceAt(pa, t);
+    const b = pieceAt(pb, t);
+    if (!a || !b) continue;
+    const los = [b.x - a.x, b.alt - a.alt, b.z - a.z]; // A → B
+    const range = Math.hypot(...los);
+    const va = [a.vx, a.valt, a.vz];
+    const vb = [b.vx, b.valt, b.vz];
+    const rel = [vb[0] - va[0], vb[1] - va[1], vb[2] - va[2]];
+    const closure = range > 1 ? (-(rel[0] * los[0] + rel[1] * los[1] + rel[2] * los[2]) / range) * 3.6 : 0;
+    const back = los.map((c) => -c);
+    const ata = (v, l) => angleBetween(v, l);
+    // off the other's tail: the other's velocity against the line to it
+    const aA = { ata: ata(va, los), aot: angleBetween(vb, los) };
+    const aB = { ata: ata(vb, back), aot: angleBetween(va, back) };
+    const on = (s) => s.ata != null && s.aot != null && s.ata < OFFENSIVE.nose && s.aot < OFFENSIVE.tail;
+    const side = on(aA) ? 1 : on(aB) ? -1 : 0;
+    out.push({ t: Math.round(t * 100) / 100, range, closure, alt: a.alt - b.alt, a: aA, b: aB, side });
+  }
+  return out;
+}
+
+/**
+ * Totals over a duel series: seconds each side was offensive and neutral,
+ * the closest range and when.
+ */
+export function duelTotals(series, step = 0.5) {
+  const out = { a: 0, b: 0, neutral: 0, minRange: null, minAt: null };
+  for (const s of series) {
+    if (s.side === 1) out.a += step;
+    else if (s.side === -1) out.b += step;
+    else out.neutral += step;
+    if (out.minRange == null || s.range < out.minRange) (out.minRange = s.range), (out.minAt = s.t);
+  }
+  return out;
+}
+
+/**
+ * The pair a duel view starts with: the first two tracks with paths on
+ * different teams (else the first two), as indexes, or null.
+ */
+export function duelPair(tracks = []) {
+  const flying = tracks.map((t, i) => ((t.points || []).some(Boolean) ? i : -1)).filter((i) => i >= 0);
+  if (flying.length < 2) return null;
+  for (const i of flying) for (const j of flying) if (j > i && tracks[i].team && tracks[j].team && tracks[i].team !== tracks[j].team) return [i, j];
+  return [flying[0], flying[1]];
+}
