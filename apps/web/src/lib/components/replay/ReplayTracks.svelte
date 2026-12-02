@@ -17,7 +17,7 @@
   // distance). Paths and moving aircraft follow curves between samples
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, untrack } from "svelte";
-  import { attitude, attitudeAt, cameraAt, clockLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
+  import { attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -308,7 +308,17 @@
         if (!head) return null;
         const past = pts.filter((q) => q[0] <= at);
         const tip = [at, head.x, head.z, head.alt];
-        return { w, all: [...past, tip], recent: [...past.filter((q) => q[0] >= at - 3), tip], head };
+        // how far the nearest aircraft of another team (its target, most likely) is
+        let near = null;
+        let best = Infinity;
+        for (let i = 0; i < tracks.length; i++) {
+          const a = now[i];
+          if (!a || (w.by && tracks[i].team === w.by.team && tracks[i].team != null)) continue;
+          const d = Math.hypot(a.x - head.x, a.z - head.z, a.alt - head.alt);
+          if (d > 30 && d < best) [best, near] = [d, a];
+        }
+        const label = (weaponLabel(w.name) || "导弹") + (near ? distanceLabel(head, near) : "");
+        return { w, all: [...past, tip], recent: [...past.filter((q) => q[0] >= at - 3), tip], head, label };
       })
       .filter(Boolean),
   );
@@ -498,7 +508,10 @@
             <polyline points={pts} fill="none" class="{cls} opacity-90" stroke-width={px * 1.8} stroke-linecap="round" />
           {/each}
           {@const h = spot(m.head.x, m.head.alt, m.head.z)}
-          {#if h}<circle cx={h[0]} cy={h[1]} r={px * 3} class="fill-foreground stroke-background" stroke-width={px} />{/if}
+          {#if h}
+            <circle cx={h[0]} cy={h[1]} r={px * 3} class="fill-foreground stroke-background" stroke-width={px} />
+            <text x={h[0] + px * 7} y={h[1] - px * 6} font-size={px * 11} class="fill-foreground stroke-background" stroke-width={px * 3} paint-order="stroke">{m.label}</text>
+          {/if}
         {/each}
         {#each tracks as t, i (t.id ?? `s${t.slot}`)}
           {#each tracer(i) as pts, j (j)}
@@ -658,7 +671,7 @@
           {#if ctl}<li class="-mt-1 text-right text-label text-muted-foreground">{ctl}</li>{/if}
         {/each}
       </ul>
-      <p class="text-label text-muted-foreground">虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置，机头前的黄色短线是机炮在开火，细虚线和白点是飞行中的导弹。点击下面时间线里的一条击杀可以跳到那一刻。</p>
+      <p class="text-label text-muted-foreground">虚线是飞机到地面的高度线，✕ 是击杀时被击毁一方的位置，机头前的黄色短线是机炮在开火，细虚线和白点是飞行中的导弹（旁边是型号和离最近敌机的距离，型号从击杀记录认出，认不出就写「导弹」）。点击下面时间线里的一条击杀可以跳到那一刻。</p>
     </div>
   </div>
 </section>

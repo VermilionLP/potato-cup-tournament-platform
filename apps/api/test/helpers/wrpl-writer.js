@@ -165,7 +165,7 @@ const u16 = (n) => [n & 0xff, n >> 8];
  * packet holding their user id, plus some noise packets:
  * kills: [{ time (s), killer: slot | null, victim: slot | null, team, vehicle, weapon, killerId }].
  */
-export function killStream(kills, flight = [], hits = [], weapons = [], cameras = []) {
+export function killStream(kills, flight = [], hits = [], weapons = [], cameras = [], made = []) {
   const packets = [];
   const push = (type, time, data) => packets.push({ type, time, data: Uint8Array.from(data) });
   push(1, 0, [0]);
@@ -176,6 +176,8 @@ export function killStream(kills, flight = [], hits = [], weapons = [], cameras 
   for (const f of flight) push(2, f.time, flightPacket(f.aircraft));
   for (const w of weapons) push(4, w.time, weaponPacket(w.list));
   for (const c of cameras) push(4, c.time, cameraPacket(c));
+  // a missile entity made (type 6, see ecsWeapon in packages/shared/wrpl.js): { time, entity: [template hi, lo, byte] }
+  for (const m of made) push(6, m.time, [0x00, 0x24, 0x10, 0x02, m.entity[0], m.entity[1], 0x05, 0x00, 0x02, 0x00, m.entity[2], ...new Array(200).fill(7)]);
   for (const k of kills) {
     const veh = [...enc.encode(k.vehicle)];
     const weapon = [...enc.encode(k.weapon)];
