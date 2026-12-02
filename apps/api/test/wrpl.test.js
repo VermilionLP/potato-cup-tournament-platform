@@ -220,6 +220,10 @@ test('flight state: positions per slot, paths per player, sent compactly', () =>
   assert.deepEqual(s.tracks.map((t) => [t.shots, t.hitsTaken]), [[25, 1], [undefined, 3]], 'rounds fired from the ammo (not the refill), hits by the slot hit');
   assert.deepEqual(s.tracks[0].decoys, { load: [30, 30], drops: [[51, 1], [52, 3], [53, 1]] }, 'decoys apart from the guns, not counted as shots');
   assert.equal(s.tracks[1].decoys, undefined);
+  assert.deepEqual(s.tracks[0].stores, { load: 2, left: [[30, 2]] }, 'missiles: the weapons of a round or two after the guns');
+  assert.deepEqual(s.tracks[0].rounds.left.slice(0, 3), [[30, 60], [31, 59], [32, 58]], 'gun rounds left as they change');
+  assert.equal(s.tracks[0].rounds.load, 60);
+  assert.ok(s.tracks[0].rounds.left.some(([t, n]) => t >= 70 && n === 60), 'full again after the respawn');
 
   // Flight only, no kills: paths by slot, no kill list.
   const only = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: killStream([], flight.slice(0, 8)) });

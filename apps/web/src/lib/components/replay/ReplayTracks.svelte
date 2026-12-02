@@ -559,6 +559,8 @@
       ["cl", "升力系数"],
       ["energy", "能量高度"],
       ["dist", "离敌机距离"],
+      ["stores", "导弹和挂载"],
+      ["rounds", "机炮弹药"],
       ["decoys", "诱饵弹"],
       ["controls", "襟翼和减速板"],
       ["limits", "超速提醒"],
@@ -573,11 +575,11 @@
   ];
   let pane = $state("camera");
   const FIELDS_KEY = "replay-label-fields";
-  const DEFAULT_FIELDS = ["name", "vehicle", "alt", "speed", "dist", "decoys", "limits"];
+  const DEFAULT_FIELDS = ["name", "vehicle", "alt", "speed", "dist", "stores", "decoys", "limits"];
   const FIELD_PRESETS = [
     ["short", "简洁", ["name", "vehicle"]],
     ["default", "标准", DEFAULT_FIELDS],
-    ["fight", "空战", ["name", "vehicle", "alt", "agl", "ias", "mach", "aoa", "g", "em", "stall", "dist", "decoys", "limits"]],
+    ["fight", "空战", ["name", "vehicle", "alt", "agl", "ias", "mach", "aoa", "g", "em", "stall", "dist", "stores", "rounds", "decoys", "limits"]],
     ["all", "全部", FIELDS.map((f) => f[0])],
     ["none", "不显示", []],
   ];
@@ -741,6 +743,28 @@
       const ep = (mass * G * me.alt) / 1e6;
       row([on("ek") && `Ek ${ek.toFixed(0)} MJ`, on("ep") && `Ep ${ep.toFixed(0)} MJ`, on("em") && `Em ${(ek + ep).toFixed(0)} MJ`]);
     }
+    // missiles / bombs / rockets and gun rounds left (the replay's own count;
+    // the recording player's own never goes down in it), with the names of
+    // the missiles this player was seen to launch (named from the kills)
+    const leftAt = (l) => {
+      let n = null;
+      for (const [t, k] of l.left) {
+        if (t > at) break;
+        n = k;
+      }
+      return n;
+    };
+    const stores = tracks[i].stores;
+    if (on("stores") && stores) {
+      const n = leftAt(stores);
+      const names = launchedBy[i];
+      row([n != null && `挂载 ${n}/${stores.load}`, names.length > 0 && names.join(" ")]);
+    }
+    const rounds = tracks[i].rounds;
+    if (on("rounds") && rounds) {
+      const n = leftAt(rounds);
+      row([n != null && `机炮 ${n}/${rounds.load}`]);
+    }
     const decoys = tracks[i].decoys;
     // the launchers the replay shows are the aircraft's own (when the flight model lists them)
     const isDecoys = decoys && (!fm?.cm || [...fm.cm].sort().join() === [...decoys.load].sort().join());
@@ -842,6 +866,18 @@
     return strips([p(12), p(TRACER * 0.5), p(TRACER)]);
   }
 
+  // Per track, the names of the weapons it launched (those known), most first: ["AAM-4 ×3", ...]
+  const launchedBy = $derived(
+    tracks.map((t) => {
+      const count = new Map();
+      for (const w of weapons) {
+        if (!w.name || !w.by || (w.by.id ?? `s${w.by.slot}`) !== keyOf(t)) continue;
+        const name = weaponLabel(w.name);
+        count.set(name, (count.get(name) || 0) + 1);
+      }
+      return [...count].sort((a, b) => b[1] - a[1]).map(([name, n]) => (n > 1 ? `${name} ×${n}` : name));
+    }),
+  );
   // Missiles (rockets, bombs) in flight now: the way they came, the last
   // seconds brighter, and where they are.
   const flying = $derived(

@@ -898,7 +898,8 @@ function holdsId(b, id) {
  * there was none or the slot could not be named: then { slot, team }),
  * and the flight paths: `summary.tracks` = [{ id, name, team (or slot),
  * points: [[t, x, z, altitude] | null between pieces], attitude: [[t,
- * heading, pitch, bank]], shots, firing:
+ * heading, pitch, bank]], shots, rounds / stores ({ load, left: [[t, n]] }:
+ * gun rounds, and missiles / bombs / rockets, left; see `loadsOf`), firing:
  * [[from, to]], controls, hitsTaken, camera ([[t, heading, pitch,
  * bank]] the way their camera looked: the recorder's, or everyone's in a
  * spectator's replay, see `cameraOf`) }], and `summary.weapons` = [{ by
@@ -961,6 +962,7 @@ export function addKills(summary, events) {
   const shots = shotsOf(events.flight || [], guns);
   const firing = firingOf(events.flight || [], guns);
   const decoys = decoysOf(events.flight || [], guns);
+  const loads = loadsOf(events.flight || [], guns);
   const hits = events.hits || [];
   if (tracks.size) {
     summary.tracks = [...tracks].sort((a, b) => a[0] - b[0]).map(([slot, points]) => {
@@ -969,6 +971,8 @@ export function addKills(summary, events) {
       if (shots.get(slot)) t.shots = shots.get(slot);
       if (firing.get(slot)) t.firing = firing.get(slot);
       if (decoys.get(slot)) t.decoys = decoys.get(slot);
+      if (loads.get(slot)?.rounds) t.rounds = loads.get(slot).rounds;
+      if (loads.get(slot)?.stores) t.stores = loads.get(slot).stores;
       const attitude = attitudesOf(events.flight || [], slot);
       if (attitude) t.attitude = attitude;
       const controls = controlsOf(events.flight || [], slot);
@@ -1485,6 +1489,41 @@ function decoysOf(flight, guns = gunsOf(flight)) {
     if (n) out.get(f.slot).drops.push([Math.round(f.time * 100) / 100, n]);
   }
   for (const [slot, d] of out) if (!d.drops.length) out.delete(slot);
+  return out;
+}
+
+/**
+ * What each slot had left, per sample where it changed: Map slot →
+ * { rounds: { load, left: [[t, n]] } (its guns' rounds, all together),
+ * stores: { load, left: [[t, n]] } (missiles, bombs and rockets: the
+ * weapons of a few rounds after the guns, one per pylon) }, either missing
+ * when it had none. Going back up is a respawn (or a rearm).
+ */
+function loadsOf(flight, guns = gunsOf(flight)) {
+  const most = ammoMost(flight);
+  const out = new Map();
+  const kinds = new Map();
+  for (const [slot, m] of most) {
+    const g = guns.get(slot) || new Set();
+    const store = m.flatMap((n, i) => (!g.has(i) && n > 0 && n <= GUN_ROUNDS ? [i] : []));
+    kinds.set(slot, { gun: [...g], store });
+    const o = {};
+    if (g.size) o.rounds = { load: [...g].reduce((a, i) => a + m[i], 0), left: [] };
+    if (store.length) o.stores = { load: store.reduce((a, i) => a + m[i], 0), left: [] };
+    out.set(slot, o);
+  }
+  for (const f of flight) {
+    const k = kinds.get(f.slot);
+    if (!k || !f.ammo?.length) continue;
+    const o = out.get(f.slot);
+    const t = Math.round(f.time * 100) / 100;
+    for (const [key, list] of [['rounds', k.gun], ['stores', k.store]]) {
+      if (!o[key]) continue;
+      const n = list.reduce((a, i) => a + (f.ammo[i] || 0), 0);
+      const left = o[key].left;
+      if (!left.length || left[left.length - 1][1] !== n) left.push([t, n]);
+    }
+  }
   return out;
 }
 
