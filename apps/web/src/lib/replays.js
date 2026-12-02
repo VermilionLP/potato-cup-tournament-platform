@@ -326,11 +326,67 @@ export function controlsAt(controls, t) {
     if (controls[mid][0] <= t) (hit = controls[mid]), (lo = mid + 1);
     else hi = mid - 1;
   }
-  return { flaps: Math.round((hit[1] / 15) * 100), airbrake: Math.round((hit[2] / 15) * 100) };
+  return { flaps: stepPercent(hit[1]), airbrake: stepPercent(hit[2]) };
 }
+// The game stores these as 16 steps, rounded down: 20 % is step 3, but the
+// 33 % take-off flaps (1/3) come out as step 4, so step 4 reads 33 %, not 27 %
+// (checked with a Bf 109 F-4 replay: combat 20 % = 3, take-off 33 % = 4,
+// landing 100 % = 15).
+const stepPercent = (n) => (n === 4 ? 33 : Math.round((n / 15) * 100));
 
 /** "襟翼 20% · 减速板 100%" (the parts that are out), or "". */
 export function controlsLabel(c) {
   if (!c) return "";
   return [c.flaps ? `襟翼 ${c.flaps}%` : "", c.airbrake ? `减速板 ${c.airbrake}%` : ""].filter(Boolean).join(" · ");
+}
+
+/**
+ * Which way an aircraft points, from where it is at `t` (`a`) and `dt`
+ * seconds later (`b`), both from `trackAt`: unit vectors { f (forward),
+ * r (right wing), u (up) } in world [x, altitude, z], banked into turns as
+ * in a coordinated turn; null when it hardly moves.
+ */
+export function attitude(a, b, dt) {
+  const v = Math.hypot(a.vx, a.valt, a.vz);
+  if (!(v > 5)) return null;
+  const f = [a.vx / v, a.valt / v, a.vz / v];
+  const h = Math.atan2(a.vx, a.vz);
+  const vh = Math.hypot(a.vx, a.vz);
+  let bank = 0;
+  if (b && dt > 0 && vh > 5 && Math.hypot(b.vx, b.vz) > 5) {
+    const turn = Math.atan2(Math.sin(Math.atan2(b.vx, b.vz) - h), Math.cos(Math.atan2(b.vx, b.vz) - h)) / dt;
+    bank = Math.max(-1.4, Math.min(1.4, Math.atan((vh * turn) / 9.81)));
+  }
+  // level: right is horizontal, up is square to forward
+  const r0 = [Math.cos(h), 0, -Math.sin(h)];
+  let u0 = [-f[1] * f[0], 1 - f[1] * f[1], -f[1] * f[2]];
+  const n = Math.hypot(...u0);
+  u0 = n > 1e-6 ? u0.map((c) => c / n) : [-Math.sin(h), 0, -Math.cos(h)];
+  const [c, s] = [Math.cos(bank), Math.sin(bank)];
+  return { f, r: r0.map((x, i) => x * c - u0[i] * s), u: u0.map((x, i) => x * c + r0[i] * s) };
+}
+
+// A fighter seen from above, metres: [right, forward] around its middle
+// (the left half is mirrored); its fin and fuselage from the side: [up,
+// forward]; the fuselage's cross-section (what shows from behind): [right, up].
+const SIDE = [[0, 5.2], [0.55, 3], [0.95, 0.6], [0.6, -1.4], [0.25, -5], [-0.15, -5], [-0.65, -1.2], [-0.6, 2.5]];
+const SECTION = Array.from({ length: 8 }, (_, i) => [0.7 * Math.cos((i * Math.PI) / 4), 0.15 + 0.7 * Math.sin((i * Math.PI) / 4)]);
+const WING = [[0, 5.2], [0.7, 1.4], [5.6, -0.2], [5.6, -1.2], [0.7, -1.6], [0.45, -3.8], [2.2, -4.4], [2.2, -5], [0, -5]];
+const FIN = [[0, -3], [2.1, -4.5], [2.1, -5.1], [0, -5]];
+
+/**
+ * An aircraft's outline as offsets [x, altitude, z] in metres from where it
+ * is: { body (wings and tailplane), fin, side (the fuselage from the side),
+ * section (its cross-section) }, from `attitude`, `size` times the real size.
+ */
+export function planeModel(att, size = 1) {
+  const at = (right, up, fwd) => [0, 1, 2].map((i) => (att.r[i] * right + att.u[i] * up + att.f[i] * fwd) * size);
+  const half = WING.map(([x, y]) => at(x, 0, y));
+  const mirror = WING.slice(1, -1).reverse().map(([x, y]) => at(-x, 0, y));
+  return {
+    body: [...half, ...mirror],
+    fin: FIN.map(([up, y]) => at(0, up, y)),
+    side: SIDE.map(([up, y]) => at(0, up, y)),
+    section: SECTION.map(([x, up]) => at(x, up, 0.6)),
+  };
 }

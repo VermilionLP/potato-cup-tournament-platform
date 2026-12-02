@@ -17,7 +17,7 @@
   // distance). Paths and moving aircraft follow curves between samples
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, untrack } from "svelte";
-  import { clockLabel, controlsAt, controlsLabel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
+  import { attitude, clockLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -128,7 +128,7 @@
   // metres behind it, looking along its flight, turned by `chaseYaw` /
   // raised by `chasePitch` (radians) when dragged.
   let chase = $state(false);
-  let chaseDist = $state(80);
+  let chaseDist = $state(45);
   let chaseYaw = $state(0);
   let chasePitch = $state(0.15);
   const FOCAL = 1 / Math.tan((60 * Math.PI) / 360); // 60° across
@@ -258,6 +258,30 @@
     }
     return null;
   }
+  // Aircraft drawn as a small model pointing along the flight and banked
+  // into turns: about 26 px across, or its real size riding when that is bigger.
+  const SPAN = 11.2;
+  function planeShape(i) {
+    const me = now[i];
+    const att = me ? attitude(me, where(pieces[i], at + 0.25), 0.25) : null;
+    if (!att) return null;
+    const q = project(me.x, me.alt, me.z);
+    if (q[2] < NEAR) return null;
+    const size = camera ? Math.max(1, (px * 26 * q[2]) / (FOCAL * SPAN)) : (px * 26) / SPAN;
+    const m = planeModel(att, size);
+    const flat = camera ? 1 : 1 / stretch; // not stretched up with the heights
+    const points = (list) => {
+      const out = [];
+      for (const o of list) {
+        const p = project(me.x + o[0], me.alt + o[1] * flat, me.z + o[2]);
+        if (p[2] < NEAR) return null;
+        out.push(`${p[0].toFixed(4)},${p[1].toFixed(4)}`);
+      }
+      return out.join(" ");
+    };
+    const parts = { section: points(m.section), side: points(m.side), body: points(m.body), fin: points(m.fin) };
+    return Object.values(parts).every(Boolean) ? parts : null;
+  }
   const pastKills = $derived(
     kills
       .filter((k) => k.time <= at && k.victim && shown(k.time))
@@ -287,7 +311,7 @@
   function backToTail() {
     chaseYaw = 0;
     chasePitch = 0.15;
-    chaseDist = 80;
+    chaseDist = 45;
   }
 
   // Turning the camera by dragging (mouse or one finger).
@@ -421,9 +445,18 @@
             {/each}
             {@const g = spot(now[i].x, scene.ground, now[i].z)}
             {#if g}<circle cx={g[0]} cy={g[1]} r={px * 2} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} opacity-60" />{/if}
-            <circle cx={q[0]} cy={q[1]} r={px * 5} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.5} />
+            {@const shape = planeShape(i)}
+            {#if shape}
+              {#each [shape.section, shape.side] as pts, m (m)}
+                <polygon points={pts} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px} stroke-linejoin="round" />
+              {/each}
+              <polygon points={shape.body} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.2} stroke-linejoin="round" />
+              <polygon points={shape.fin} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px} stroke-linejoin="round" />
+            {:else}
+              <circle cx={q[0]} cy={q[1]} r={px * 5} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.5} />
+            {/if}
             {@const far = riding && i !== followed ? distanceLabel(now[i], now[followed]) : ""}
-            <text x={q[0] + px * 8} y={q[1] + px * 4} font-size={px * 13} class="fill-foreground font-semibold">{nameOf(t)}{far}</text>
+            <text x={q[0] + px * 12} y={q[1] + px * 4} font-size={px * 13} class="fill-foreground font-semibold">{nameOf(t)}{far}</text>
           {/if}
         {/each}
         {#if riding}
