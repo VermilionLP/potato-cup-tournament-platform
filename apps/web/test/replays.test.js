@@ -317,3 +317,34 @@ test("duelMerges / energyAngles: a head-on pass, both turning the same way, then
   assert.ok(ea.points.length > 10);
   assert.ok(ea.time.even > 0, "same speed and height, head on: even");
 });
+
+test("pursuit: lag on the target's own circle, lead inside it, pure straight behind and an overshoot", async () => {
+  const { duelSeries, pursuitTotals, pursuitKind } = await import("../src/lib/replays.js");
+  // counter-clockwise circles at 10°/s around the origin
+  const circle = (r, lagDeg) =>
+    Array.from({ length: 41 }, (_, i) => {
+      const t = i / 2;
+      const a = ((10 * t - lagDeg) * Math.PI) / 180;
+      return [t, r * Math.cos(a), r * Math.sin(a), 2000];
+    });
+  const target = { id: "2", team: 2, points: circle(1000, 0) };
+  // on the target's own circle, 30° behind: pointing behind it (lag), half the arc
+  const same = duelSeries({ id: "1", team: 1, points: circle(1000, 30) }, target, 0.5);
+  const mid = same[Math.floor(same.length / 2)];
+  assert.equal(pursuitKind(mid.a.lead), "lag");
+  assert.ok(Math.abs(mid.a.lead + 15) < 3, `lag ${mid.a.lead}`);
+  // inside the circle and turning at the same rate, the nose cuts ahead of it: lead
+  const inside = duelSeries({ id: "1", team: 1, points: circle(500, 20) }, target, 0.5);
+  assert.equal(pursuitKind(inside[Math.floor(inside.length / 2)].a.lead), "lead");
+  const tot = pursuitTotals(inside, "a", 0.5);
+  assert.ok(tot.lead > 15 && tot.lag === 0, JSON.stringify(tot));
+  // the target is not chasing (A is behind it)
+  assert.equal(pursuitTotals(inside, "b", 0.5).time, 0);
+  // straight behind, faster: pure pursuit, then it flies past (an overshoot)
+  const line = (z0, v) => Array.from({ length: 21 }, (_, i) => [i / 2, 0, z0 + v * (i / 2), 2000]);
+  const pass = duelSeries({ id: "1", team: 1, points: line(-600, 200).map(([t, , z, h]) => [t, 20, z, h]) }, { id: "2", team: 2, points: line(0, 100) }, 0.5);
+  assert.equal(pursuitKind(pass[0].a.lead), "pure");
+  const p = pursuitTotals(pass, "a", 0.5);
+  assert.equal(p.overshoots.length, 1);
+  assert.ok(Math.abs(p.overshoots[0] - 6) <= 1, `overshoot at ${p.overshoots[0]}`);
+});

@@ -14,6 +14,7 @@
     { id: "duel", label: "对局态势" },
     { id: "advantage", label: "能量-角度优势" },
     { id: "merges", label: "交会复盘" },
+    { id: "pursuit", label: "三种追踪" },
     { id: "energy", label: "能量机动" },
   ];
   const read = () => {
