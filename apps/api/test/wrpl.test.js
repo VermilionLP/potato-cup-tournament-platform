@@ -179,20 +179,22 @@ const flight = Array.from({ length: 240 }, (_, i) => {
   return {
     time: t,
     aircraft: [
-      { slot: 3, pos: [1000 + 200 * (t - 30) + back, 5000 + (t - 30), -50], weapons: [2, 0] },
-      { slot: 4, pos: [-1000 - 200 * (t - 30), 4000, 75.4] },
+      // fires 20 rounds, respawns full at 70 s, fires 5 more
+      { slot: 3, pos: [1000 + 200 * (t - 30) + back, 5000 + (t - 30), -50], weapons: [2, 0], ammo: [t < 70 ? 60 - Math.min(20, Math.floor(t - 30)) : 60 - Math.min(5, Math.floor(t - 70))] },
+      { slot: 4, pos: [-1000 - 200 * (t - 30), 4000, 75.4], ammo: [50] },
     ],
   };
 });
 
 test('flight state: positions per slot, paths per player, thinned for sending', () => {
   assert.deepEqual(readFlight(flightPacket([{ slot: 7, pos: [1.5, 2, -3] }, { slot: 9, pos: [4, 5, 6], weapons: [3] }])), [
-    { slot: 7, pos: [1.5, 2, -3] },
-    { slot: 9, pos: [4, 5, 6] },
+    { slot: 7, pos: [1.5, 2, -3], ammo: [] },
+    { slot: 9, pos: [4, 5, 6], ammo: [1] },
   ]);
   assert.throws(() => readFlight(flightPacket([{ slot: 7, pos: [1, 2, 3] }]).subarray(0, 10)), ReplayError);
 
-  const stream = killStream(duelKills, flight);
+  const hits = [{ time: 40, victim: 4 }, { time: 41, victim: 4 }, { time: 42.5, victim: 3 }, { time: 80, victim: 4 }];
+  const stream = killStream(duelKills, flight, hits);
   const kept = eventPackets(stream);
   const flights = [];
   readPackets(kept, (p) => p.type === 2 && p.time < 90 && flights.push(p.time));
@@ -206,6 +208,7 @@ test('flight state: positions per slot, paths per player, thinned for sending', 
   assert.deepEqual(bravo[0], [30, 1000, -50, 5000], '[t, x, z, altitude]');
   assert.equal(bravo.filter((p) => p === null).length, 1, 'a break at the respawn');
   assert.deepEqual(s.tracks[1].points[0], [30, -1000, 75, 4000]);
+  assert.deepEqual(s.tracks.map((t) => [t.shots, t.hitsTaken]), [[25, 1], [undefined, 3]], 'rounds fired from the ammo (not the refill), hits by the slot hit');
 
   // Flight only, no kills: paths by slot, no kill list.
   const only = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: killStream([], flight.slice(0, 8)) });

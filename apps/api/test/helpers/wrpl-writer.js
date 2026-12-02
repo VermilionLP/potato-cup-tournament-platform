@@ -165,11 +165,14 @@ const u16 = (n) => [n & 0xff, n >> 8];
  * packet holding their user id, plus some noise packets:
  * kills: [{ time (s), killer: slot | null, victim: slot | null, team, vehicle, weapon, killerId }].
  */
-export function killStream(kills, flight = []) {
+export function killStream(kills, flight = [], hits = []) {
   const packets = [];
   const push = (type, time, data) => packets.push({ type, time, data: Uint8Array.from(data) });
   push(1, 0, [0]);
   push(4, 1, [0x00, 0xff, 0x07, 0x81, 1, 2, 3]);
+  for (const h of hits) {
+    push(4, h.time, [0x00, 0xff, 0x07, 0x81, 0x80, 0x04, 0xe9, 0xf0, 0x29, 0x00, 0x02, 0x9b, 0x02, h.victim, 0x00, 0x01, 0xac, 0x01, 0x00, 0xf6, 0x46, 0x76, 0x00]);
+  }
   for (const f of flight) push(2, f.time, flightPacket(f.aircraft));
   for (const k of kills) {
     const veh = [...enc.encode(k.vehicle)];
@@ -245,9 +248,12 @@ export function flightPacket(aircraft) {
     w.bit(0); w.bit(0);
     w.bit(0); w.u32(0xdeadbeef); w.bit(1);
     w.bit(0); // no extra flags
+    // weapons: n extra values each (ammo 1); ammo: rounds per gun (below 64)
     const weapons = a.weapons || [];
-    w.byte(weapons.length * 2); // zigzag count
+    const ammo = a.ammo || [];
+    w.byte((weapons.length + ammo.length) * 2); // zigzag count
     for (const n of weapons) { w.byte(2); w.byte(n * 2); for (let i = 0; i < n; i++) w.byte(6); }
+    for (const n of ammo) { w.byte(n * 2); w.byte(0); }
     for (const v of a.pos) w.f32(v);
     w.u32(1); w.u32(2);
     w.align();

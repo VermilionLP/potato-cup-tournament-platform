@@ -4,11 +4,12 @@
   // won), both teams' players with kills, deaths, assists, score and
   // vehicles (a player's row opens their whole lineup), and the kills in
   // order and the flight paths when the replay's packets were read
-  // (ReplayTimeline, ReplayTracks; picking a kill moves the paths there). `highlight` marks
+  // (ReplayTimeline, ReplayTracks, ReplayShots; picking a kill moves the paths there). `highlight` marks
   // replay players who are the match's players ({ [replay id]: site id }).
   import Tag from "#lib/components/ui/tag/tag.svelte";
   import ReplayTimeline from "#lib/components/replay/ReplayTimeline.svelte";
   import ReplayTracks from "#lib/components/replay/ReplayTracks.svelte";
+  import ReplayShots from "#lib/components/replay/ReplayShots.svelte";
   import { formatInZone } from "#lib/datetime.js";
   import { loadUnitIndex, slotImage, slotImageDirect, wikiPage } from "#lib/wt-units.js";
   import {
@@ -170,6 +171,9 @@
     </div>
     {#if summary.tracks?.length}
       <ReplayTracks tracks={summary.tracks} kills={summary.kills || []} duration={summary.duration} bind:at {highlight} />
+      {#if summary.tracks.some((t) => t.shots || t.hitsTaken != null)}
+        <ReplayShots tracks={summary.tracks} author={summary.author} {highlight} />
+      {/if}
     {/if}
     {#if summary.kills?.length}
       <ReplayTimeline
