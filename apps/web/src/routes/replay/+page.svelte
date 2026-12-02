@@ -5,6 +5,7 @@
   // read by the API from Gaijin's CDN (routes/replays.js). Replays attached
   // to matches open in the match's result dialog instead.
   import PageHeader from "#lib/components/PageHeader.svelte";
+  import ToolsTabs from "#lib/components/layout/ToolsTabs.svelte";
   import ReplayPicker from "#lib/components/replay/ReplayPicker.svelte";
   import ReplaySummary from "#lib/components/replay/ReplaySummary.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -67,13 +68,14 @@
 <svelte:head><title>录像预览 · Potato Cup</title></svelte:head>
 
 <div class="mx-auto w-full min-w-0 max-w-6xl space-y-4 px-1 sm:px-4 py-2 sm:py-6">
-  <PageHeader title="录像预览" icon={FilmIcon} description="不用开游戏，看一场战争雷霆录像的地图、双方玩家、击杀和载具。">
+  <PageHeader steady title="录像预览" icon={FilmIcon} description="不用开游戏，看一场战争雷霆录像的地图、双方玩家、击杀和载具。">
     {#snippet more()}
       <p><span class="font-semibold text-foreground">客户端录像</span>：游戏里保存的 .wrpl 文件（游戏目录下的 Replays 文件夹）。文件在你的浏览器里读取，不会整个上传。能看出录制者那一方的胜负。</p>
       <p><span class="font-semibold text-foreground">服务器录像</span>：在游戏消息里「查看服务器录像」或官网录像页面的链接，粘贴链接或场次 ID 即可，由网站去战争雷霆服务器读取。服务器录像不记录哪一方获胜。也可以拖入服务器录像的最后一段文件（0000.wrpl、0001.wrpl…… 里编号最大的那个）。</p>
       <p>显示结算数据（每人的击杀、死亡、助攻、得分和载具）；客户端录像还会读出击杀时间线：第几分几秒，谁开什么载具、用什么武器击毁了谁。服务器录像暂时只有结算数据。比赛选手可以在比分弹窗里把录像附到比赛上。</p>
     {/snippet}
   </PageHeader>
+  <ToolsTabs />
 
   {#if summary}
     <div class="flex flex-wrap items-center justify-between gap-2">
