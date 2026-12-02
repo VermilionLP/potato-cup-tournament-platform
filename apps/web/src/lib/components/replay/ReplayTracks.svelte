@@ -17,7 +17,7 @@
   // distance). Paths and moving aircraft follow curves between samples
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, untrack } from "svelte";
-  import { attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
+  import { airData, attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -335,12 +335,23 @@
   const FIELDS = [
     ["name", "名字"],
     ["vehicle", "机型"],
-    ["alt", "高度"],
-    ["speed", "速度"],
-    ["heading", "航向"],
-    ["climb", "爬升率"],
-    ["g", "过载"],
-    ["aoa", "机头与速度夹角"],
+    ["alt", "高度 (ASL)"],
+    ["speed", "真空速 (TAS)"],
+    ["ias", "指示空速 (IAS)"],
+    ["mach", "马赫数"],
+    ["climb", "垂直速度 (VS)"],
+    ["hdg", "航向 (HDG)"],
+    ["trk", "航迹 (TRK)"],
+    ["fpa", "飞行路径角"],
+    ["aoa", "迎角 (AOA)"],
+    ["slip", "侧滑角"],
+    ["g", "过载 (G)"],
+    ["latg", "横向过载"],
+    ["long", "纵向加速度"],
+    ["turn", "转弯率"],
+    ["radius", "转弯半径"],
+    ["roll", "滚转率"],
+    ["energy", "能量高度"],
     ["dist", "离敌机距离"],
     ["controls", "襟翼和减速板"],
   ];
@@ -374,14 +385,25 @@
     unit ||= players.find((p) => p.id === tracks[i].id)?.vehicles?.[0]?.unit;
     return unit ? vehicleName(unit) : "";
   }
-  /** Load factor (G) of track i: along its up axis when the replay has it, else the size of the felt pull. */
-  function loadOf(i) {
-    const a = where(pieces[i], at - 0.25);
-    const b = where(pieces[i], at + 0.25);
-    if (!a || !b) return null;
-    const pull = [(b.vx - a.vx) / 0.5, (b.valt - a.valt) / 0.5 + 9.81, (b.vz - a.vz) / 0.5];
-    const u = noses[i]?.u;
-    return (u ? pull[0] * u[0] + pull[1] * u[1] + pull[2] * u[2] : Math.hypot(...pull)) / 9.81;
+  const G = 9.81;
+  const deg = (rad) => (rad * 180) / Math.PI;
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  /** Compass-style angle 0–359 of a direction, as the replay's own headings count (0 along +x, turning towards −z). */
+  const bearing = (x, z) => (Math.round(deg(Math.atan2(-z, x))) + 360) % 360;
+  const three = (n) => String(n).padStart(3, "0");
+  const DT = 0.25; // seconds either side, for rates
+  /** How track i moves at the slider's time: velocity, acceleration, and with the replay's attitude, the body axes and their turn. */
+  function motionOf(i) {
+    const me = now[i];
+    const a = where(pieces[i], at - DT);
+    const b = where(pieces[i], at + DT);
+    const v = [me.vx, me.valt, me.vz];
+    const speed = Math.hypot(...v);
+    const acc = a && b ? [(b.vx - a.vx) / (2 * DT), (b.valt - a.valt) / (2 * DT), (b.vz - a.vz) / (2 * DT)] : null;
+    const att = noses[i];
+    const t = tracks[i];
+    const [att0, att1] = att ? [attitudeAt(t.attitude, at - DT), attitudeAt(t.attitude, at + DT)] : [null, null];
+    return { me, a, b, v, speed, acc, att, att0, att1 };
   }
   const kmLabel = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
   /** Label i: { x, y (per cent of the frame), team, rows: [[text]] } or null. */
@@ -395,30 +417,62 @@
     const y = ((q[1] - view.y) / view.size) * 100;
     if (x < -5 || x > 105 || y < -5 || y > 105) return null;
     const on = (k) => fields.includes(k);
+    const m = motionOf(i);
+    const { v, speed, acc, att } = m;
     const rows = [];
-    if (on("name")) rows.push([nameOf(tracks[i])]);
-    if (on("vehicle")) {
-      const v = vehicleOf(i);
-      if (v) rows.push([v]);
+    const row = (list) => {
+      const cells = list.filter(Boolean);
+      if (cells.length) rows.push(cells);
+    };
+    row([on("name") && nameOf(tracks[i])]);
+    row([on("vehicle") && vehicleOf(i)]);
+    const air = speed > 1 ? airData(me.alt, speed) : null;
+    row([
+      on("alt") && `${Math.round(me.alt)} 米`,
+      on("speed") && me.speed != null && `${Math.round(me.speed)} km/h`,
+      on("ias") && air && `IAS ${Math.round(air.ias)}`,
+      on("mach") && air && `M ${air.mach.toFixed(2)}`,
+    ]);
+    const level = Math.hypot(me.vx, me.vz);
+    row([
+      on("hdg") && att && `HDG ${three(bearing(att.f[0], att.f[2]))}°`,
+      on("trk") && level > 1 && `TRK ${three(bearing(me.vx, me.vz))}°`,
+      on("climb") && `${me.valt >= 0 ? "↑" : "↓"} ${Math.abs(Math.round(me.valt))} m/s`,
+      on("fpa") && speed > 5 && `FPA ${Math.round(deg(Math.asin(Math.max(-1, Math.min(1, me.valt / speed)))))}°`,
+    ]);
+    // in body axes: x forward (nose), y up, z right
+    const body = att && speed > 5 ? [dot(v, att.f), dot(v, att.u), dot(v, att.r)] : null;
+    row([on("aoa") && body && `AOA ${Math.round(deg(Math.atan2(-body[1], body[0])))}°`, on("slip") && body && `β ${Math.round(deg(Math.asin(Math.max(-1, Math.min(1, body[2] / speed)))))}°`]);
+    // what the pilot feels: acceleration less gravity
+    const felt = acc ? [acc[0], acc[1] + G, acc[2]] : null;
+    row([
+      on("g") && felt && `${(att ? dot(felt, att.u) / G : Math.hypot(...felt) / G).toFixed(1)} G`,
+      on("latg") && felt && att && `Lat ${(dot(felt, att.r) / G).toFixed(1)} G`,
+      on("long") && felt && att && `Lon ${(dot(felt, att.f) / G).toFixed(1)} G`,
+    ]);
+    let turn = null;
+    if (m.a && m.b && Math.hypot(m.a.vx, m.a.vz) > 1 && Math.hypot(m.b.vx, m.b.vz) > 1) {
+      const d = Math.atan2(-m.b.vz, m.b.vx) - Math.atan2(-m.a.vz, m.a.vx);
+      turn = Math.abs(deg(Math.atan2(Math.sin(d), Math.cos(d)))) / (2 * DT);
     }
-    const motion = [];
-    if (on("alt")) motion.push(`${Math.round(me.alt)} 米`);
-    if (on("speed") && me.speed != null) motion.push(`${Math.round(me.speed)} km/h`);
-    if (motion.length) rows.push(motion);
-    const flight = [];
-    if (on("heading") && Math.hypot(me.vx, me.vz) > 1) flight.push(`航向 ${String(Math.round(((Math.atan2(me.vx, me.vz) * 180) / Math.PI + 360) % 360) % 360).padStart(3, "0")}°`);
-    if (on("climb")) flight.push(`${me.valt >= 0 ? "↑" : "↓"} ${Math.abs(Math.round(me.valt))} m/s`);
-    if (on("g")) {
-      const g = loadOf(i);
-      if (g != null) flight.push(`${g.toFixed(1)} G`);
+    let radius = null;
+    if (acc && speed > 5) {
+      const along = dot(acc, v) / speed;
+      const side = Math.hypot(acc[0] - (along * v[0]) / speed, acc[1] - (along * v[1]) / speed, acc[2] - (along * v[2]) / speed);
+      if (side > 0.5) radius = (speed * speed) / side;
     }
-    if (flight.length) rows.push(flight);
-    const more = [];
-    if (on("aoa") && noses[i]) {
-      const v = Math.hypot(me.vx, me.valt, me.vz);
-      const f = noses[i].f;
-      if (v > 5) more.push(`夹角 ${Math.round((Math.acos(Math.max(-1, Math.min(1, (f[0] * me.vx + f[1] * me.valt + f[2] * me.vz) / v))) * 180) / Math.PI)}°`);
+    let roll = null;
+    if (m.att0 && m.att1) {
+      // the up axis turned about the nose
+      const d = Math.atan2(dot(m.att0.u, m.att1.r), dot(m.att0.u, m.att1.u));
+      roll = Math.abs(deg(d)) / (2 * DT);
     }
+    row([
+      on("turn") && turn != null && `${turn.toFixed(1)}°/s`,
+      on("radius") && radius != null && radius < 50000 && `R ${kmLabel(radius)}`,
+      on("roll") && roll != null && `滚转 ${Math.round(roll)}°/s`,
+    ]);
+    let near = null;
     if (on("dist")) {
       let best = Infinity;
       for (let j = 0; j < tracks.length; j++) {
@@ -426,13 +480,10 @@
         if (j === i || !o || (tracks[i].team != null && tracks[j].team === tracks[i].team)) continue;
         best = Math.min(best, Math.hypot(o.x - me.x, o.z - me.z, o.alt - me.alt));
       }
-      if (best < Infinity) more.push(`距敌 ${kmLabel(best)}`);
+      if (best < Infinity) near = best;
     }
-    if (more.length) rows.push(more);
-    if (on("controls")) {
-      const ctl = controlsLabel(controlsAt(tracks[i].controls, at));
-      if (ctl) rows.push([ctl]);
-    }
+    row([on("energy") && `能量高度 ${Math.round(me.alt + (speed * speed) / (2 * G))} 米`, near != null && `距敌 ${kmLabel(near)}`]);
+    row([on("controls") && controlsLabel(controlsAt(tracks[i].controls, at))]);
     return rows.length ? { x, y, q, team: tracks[i].team, rows } : null;
   }
   // Labels near each other go to other corners (up right, up left, down right, down left), by a rough size of each box.

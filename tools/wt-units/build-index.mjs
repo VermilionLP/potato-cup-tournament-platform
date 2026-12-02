@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Builds apps/web/static/wt-units.json: War Thunder vehicle names (English
-// and Chinese shop / full names) -> unit ids, for the vehicle pool pictures
+// and Chinese shop / full names) -> unit ids (`names`), and unit id -> the
+// English shop name the wiki uses (`titles`), for the vehicle pool pictures
 // (images on the War Thunder wiki are named by unit id). Source: units.csv
 // of the War Thunder datamine (github.com/gszabi99/War-Thunder-Datamine,
 // lang.vromfs.bin_u/lang/units.csv). Run after big game updates:
@@ -45,11 +46,16 @@ const head = parseLine(lines[0]);
 const EN = head.indexOf('<English>');
 const ZH = head.indexOf('<Chinese>');
 const names = new Map();
+// Unit id -> its English shop name, as the wiki titles it, without the
+// game's own marker glyphs (▄ other nation's copy, ␗ event, ◔ ...).
+const titles = {};
+const plain = (s) => s.replace(/\u00a0/g, ' ').replace(/[\u2190-\u21ff\u22e0-\u22ff\u2400-\u243f\u2580-\u26ff\ue000-\uf8ff]/g, '').replace(/\s+/g, ' ').trim();
 for (const line of lines.slice(1)) {
   if (!line) continue;
   const row = parseLine(line);
   const m = /^(.+)_(shop|0|1)$/.exec(row[0] || '');
   if (!m) continue;
+  if (m[2] === 'shop' && plain(row[EN] || '')) titles[m[1]] = plain(row[EN]);
   for (const col of [EN, ZH]) {
     const key = looseName(row[col] || '');
     if (!key) continue;
@@ -80,5 +86,5 @@ for (const [key, ids] of [...names].sort((a, b) => a[0].localeCompare(b[0]))) {
   out[key] = list.length === 1 ? list[0] : list;
 }
 const target = join(dirname(fileURLToPath(import.meta.url)), '../../apps/web/static/wt-units.json');
-writeFileSync(target, JSON.stringify({ source: 'War-Thunder-Datamine lang/units.csv', names: out }));
+writeFileSync(target, JSON.stringify({ source: 'War-Thunder-Datamine lang/units.csv', names: out, titles }));
 console.log(`${Object.keys(out).length} names -> ${target}`);

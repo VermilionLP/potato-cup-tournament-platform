@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  airData,
   attachBody, clockLabel, conditionsLabel, durationLabel, mapLabel, matchPlayers, modeLabel, outcomeLabel, readReplayFile, toBase64, trackRounds, unitNames, weaponLabel,
 } from "../src/lib/replays.js";
 import { deflateSync, zstdCompressSync } from "node:zlib";
@@ -186,4 +187,14 @@ test('cameraAt: the player\'s look between samples, none across a gap', async ()
   assert.ok(mid.f.every((v, i) => Math.abs(v - want[i]) < 0.01));
   assert.equal(cameraAt(list, 15), null, 'nine seconds without samples: something else was shown');
   assert.ok(cameraAt(list, 20.2));
+});
+
+test("airData: Mach and indicated airspeed in the standard atmosphere", () => {
+  const sea = airData(0, 100);
+  assert.ok(Math.abs(sea.mach - 100 / 340.29) < 1e-3);
+  assert.ok(Math.abs(sea.ias - 360) < 1); // at sea level IAS is the true airspeed
+  const high = airData(10000, 250);
+  assert.ok(Math.abs(high.mach - 250 / 299.5) < 0.01);
+  assert.ok(high.ias > 540 && high.ias < 570, String(high.ias)); // EAS 523 km/h, CAS a little more
+  assert.ok(airData(11000, 600).mach > 2 && airData(11000, 600).ias > 1000);
 });
