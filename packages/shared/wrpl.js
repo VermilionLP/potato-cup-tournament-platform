@@ -1295,6 +1295,8 @@ const FLIGHT_LAYOUTS = [0, 1, 2];
  * at 101374), where each weapon is its rounds alone, without the count of
  * values after it, and there is no countermeasures byte after the sensors;
  * 2 older still (101301, a Sinai duel), without the sensors byte either.
+ * @param {Uint8Array} data
+ * @param {number | boolean} [layout]
  */
 export function readFlight(data, layout = 0) {
   const old = layout === true ? 1 : layout || 0;

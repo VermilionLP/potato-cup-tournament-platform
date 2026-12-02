@@ -310,6 +310,8 @@ export function cameraPacket({ q, off, local, aim = [0, 0, 1], unit, zoom = 1 })
  * writes for each (no engines, sensors or targets). `old`: the layout of
  * older replays: 1 (version 101374) rounds alone per weapon, no
  * countermeasures byte; 2 (101301) no sensors byte either.
+ * @param {any[]} aircraft
+ * @param {{ old?: number | boolean }} [opts]
  */
 export function flightPacket(aircraft, { old = false } = {}) {
   const w = new BitWriter();
@@ -335,7 +337,7 @@ export function flightPacket(aircraft, { old = false } = {}) {
     w.align();
     w.bytes([((a.flaps || 0) << 4) | 8, 8, (a.airbrake || 0) | 0x20, 4, 5, 6, 7]); // state: flaps, airbrake
     w.byte(0); // engines
-    if (!(old >= 2)) w.byte(0); // sensors
+    if (Number(old) < 2) w.byte(0); // sensors
     if (!old) w.byte(0); // countermeasures
     for (let i = 0; i < 4; i++) w.bit(0); // targets
     w.bit(0); w.bit(0);
