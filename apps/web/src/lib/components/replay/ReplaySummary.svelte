@@ -20,12 +20,18 @@
 
   let { summary, highlight = {}, compact = false } = $props();
 
+  // Vehicles by the name the wiki gives them (English, as in the game's
+  // shop), else a name from the index, else the unit id.
   let names = $state(new Map());
+  let titles = $state(/** @type {Record<string, string>} */ ({}));
   $effect(() => {
     const english = i18n.locale === "en";
-    loadUnitIndex().then((index) => (names = unitNames(index, english)));
+    loadUnitIndex().then((index) => {
+      names = unitNames(index, english);
+      titles = index.titles || {};
+    });
   });
-  const vehicleName = (unit) => names.get(unit) || unit;
+  const vehicleName = (unit) => titles[unit] || names.get(unit) || unit;
 
   let open = $state({});
   let at = $state(0); // the flight paths' moment (s)
@@ -170,7 +176,7 @@
       {/each}
     </div>
     {#if summary.tracks?.length}
-      <ReplayTracks tracks={summary.tracks} kills={summary.kills || []} weapons={summary.weapons || []} duration={summary.duration} bind:at {highlight} />
+      <ReplayTracks tracks={summary.tracks} kills={summary.kills || []} weapons={summary.weapons || []} players={(summary.teams || []).flatMap((x) => x.players)} {vehicleName} duration={summary.duration} bind:at {highlight} />
       {#if summary.tracks.some((t) => t.shots || t.hitsTaken != null)}
         <ReplayShots tracks={summary.tracks} author={summary.author} {highlight} />
       {/if}

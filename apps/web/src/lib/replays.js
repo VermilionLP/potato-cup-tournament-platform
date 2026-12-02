@@ -210,6 +210,24 @@ const TYPE_LABELS = {
 /** "战斗机" for "fighter"; unknown classes as they are. */
 export const vehicleTypeLabel = (type) => TYPE_LABELS[type] || String(type || "");
 
+/**
+ * Air data in the standard atmosphere (ISA, sea level 15 °C; each map's own
+ * weather is not in the replay, so a few per cent off): Mach number and
+ * indicated (calibrated) airspeed in km/h, for a true airspeed `tas` (m/s)
+ * at `alt` metres.
+ */
+export function airData(alt, tas) {
+  const h = Math.max(-500, Math.min(30000, Number(alt) || 0));
+  const T = h < 11000 ? 288.15 - 0.0065 * h : 216.65;
+  const p = h < 11000 ? 101325 * Math.pow(T / 288.15, 5.25588) : 22632.1 * Math.exp(-(h - 11000) / 6341.62);
+  const sound = Math.sqrt(1.4 * 287.053 * T);
+  const mach = Math.max(0, Number(tas) || 0) / sound;
+  // impact pressure: subsonic isentropic, supersonic Rayleigh pitot
+  const qc = mach < 1 ? p * (Math.pow(1 + 0.2 * mach * mach, 3.5) - 1) : p * ((166.92158 * Math.pow(mach, 7)) / Math.pow(7 * mach * mach - 1, 2.5) - 1);
+  const ias = 340.294 * Math.sqrt(5 * (Math.pow(qc / 101325 + 1, 2 / 7) - 1));
+  return { mach, ias: ias * 3.6 };
+}
+
 /** "1:44" for 104.11 seconds: a moment in the battle. */
 export const clockLabel = (seconds) => durationLabel(Math.floor(Number(seconds) || 0));
 
