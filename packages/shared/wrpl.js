@@ -517,6 +517,9 @@ const PKT_MPI = 4;
 // each aircraft as u16 slot (top bit: ammunition follows), f32 x, altitude,
 // z, then (when it changed) u8 guns and u16 rounds per gun.
 const PKT_TRACK = 0x60;
+// The same with a byte after the position: flaps (top 4 bits) and airbrake
+// (bottom 4 bits), 0–15 each.
+const PKT_TRACK2 = 0x61;
 const SIG_KILL = 0x00025858;
 const SIG_AWARD = 0x0002582d;
 const MAX_HIT_BYTES = 16; // what is kept of a hit packet
@@ -607,7 +610,7 @@ export function writePackets(list) {
   return out;
 }
 
-/** The aircraft of a flight packet as a PKT_TRACK packet's data; `sent` holds each slot's last ammunition. */
+/** The aircraft of a flight packet as a PKT_TRACK2 packet's data; `sent` holds each slot's last ammunition. */
 function trackData(aircraft, sent) {
   const out = [];
   const f = new DataView(new ArrayBuffer(4));
@@ -622,6 +625,7 @@ function trackData(aircraft, sent) {
     const slot = (a.slot & 0x7fff) | (changed ? 0x8000 : 0);
     out.push(slot & 0xff, slot >> 8);
     for (const v of a.pos) f32(v);
+    out.push(((a.flaps & 15) << 4) | (a.airbrake & 15));
     if (changed) {
       out.push(ammo.length);
       for (const n of ammo) out.push(n & 0xff, n >> 8);
@@ -631,16 +635,18 @@ function trackData(aircraft, sent) {
   return Uint8Array.from(out);
 }
 
-/** A PKT_TRACK packet's aircraft ({ slot, pos, ammo }); `last` carries each slot's ammunition. */
-function readTrack(data, last) {
+/** A PKT_TRACK(2) packet's aircraft ({ slot, pos, ammo, flaps?, airbrake? }); `last` carries each slot's ammunition. */
+function readTrack(data, last, controls = false) {
   const v = viewOf(data);
   const out = [];
   let p = 0;
-  while (p + 14 <= data.length) {
+  const size = controls ? 15 : 14;
+  while (p + size <= data.length) {
     const head = v.getUint16(p, true);
     const slot = head & 0x7fff;
     const pos = [v.getFloat32(p + 2, true), v.getFloat32(p + 6, true), v.getFloat32(p + 10, true)];
-    p += 14;
+    const c = controls ? data[p + 14] : null;
+    p += size;
     if (head & 0x8000) {
       const n = data[p++];
       if (p + n * 2 > data.length) break;
@@ -649,7 +655,9 @@ function readTrack(data, last) {
       p += n * 2;
       last.set(slot, ammo);
     }
-    out.push({ slot, pos, ammo: last.get(slot) || [] });
+    const a = { slot, pos, ammo: last.get(slot) || [] };
+    if (c != null) Object.assign(a, { flaps: c >> 4, airbrake: c & 15 });
+    out.push(a);
   }
   return out;
 }
@@ -705,7 +713,7 @@ export function eventPackets(stream) {
       if (r.time + 1e-6 < next) continue;
       const data = trackData(r.aircraft, sent);
       if ((used += data.length + 10) > MAX_FLIGHT_BYTES) break;
-      kept.push({ type: PKT_TRACK, time: r.time, data });
+      kept.push({ type: PKT_TRACK2, time: r.time, data });
       next = r.time + step;
     }
   }
@@ -759,8 +767,8 @@ function readKill({ time, data }) {
  * The kills, hits and flight paths in a (decompressed) stream, or in what
  * `eventPackets` kept of one: { kills: [{ time (s), killer, victim, team,
  * vehicle, weapon }], awards: [{ time, data }], hits: [{ time, victim }],
- * flight: [{ time, slot, pos: [x, altitude, z], ammo: [rounds per gun] }] }
- * with players as slots (see `addKills`).
+ * flight: [{ time, slot, pos: [x, altitude, z], ammo: [rounds per gun],
+ * flaps, airbrake (0–15) }] } with players as slots (see `addKills`).
  */
 export function streamEvents(stream) {
   const kills = [];
@@ -769,8 +777,8 @@ export function streamEvents(stream) {
   const flight = [];
   const ammo = new Map();
   readPackets(stream, (pk) => {
-    if (pk.type === PKT_TRACK) {
-      for (const a of readTrack(pk.data, ammo)) flight.push({ time: pk.time, ...a });
+    if (pk.type === PKT_TRACK || pk.type === PKT_TRACK2) {
+      for (const a of readTrack(pk.data, ammo, pk.type === PKT_TRACK2)) flight.push({ time: pk.time, ...a });
       return;
     }
     if (pk.type === PKT_FLIGHT) {
@@ -868,6 +876,8 @@ export function addKills(summary, events) {
       /** @type {Record<string, any>} */
       const t = { ...who(slot), points };
       if (shots.get(slot)) t.shots = shots.get(slot);
+      const controls = controlsOf(events.flight || [], slot);
+      if (controls) t.controls = controls;
       if (hits.length) t.hitsTaken = hits.filter((h) => h.victim === slot).length;
       return t;
     });
@@ -1024,10 +1034,17 @@ export function readFlight(data) {
       for (let j = 0; j < k; j++) bs.zigzag();
     }
     const pos = [bs.f32(), bs.f32(), bs.f32()];
-    if (pos.every(Number.isFinite) && pos.every((v) => Math.abs(v) < 1e6)) out.push({ slot, pos, ammo });
+    const plane = { slot, pos, ammo, flaps: 0, airbrake: 0 };
+    if (pos.every(Number.isFinite) && pos.every((v) => Math.abs(v) < 1e6)) out.push(plane);
     bs.skip(64);
     bs.align();
-    bs.skip(56);
+    // 7 bytes of state: the flaps in the first byte's top 4 bits, the
+    // airbrake in the third byte's bottom 4 (0–15; found with a replay of
+    // known gear / flaps / airbrake moves)
+    const state = [];
+    for (let i = 0; i < 7; i++) state.push(bs.u8());
+    plane.flaps = state[0] >> 4;
+    plane.airbrake = state[2] & 15;
     const engines = bs.u8();
     if (engines > 15) throw new ReplayError('飞行数据损坏（发动机）');
     for (let i = 0; i < engines; i++) {
@@ -1059,6 +1076,41 @@ export function readFlight(data) {
  * Only the recording player's ammunition is in a replay; everyone else's
  * stays full, so they come out as 0.
  */
+/**
+ * A slot's flaps and airbrake over time, only where they change:
+ * [[t, flaps, airbrake]] (0–15 each), or null when they never move.
+ */
+function controlsOf(flight, slot) {
+  const out = [];
+  const now = [0, 0]; // flaps, airbrake as accepted
+  const seen = [null, null]; // a jump: [value, samples in a row, time it began]
+  let changed = false;
+  for (const f of flight) {
+    if (f.slot !== slot || f.flaps == null) continue;
+    let moved = false;
+    let at = f.time;
+    [f.flaps, f.airbrake].forEach((v, k) => {
+      if (v === now[k]) return (seen[k] = null);
+      // flaps and airbrakes move a few steps a sample; a jump has to hold
+      // for three samples (some aircraft flicker 0 ↔ 15 in this field)
+      if (Math.abs(v - now[k]) > 4) {
+        seen[k] = seen[k] && seen[k][0] === v ? [v, seen[k][1] + 1, seen[k][2]] : [v, 1, f.time];
+        if (seen[k][1] < 3) return;
+        at = Math.min(at, seen[k][2]); // it moved when the jump began
+      }
+      now[k] = v;
+      seen[k] = null;
+      moved = true;
+    });
+    if (!out.length || moved) {
+      const t = Math.max(Math.round(at * 100) / 100, out.length ? out[out.length - 1][0] : -Infinity);
+      out.push([t, now[0], now[1]]);
+      if (moved) changed = true;
+    }
+  }
+  return changed ? out : null;
+}
+
 function shotsOf(flight) {
   const last = new Map();
   const shots = new Map();

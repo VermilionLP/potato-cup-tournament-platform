@@ -236,7 +236,8 @@ class BitWriter {
 
 /**
  * A flight state packet's data (FMSync, see packages/shared/wrpl.js):
- * aircraft: [{ slot, pos: [x, altitude, z], weapons }], the least the game
+ * aircraft: [{ slot, pos: [x, altitude, z], weapons, flaps, airbrake }] (flaps
+ * and airbrake 0-15), the least the game
  * writes for each (no engines, sensors or targets).
  */
 export function flightPacket(aircraft) {
@@ -257,7 +258,7 @@ export function flightPacket(aircraft) {
     for (const v of a.pos) w.f32(v);
     w.u32(1); w.u32(2);
     w.align();
-    w.bytes([1, 2, 3, 4, 5, 6, 7]);
+    w.bytes([((a.flaps || 0) << 4) | 8, 8, (a.airbrake || 0) | 0x20, 4, 5, 6, 7]); // state: flaps, airbrake
     w.byte(0); // engines
     w.byte(0); // sensors
     w.byte(0); // countermeasures

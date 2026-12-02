@@ -123,3 +123,35 @@ test("trackAt / smoothPiece: curves through the samples", async () => {
   assert.equal(dense.length, 8 * 4 + 1);
   assert.deepEqual(dense[4], circle[1]);
 });
+
+test("controlsAt / controlsLabel: flaps and airbrake at a moment", async () => {
+  const { controlsAt, controlsLabel } = await import("../src/lib/replays.js");
+  const c = [[30, 0, 0], [121, 3, 0], [151, 0, 0], [181.5, 0, 15], [211, 0, 0]];
+  assert.equal(controlsAt(undefined, 50), null);
+  assert.deepEqual(controlsAt(c, 10), { flaps: 0, airbrake: 0 });
+  assert.deepEqual(controlsAt(c, 130), { flaps: 20, airbrake: 0 });
+  assert.deepEqual(controlsAt(c, 200), { flaps: 0, airbrake: 100 });
+  assert.equal(controlsLabel(controlsAt(c, 130)), "襟翼 20%");
+  assert.equal(controlsLabel(controlsAt(c, 200)), "减速板 100%");
+  assert.equal(controlsLabel(controlsAt(c, 300)), "");
+  assert.deepEqual(controlsAt([[0, 4, 0]], 1), { flaps: 33, airbrake: 0 }, "take-off flaps (1/3) are stored as step 4");
+});
+
+test('attitude: along the flight, level when straight, banked into a turn', async () => {
+  const { attitude, planeModel } = await import('#lib/replays.js');
+  const close = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
+  const straight = attitude({ vx: 0, vz: 200, valt: 0 }, { vx: 0, vz: 200, valt: 0 }, 0.25);
+  assert.ok(close(straight.f, [0, 0, 1]) && close(straight.u, [0, 1, 0]) && close(straight.r, [1, 0, 0]));
+  assert.equal(attitude({ vx: 0, vz: 1, valt: 0 }, null, 0.25), null, 'standing still: no direction');
+  // turning towards +x (its right) at 200 m/s, 0.2 rad/s: about 76° of bank
+  const b = { vx: 200 * Math.sin(0.05), vz: 200 * Math.cos(0.05), valt: 0 };
+  const turn = attitude({ vx: 0, vz: 200, valt: 0 }, b, 0.25);
+  assert.ok(turn.u[0] > 0.9 && turn.r[1] < -0.9, 'up leans into the turn, the right wing down');
+  const climb = attitude({ vx: 0, vz: 100, valt: 100 }, null, 0.25);
+  assert.ok(climb.u[2] < 0 && climb.u[1] > 0, 'climbing: up tilts back');
+  const m = planeModel(straight, 2);
+  assert.deepEqual(m.body[0].map((c) => Math.round(c * 10) / 10), [0, 0, 10.4], 'the nose ahead, twice the size');
+  assert.equal(m.body.length, 16);
+  assert.ok(m.fin.every((p) => p[1] >= 0));
+  assert.ok(m.side.every((p) => p[0] === 0) && m.section.every((p) => Math.abs(p[2] - 1.2) < 1e-9), 'the fuselage: upright, and its cross-section square to the flight');
+});
