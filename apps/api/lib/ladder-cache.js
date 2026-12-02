@@ -110,6 +110,9 @@ export const CACHE_NEUTRAL_ROUTES = new Set([
   'POST /missions/:id/image',
   'DELETE /missions/:id/image',
   'PUT /tournaments/:id/missions',
+  // Replays attached to matches (routes/replays.js): a preview, not the result.
+  'POST /tournaments/:id/matches/:matchId/replays',
+  'DELETE /tournaments/:id/matches/:matchId/replays/:replayId',
   'POST /players/:id/touch',
   'POST /push/subscribe',
   'DELETE /push/unsubscribe',

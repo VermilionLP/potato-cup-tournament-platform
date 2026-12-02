@@ -8,7 +8,7 @@ import { hashPlayerKey } from '../lib/player-key.js';
 const MODULE_FILES = [
   'tournaments', 'tournament-settings', 'tournament-bracket', 'tournament-import', 'players',
   'player-keys', 'player-stats', 'registrations', 'matches', 'votes', 'ladder', 'wiki', 'tss', 'push', 'reminders',
-  'admin', 'vehicle-pools', 'points', 'client-errors', 'bot', 'missions',
+  'admin', 'vehicle-pools', 'points', 'client-errors', 'bot', 'missions', 'replays',
 ];
 const modules = await Promise.all(MODULE_FILES.map(async (f) => (await import(`../routes/${f}.js`)).default));
 
@@ -31,6 +31,7 @@ const SELF_WRITES = new Set([
   'POST /tournaments/:id/checkin', 'DELETE /tournaments/:id/checkin',
   'POST /tournaments/:id/matches/:matchId/report/confirm', 'POST /tournaments/:id/matches/:matchId/report/dispute',
   'DELETE /tournaments/:id/matches/:matchId/report',
+  'POST /tournaments/:id/matches/:matchId/replays', 'DELETE /tournaments/:id/matches/:matchId/replays/:replayId',
   'POST /players/:id/qq-bind-code', 'DELETE /players/:id/qq-bindings',
 ]);
 // Reads only admins may make.

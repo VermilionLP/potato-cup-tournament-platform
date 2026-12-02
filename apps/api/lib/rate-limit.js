@@ -17,6 +17,10 @@ export const RATE_LIMITS = [
   // and reading events to a steady pace.
   { bucket: 'tss-build', test: (path) => /^\/api\/tss\/[^/]+\/wiki$/.test(path), limit: 6, windowMs: 60_000 },
   { bucket: 'tss', reads: true, test: (path) => path === '/api/tss' || path.startsWith('/api/tss/'), limit: 30, windowMs: 60_000 },
+  // War Thunder replays: a server replay preview makes a few requests to
+  // Gaijin's CDN; attaching one parses it.
+  { bucket: 'replay-server', reads: true, test: (path) => path.startsWith('/api/replays/server/'), limit: 10, windowMs: 60_000 },
+  { bucket: 'replay-attach', test: (path) => /^\/api\/tournaments\/[^/]+\/matches\/[^/]+\/replays$/.test(path), limit: 10, windowMs: 60_000 },
   // Everything else that writes: registration, votes, profiles, results.
   { bucket: 'write', test: () => true, limit: 60, windowMs: 60_000 },
 ];

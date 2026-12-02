@@ -15,6 +15,11 @@ way, kept in one place so they cannot drift apart:
 - `ladder-weight.js` — how much an event's games move ladder MMR, by event
   kind (major events more than weekly cups); the server's ladder and the
   site's MMR preview both use it.
+- `wrpl.js` — War Thunder replays (.wrpl): the header, binary BLK
+  (`decodeBlk`) and what a replay shows (`replaySummary`: map, mission,
+  players, teams, kills, vehicles, who won); the byte ranges a preview needs
+  (`replayRanges`), so the browser sends only those; server replay ids and
+  their CDN links.
 
 Plain ES modules without dependencies. Import as
 `@potato-cup/shared/banpick.js`; both apps list the package as

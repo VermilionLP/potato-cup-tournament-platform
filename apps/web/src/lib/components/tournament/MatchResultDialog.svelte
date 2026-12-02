@@ -4,7 +4,8 @@
   // (LadderPreview). While a match is played its score can be saved as a
   // live score (保存实时比分: no winner, shown on the bracket and the
   // overlay); 提交比分 records the result. Walkovers and (admins) resetting
-  // a recorded match are under the scoreboard.
+  // a recorded match are under the scoreboard, then the match's War Thunder
+  // replays (MatchReplays: attach and compare).
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import BanPickPanel from "#lib/components/BanPickPanel.svelte";
@@ -14,6 +15,7 @@
   import { bestOfFor, scoreProblem, winsNeeded } from "#lib/round-format.js";
   import PendingReportPanel from "./PendingReportPanel.svelte";
   import LadderPreview from "./LadderPreview.svelte";
+  import MatchReplays from "./MatchReplays.svelte";
   import RadioIcon from "@lucide/svelte/icons/radio";
   import FlagIcon from "@lucide/svelte/icons/flag";
   import RotateCcwIcon from "@lucide/svelte/icons/rotate-ccw";
@@ -176,6 +178,11 @@
                 </button>
               {/each}
             </div>
+          {/if}
+          {#if match.player1_id && match.player2_id && tournament?.id}
+            {#key match.id}
+              <MatchReplays {match} tournamentId={tournament.id} {isAdmin} {viewerId} {playerName} />
+            {/key}
           {/if}
         </div>
 

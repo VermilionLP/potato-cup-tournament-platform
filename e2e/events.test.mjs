@@ -354,7 +354,7 @@ test('phones: no sideways scrolling, navigation at the bottom', async () => {
   const { browser, page } = await openPage();
   try {
     await page.setViewportSize({ width: 390, height: 800 });
-    for (const path of ['/', `/tournament/${id}`, '/players', '/stats', '/ladder', '/points', '/pools', '/hall']) {
+    for (const path of ['/', `/tournament/${id}`, '/players', '/stats', '/ladder', '/points', '/pools', '/hall', '/replay']) {
       await page.goto(`${BASE}${path}`);
       // Event pages keep a live connection open, so wait for the content instead of network idle.
       await page.locator('main').waitFor({ timeout: T });
@@ -867,5 +867,60 @@ test('Ban / Pick runs on the server: turns, undo, a draw seen by the other playe
   } finally {
     await browser.close();
     await api('DELETE', `/vehicle-pools/${pool.id}`).catch(() => {});
+  }
+});
+
+test('replays: a .wrpl file previews in the browser; a match\'s player attaches one in the result dialog', async () => {
+  const { buildReplay, clientResults } = await import('../apps/api/test/helpers/wrpl-writer.js');
+  const players = [];
+  for (let i = 0; i < 2; i += 1) players.push(await makePlayer('rp'));
+  const id = await makeEvent({ players, start: true });
+  const match = (await api('GET', `/tournaments/${id}`)).matches.find((m) => m.player1_id && m.player2_id);
+  const file = Buffer.from(buildReplay({
+    settings: { type: 'domination', environment: 'Day', weather: 'clear' },
+    results: clientResults({
+      status: 'success',
+      author: { id: 11, name: match.player1_id },
+      players: [
+        { id: 11, name: match.player1_id, team: 1, kills: 3, deaths: 1, score: 1200, crafts: ['f_15e'] },
+        { id: 22, name: match.player2_id, team: 2, kills: 1, deaths: 3, score: 400, crafts: ['su_27sm'] },
+      ],
+    }),
+  }));
+  const upload = { name: 'test.wrpl', mimeType: 'application/octet-stream', buffer: file };
+
+  const { browser, page, errors } = await openPage({ player: match.player1_id });
+  try {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`${BASE}/replay`);
+    await page.locator('input[type=file]').setInputFiles(upload);
+    await page.getByText('队伍 1 获胜').first().waitFor({ timeout: T });
+    await page.getByText(match.player2_id).first().waitFor({ timeout: T });
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(width <= 390, `/replay is ${width}px wide on a 390px phone`);
+    await page.screenshot({ path: 'e2e-shot-replay.png', fullPage: true });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`${BASE}/tournament/${id}#bracket`);
+    const card = page.getByRole('button').filter({ hasText: match.player1_id }).filter({ hasText: match.player2_id }).first();
+    await card.waitFor({ timeout: T });
+    await card.click();
+    await page.getByRole('button', { name: /比赛录像/ }).click();
+    await page.getByText('+ 附上录像').click();
+    const attached = page.waitForResponse((r) => r.url().endsWith(`/matches/${match.id}/replays`) && r.request().method() === 'POST', { timeout: T });
+    await page.locator('[role=dialog] input[type=file]').setInputFiles(upload);
+    const res = await attached;
+    assert.equal(res.status(), 200, await res.text());
+    // The server read only the header and the results (not the whole file) and stored the summary.
+    assert.ok(res.request().postData().length < file.length * 2);
+    const stored = (await api('GET', `/tournaments/${id}/matches/${match.id}/replays`)).data;
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0].summary.winner, 1);
+    assert.equal(stored[0].uploaded_by, match.player1_id);
+    await page.locator('[role=dialog]').getByText('队伍 1 获胜').first().waitFor({ timeout: T });
+    await page.screenshot({ path: 'e2e-shot-match-replays.png' });
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
   }
 });

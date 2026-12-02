@@ -1,0 +1,143 @@
+// Builds small War Thunder replays (.wrpl) for tests: a header, the mission
+// settings and the results as FAT binary BLK (the layout
+// packages/shared/wrpl.js reads), with made-up players instead of real ones.
+
+const enc = new TextEncoder();
+
+function uleb(n) {
+  const out = [];
+  do {
+    let byte = n % 128;
+    n = Math.floor(n / 128);
+    if (n > 0) byte |= 0x80;
+    out.push(byte);
+  } while (n > 0);
+  return out;
+}
+
+/** A FAT BLK from plain objects: arrays of objects become repeated blocks. */
+export function encodeBlk(root) {
+  const names = [];
+  const nameId = (s) => {
+    let i = names.indexOf(s);
+    if (i < 0) i = names.push(s) - 1;
+    return i;
+  };
+  const blocks = [{ name: null, obj: root }];
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    b.fields = [];
+    b.children = [];
+    for (const [k, v] of Object.entries(b.obj)) {
+      const items = Array.isArray(v) ? v : [v];
+      for (const item of items) {
+        if (item && typeof item === 'object') b.children.push({ name: k, obj: item });
+        else b.fields.push([k, item]);
+      }
+    }
+    b.first = blocks.length;
+    blocks.push(...b.children);
+  }
+  const data = [];
+  const params = [];
+  for (const b of blocks) {
+    for (const [k, v] of b.fields) {
+      const id = nameId(k);
+      const p = new DataView(new ArrayBuffer(8));
+      p.setUint8(0, id & 0xff); p.setUint8(1, (id >> 8) & 0xff); p.setUint8(2, (id >> 16) & 0xff);
+      if (typeof v === 'string') {
+        p.setUint8(3, 0x01); p.setUint32(4, data.length, true);
+        data.push(...enc.encode(v), 0);
+      } else if (typeof v === 'boolean') {
+        p.setUint8(3, 0x09); p.setUint32(4, v ? 1 : 0, true);
+      } else if (Number.isInteger(v) && Math.abs(v) < 2 ** 31) {
+        p.setUint8(3, 0x02); p.setInt32(4, v, true);
+      } else if (Number.isInteger(v)) {
+        p.setUint8(3, 0x0c); p.setUint32(4, data.length, true);
+        const l = new DataView(new ArrayBuffer(8)); l.setBigInt64(0, BigInt(v), true);
+        data.push(...new Uint8Array(l.buffer));
+      } else {
+        p.setUint8(3, 0x03); p.setFloat32(4, v, true);
+      }
+      params.push(...new Uint8Array(p.buffer));
+    }
+  }
+  const blockInfo = [];
+  for (const b of blocks) {
+    blockInfo.push(...uleb(b.name == null ? 0 : nameId(b.name) + 1), ...uleb(b.fields.length), ...uleb(b.children.length));
+    if (b.children.length) blockInfo.push(...uleb(b.first));
+  }
+  const nameBytes = names.flatMap((n) => [...enc.encode(n), 0]);
+  return Uint8Array.from([
+    0x01,
+    ...uleb(names.length), ...uleb(nameBytes.length), ...nameBytes,
+    ...uleb(blocks.length), ...uleb(params.length / 8), ...uleb(data.length), ...data, ...params,
+    ...blockInfo,
+  ]);
+}
+
+/** A replay file: header fields, settings and results objects (either may be null). */
+export function buildReplay({ header = {}, settings = null, results = null, streamBytes = 64 } = {}) {
+  const h = {
+    version: 101301, level: 'levels/avg_egypt_sinai.bin', missionFile: 'gamedata/missions/test.blk', mission: 'test_mission',
+    environment: 'noon', weather: 'clear', sessionId: 0x4a65b2a003348ben, locName: 'missions/test', startTime: 1764661200,
+    timeLimit: 25, scoreLimit: 16000, battleClass: 'air_ground_Conq', ...header,
+  };
+  const settingsBlk = settings ? encodeBlk(settings) : new Uint8Array(0);
+  const resultsBlk = results ? encodeBlk(results) : new Uint8Array(0);
+  const streamStart = 1224 + 2 + settingsBlk.length;
+  const resultsOffset = results ? streamStart + streamBytes : 0;
+  const out = new Uint8Array(streamStart + streamBytes + resultsBlk.length);
+  const v = new DataView(out.buffer);
+  const str = (o, s) => out.set(enc.encode(s), o);
+  out.set([0xe5, 0xac, 0x00, 0x10]);
+  v.setUint32(4, h.version, true);
+  str(8, h.level); str(136, h.missionFile); str(396, h.mission); str(524, h.environment); str(652, h.weather);
+  v.setUint32(684, resultsOffset, true);
+  v.setBigUint64(732, BigInt(h.sessionId), true);
+  v.setUint32(748, settingsBlk.length, true);
+  str(780, h.locName);
+  v.setUint32(908, h.startTime, true); v.setUint32(912, h.timeLimit, true); v.setUint32(916, h.scoreLimit, true);
+  str(968, h.battleClass);
+  out.set(settingsBlk, 1226);
+  out.set([0x78, 0x01], streamStart);
+  out.set(resultsBlk, resultsOffset || out.length);
+  return out;
+}
+
+const STAT_KEYS = ['kills', 'groundKills', 'navalKills', 'teamKills', 'aiKills', 'aiGroundKills', 'aiNavalKills', 'assists', 'deaths', 'captureZone', 'damageZone', 'score'];
+
+/** Results BLK as a client replay writes them; `players`: { id, name, team, ... stats, crafts: [unit] }. */
+export function clientResults({ status = 'success', author, players }) {
+  return {
+    status, timePlayed: 569.9, authorUserId: String(author.id), author: author.name,
+    player: [
+      ...players.map((p) => ({
+        name: p.name, clanTag: p.clan || '', ...Object.fromEntries(STAT_KEYS.map((k) => [k, p[k] ?? 0])),
+        userId: String(p.id), squadId: p.squad ?? 0, autoSquad: 1, team: p.team,
+      })),
+      { name: '', clanTag: '', ...Object.fromEntries(STAT_KEYS.map((k) => [k, 0])), userId: '-1', squadId: 0, autoSquad: 0, team: 0 },
+    ],
+    uiScriptsData: {
+      playersInfo: Object.fromEntries(players.map((p, i) => [String(i), {
+        name: p.name, team: p.team, clanTag: p.clan || '', platform: 'win64', id: Number(p.id), country: p.country || 'country_usa',
+        crafts: Object.fromEntries((p.crafts || []).map((c, j) => [String(j), c])),
+        crafts_info: { __array: true, ...Object.fromEntries((p.crafts || []).map((c, j) => [`array${j}`, { rankUnused: j !== 0, slot: j, name: c, type: 'fighter' }])) },
+      }])),
+    },
+  };
+}
+
+/** Results BLK as the last part of a server replay writes them. */
+export function serverResults({ players }) {
+  return {
+    status: 'success', timePlayed: 582.2,
+    matchingInfo: Object.fromEntries(players.map((p) => [String(p.id), {
+      mrank: 4, crafts_info: { __array: true, ...Object.fromEntries((p.crafts || []).map((c, j) => [`array${j}`, { name: c, rank: 2, mrank: 4, rankUnused: j !== 0 }])) },
+    }])),
+    player: players.map((p) => ({
+      name: p.name, clanTag: p.clan || '', ...Object.fromEntries(STAT_KEYS.map((k) => [k, p[k] ?? 0])),
+      userId: String(p.id), squadId: 0, autoSquad: 0, team: p.team,
+    })),
+  };
+}
