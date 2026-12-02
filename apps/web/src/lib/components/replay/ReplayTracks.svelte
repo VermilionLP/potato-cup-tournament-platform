@@ -23,10 +23,11 @@
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
   import ZoomOutIcon from "@lucide/svelte/icons/zoom-out";
 
-  let { tracks = [], kills = [], weapons = [], duration = null, at = $bindable(0), highlight = {} } = $props();
+  let { tracks = [], kills = [], weapons = [], players = [], vehicleName = (unit) => unit, duration = null, at = $bindable(0), highlight = {} } = $props();
 
   const TEAM_STROKE = { 1: "stroke-sky-500", 2: "stroke-rose-500" };
   const TEAM_FILL = { 1: "fill-sky-500", 2: "fill-rose-500" };
+  const TEAM_BORDER = { 1: "border-sky-500", 2: "border-rose-500" };
   const TEAM_TEXT = { 1: "text-sky-600 dark:text-sky-400", 2: "text-rose-600 dark:text-rose-400" };
   const nameOf = (t) => (t.name ? (highlight[t.id] && highlight[t.id] !== t.name ? `${t.name}（${highlight[t.id]}）` : t.name) : `#${t.slot}`);
 
@@ -329,6 +330,144 @@
     }
     return { drops: d, shadow: strips(pts.map((p) => [p[0], p[1], p[2], g])) };
   }
+  // Tacview-style labels: a box on a short leader line by each aircraft,
+  // holding the fields picked (remembered in this browser).
+  const FIELDS = [
+    ["name", "名字"],
+    ["vehicle", "机型"],
+    ["alt", "高度"],
+    ["speed", "速度"],
+    ["heading", "航向"],
+    ["climb", "爬升率"],
+    ["g", "过载"],
+    ["aoa", "机头与速度夹角"],
+    ["dist", "离敌机距离"],
+    ["controls", "襟翼和减速板"],
+  ];
+  const FIELDS_KEY = "replay-label-fields";
+  const DEFAULT_FIELDS = ["name", "vehicle", "alt", "speed", "dist"];
+  let fields = $state(readFields());
+  function readFields() {
+    try {
+      const list = JSON.parse(localStorage.getItem(FIELDS_KEY) || "null");
+      if (Array.isArray(list)) return list.filter((k) => FIELDS.some((f) => f[0] === k));
+    } catch {
+      // no storage here: the defaults
+    }
+    return DEFAULT_FIELDS;
+  }
+  function toggleField(key) {
+    fields = fields.includes(key) ? fields.filter((k) => k !== key) : FIELDS.map((f) => f[0]).filter((k) => k === key || fields.includes(k));
+    try {
+      localStorage.setItem(FIELDS_KEY, JSON.stringify(fields));
+    } catch {
+      // not remembered
+    }
+  }
+  // Each track's kills (time, unit) in time order, for which aircraft it flew then.
+  const killsBy = $derived(tracks.map((t) => (t.id ? kills.filter((k) => k.killer?.id === t.id && k.vehicle).sort((a, b) => a.time - b.time) : [])));
+  /** The aircraft track i flew at the slider's time: its last kill's (or first, before any), else the player's first vehicle. */
+  function vehicleOf(i) {
+    const list = killsBy[i];
+    let unit = list.length ? list[0].vehicle : null;
+    for (const k of list) if (k.time <= at + 1) unit = k.vehicle;
+    unit ||= players.find((p) => p.id === tracks[i].id)?.vehicles?.[0]?.unit;
+    return unit ? vehicleName(unit) : "";
+  }
+  /** Load factor (G) of track i: along its up axis when the replay has it, else the size of the felt pull. */
+  function loadOf(i) {
+    const a = where(pieces[i], at - 0.25);
+    const b = where(pieces[i], at + 0.25);
+    if (!a || !b) return null;
+    const pull = [(b.vx - a.vx) / 0.5, (b.valt - a.valt) / 0.5 + 9.81, (b.vz - a.vz) / 0.5];
+    const u = noses[i]?.u;
+    return (u ? pull[0] * u[0] + pull[1] * u[1] + pull[2] * u[2] : Math.hypot(...pull)) / 9.81;
+  }
+  const kmLabel = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
+  /** Label i: { x, y (per cent of the frame), team, rows: [[text]] } or null. */
+  function labelOf(i) {
+    const me = now[i];
+    // riding: not the aircraft ridden (its numbers are in the corner)
+    if (!me || !fields.length || (riding && i === followed)) return null;
+    const q = spot(me.x, me.alt, me.z);
+    if (!q) return null;
+    const x = ((q[0] - view.x) / view.w) * 100;
+    const y = ((q[1] - view.y) / view.size) * 100;
+    if (x < -5 || x > 105 || y < -5 || y > 105) return null;
+    const on = (k) => fields.includes(k);
+    const rows = [];
+    if (on("name")) rows.push([nameOf(tracks[i])]);
+    if (on("vehicle")) {
+      const v = vehicleOf(i);
+      if (v) rows.push([v]);
+    }
+    const motion = [];
+    if (on("alt")) motion.push(`${Math.round(me.alt)} 米`);
+    if (on("speed") && me.speed != null) motion.push(`${Math.round(me.speed)} km/h`);
+    if (motion.length) rows.push(motion);
+    const flight = [];
+    if (on("heading") && Math.hypot(me.vx, me.vz) > 1) flight.push(`航向 ${String(Math.round(((Math.atan2(me.vx, me.vz) * 180) / Math.PI + 360) % 360) % 360).padStart(3, "0")}°`);
+    if (on("climb")) flight.push(`${me.valt >= 0 ? "↑" : "↓"} ${Math.abs(Math.round(me.valt))} m/s`);
+    if (on("g")) {
+      const g = loadOf(i);
+      if (g != null) flight.push(`${g.toFixed(1)} G`);
+    }
+    if (flight.length) rows.push(flight);
+    const more = [];
+    if (on("aoa") && noses[i]) {
+      const v = Math.hypot(me.vx, me.valt, me.vz);
+      const f = noses[i].f;
+      if (v > 5) more.push(`夹角 ${Math.round((Math.acos(Math.max(-1, Math.min(1, (f[0] * me.vx + f[1] * me.valt + f[2] * me.vz) / v))) * 180) / Math.PI)}°`);
+    }
+    if (on("dist")) {
+      let best = Infinity;
+      for (let j = 0; j < tracks.length; j++) {
+        const o = now[j];
+        if (j === i || !o || (tracks[i].team != null && tracks[j].team === tracks[i].team)) continue;
+        best = Math.min(best, Math.hypot(o.x - me.x, o.z - me.z, o.alt - me.alt));
+      }
+      if (best < Infinity) more.push(`距敌 ${kmLabel(best)}`);
+    }
+    if (more.length) rows.push(more);
+    if (on("controls")) {
+      const ctl = controlsLabel(controlsAt(tracks[i].controls, at));
+      if (ctl) rows.push([ctl]);
+    }
+    return rows.length ? { x, y, q, team: tracks[i].team, rows } : null;
+  }
+  // Labels near each other go to other corners (up right, up left, down right, down left), by a rough size of each box.
+  /** @type {[number, number][]} */
+  const CORNERS = [
+    [1, -1],
+    [-1, -1],
+    [1, 1],
+    [-1, 1],
+  ];
+  const labels = $derived.by(() => {
+    const list = tracks.map((_, i) => labelOf(i));
+    const placed = [];
+    const height = (width * 9) / 16;
+    for (const l of list) {
+      if (!l) continue;
+      const w = 12 + Math.max(...l.rows.map((r) => [...r.join("  ")].reduce((n, c) => n + (c > "\u2e7f" ? 11 : 6.5), 0)));
+      const h = 4 + 14 * l.rows.length;
+      const ax = (l.x / 100) * width;
+      const ay = (l.y / 100) * height;
+      const box = (/** @type {[number, number]} */ [sx, sy]) => {
+        const x0 = sx > 0 ? ax + LEAD : ax - LEAD - w;
+        const y0 = sy < 0 ? ay - LEAD - h : ay + LEAD;
+        return [x0, y0, x0 + w, y0 + h];
+      };
+      const clear = (b) => placed.every((o) => b[2] < o[0] || b[0] > o[2] || b[3] < o[1] || b[1] > o[3]);
+      const corner = CORNERS.find((c) => clear(box(c))) || CORNERS[0];
+      placed.push(box(corner));
+      l.sx = corner[0];
+      l.sy = corner[1];
+    }
+    return list;
+  });
+  const LEAD = 16; // leader line, px right and up
+
   /** Velocity arrow and nose line of aircraft i: { vel, head, nose, angle (degrees) } or null. */
   function vectors(i) {
     const me = now[i];
@@ -633,8 +772,10 @@
             {:else}
               <circle cx={q[0]} cy={q[1]} r={px * 5 * planeScale} class="{TEAM_FILL[t.team] || 'fill-muted-foreground'} stroke-background" stroke-width={px * 1.5} />
             {/if}
-            {@const far = riding && i !== followed ? distanceLabel(now[i], now[followed]) : ""}
-            <text x={q[0] + px * (2 + 10 * planeScale)} y={q[1] + px * 4} font-size={px * 13} class="fill-foreground font-semibold">{nameOf(t)}{far}</text>
+            {#if labels[i]}
+              {@const l = labels[i]}
+              <line x1={q[0] + px * 4 * planeScale * l.sx} y1={q[1] + px * 4 * planeScale * l.sy} x2={q[0] + px * LEAD * l.sx} y2={q[1] + px * LEAD * l.sy} class={TEAM_STROKE[t.team] || "stroke-muted-foreground"} stroke-width={px} />
+            {/if}
           {/if}
         {/each}
         {#if riding}
@@ -656,6 +797,22 @@
           {/each}
         {/if}
       </svg>
+      <!-- labels (HTML, so they size to their text) -->
+      {#each tracks as t, i (keyOf(t))}
+        {@const l = labels[i]}
+        {#if l}
+          <div
+            class="pointer-events-none absolute whitespace-nowrap rounded-sm border bg-card/90 px-1 py-px text-[11px] leading-tight {TEAM_BORDER[l.team] || 'border-muted-foreground'} {TEAM_TEXT[l.team] || 'text-foreground'}"
+            style="left: {l.x}%; top: {l.y}%; transform: translate({l.sx > 0 ? `${LEAD}px` : `calc(-100% - ${LEAD}px)`}, {l.sy < 0 ? `calc(-100% - ${LEAD}px)` : `${LEAD}px`});"
+          >
+            {#each l.rows as row, r (r)}
+              <div class="num flex gap-1.5 {r === 0 && fields.includes('name') ? 'font-semibold' : ''}">
+                {#each row as cell, c (c)}<span>{cell}</span>{/each}
+              </div>
+            {/each}
+          </div>
+        {/if}
+      {/each}
       <div class="absolute right-2 top-2 flex gap-1">
         <button type="button" class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-card/80 hover:bg-muted" onclick={() => zoomBy(1.25)} aria-label="放大"><ZoomInIcon class="h-3.5 w-3.5" /></button>
         <button type="button" class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border bg-card/80 hover:bg-muted" onclick={() => zoomBy(0.8)} aria-label="缩小"><ZoomOutIcon class="h-3.5 w-3.5" /></button>
@@ -734,6 +891,20 @@
           <input type="range" min="0.5" max="4" step="0.25" bind:value={planeScale} class="min-w-0 flex-1 accent-primary" />
           <span class="num w-9 shrink-0 text-right text-muted-foreground">{`×${planeScale}`}</span>
         </label>
+        <div class="space-y-1">
+          <span class="text-muted-foreground">飞机旁的标签</span>
+          <div class="flex flex-wrap gap-1">
+            {#each FIELDS as [key, label] (key)}
+              {@const on = fields.includes(key)}
+              <button
+                type="button"
+                class="cursor-pointer rounded-md border px-1.5 py-0.5 text-label {on ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:bg-muted'}"
+                aria-pressed={on}
+                onclick={() => toggleField(key)}>{label}</button
+              >
+            {/each}
+          </div>
+        </div>
       </section>
       {#if rounds.length > 1}
         <section class="space-y-1.5">
