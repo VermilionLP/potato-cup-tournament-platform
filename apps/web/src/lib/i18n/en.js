@@ -2955,7 +2955,6 @@ export default {
   "TSS 导出": "TSS export",
   "工具": "Tools",
   "工具：录像预览、TSS 导出": "Tools: replay preview, TSS export",
-  "工具：录像预览 · TSS 导出": "Tools: replay preview · TSS export",
   "参赛名单 Participants": "Participants",
   "对阵和结果 Results": "Results",
   "TSS 比赛说明": "TSS event description",
