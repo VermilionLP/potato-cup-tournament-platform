@@ -55,16 +55,20 @@
     for (const r of rounds) if (t >= r.start - 1) hit = r;
     return hit;
   };
+  // the current round's number (a number, so what depends on it is not redone every frame)
+  const currentRound = $derived(roundMode === "current" ? (roundAt(at)?.n ?? null) : null);
   const windows = $derived.by(() => {
     if (rounds.length < 2 || roundMode === "all") return null;
-    if (roundMode === "current") return [roundAt(at)].filter(Boolean);
+    if (roundMode === "current") return rounds.filter((r) => r.n === currentRound);
     const list = rounds.filter((r) => picked.includes(r.n));
     return list.length ? list : null;
   });
   const shown = (t) => !windows || windows.some((r) => t >= r.start - 1 && t < r.end);
+  // The pieces with points added along their curves, worked out once when the replay is read.
+  const smooth = $derived(pieces.map((list) => list.map((piece) => smoothPiece(piece))));
   // The pieces drawn: split where they leave the shown rounds.
   const drawn = $derived(
-    pieces.map((list) => {
+    smooth.map((list) => {
       if (!windows) return list;
       const out = [];
       for (const piece of list) {
@@ -78,8 +82,24 @@
       return out;
     }),
   );
-  // What is drawn: the pieces with points added along their curves.
-  const dense = $derived(drawn.map((list) => list.map((piece) => smoothPiece(piece))));
+  /** The points of `list` (in time order) from `from` to `to` seconds, found by halving (it runs every frame). */
+  function timeSlice(list, from, to) {
+    if (!list.length || list[0][0] > to || list[list.length - 1][0] < from) return [];
+    const first = (t) => {
+      let lo = 0;
+      let hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[mid][0] < t) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+    let end = first(to);
+    while (end < list.length && list[end][0] <= to) end++;
+    return list.slice(first(from), end);
+  }
+  const dense = $derived(drawn);
   // Where each aircraft is at the slider's time.
   const now = $derived(tracks.map((t, i) => where(pieces[i], at)));
   function pickRound(n) {
@@ -307,7 +327,7 @@
         if (!pts?.length || at < pts[0][0] || at > pts[pts.length - 1][0] + 0.3 || !shown(at)) return null;
         const head = trackAt(pts, at, 0.3);
         if (!head) return null;
-        const past = pts.filter((q) => q[0] <= at);
+        const past = timeSlice(pts, -Infinity, at);
         const tip = [at, head.x, head.z, head.alt];
         // how far the nearest aircraft of another team (its target, most likely) is
         let near = null;
@@ -483,7 +503,7 @@
                 <polyline points={pts} fill="none" class="{TEAM_STROKE[t.team] || 'stroke-muted-foreground'} opacity-25" stroke-width={px * 1.2} stroke-linejoin="round" />
               {/each}
             {/if}
-            {@const recent = piece.filter((p) => p[0] <= at && p[0] >= at - (riding ? 30 : 120))}
+            {@const recent = timeSlice(piece, at - (riding ? 30 : 120), at)}
             {@const tip = now[i] && recent.length && at - recent[recent.length - 1][0] < 1 ? [[at, now[i].x, now[i].z, now[i].alt]] : []}
             {#if recent.length + tip.length > 1}
               {#each strips([...recent, ...tip]) as pts, m (m)}
