@@ -866,7 +866,7 @@
     return strips([p(12), p(TRACER * 0.5), p(TRACER)]);
   }
 
-  // Per track, the names of the weapons it launched (those known), most first: ["AAM-4 ×3", ...]
+  // Per track, the names of the weapons it launched in the whole replay (those known), most used first
   const launchedBy = $derived(
     tracks.map((t) => {
       const count = new Map();
@@ -875,7 +875,7 @@
         const name = weaponLabel(w.name);
         count.set(name, (count.get(name) || 0) + 1);
       }
-      return [...count].sort((a, b) => b[1] - a[1]).map(([name, n]) => (n > 1 ? `${name} ×${n}` : name));
+      return [...count].sort((a, b) => b[1] - a[1]).map(([name]) => name);
     }),
   );
   // Missiles (rockets, bombs) in flight now: the way they came, the last
