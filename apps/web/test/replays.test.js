@@ -1,32 +1,65 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  attachBody, conditionsLabel, durationLabel, mapLabel, matchPlayers, modeLabel, outcomeLabel, readReplayFile, toBase64, unitNames,
+  attachBody, clockLabel, conditionsLabel, durationLabel, mapLabel, matchPlayers, modeLabel, outcomeLabel, readReplayFile, toBase64, unitNames, weaponLabel,
 } from "../src/lib/replays.js";
-import { buildReplay, clientResults } from "../../api/test/helpers/wrpl-writer.js";
+import { deflateSync, zstdCompressSync } from "node:zlib";
+import { buildReplay, clientResults, killStream } from "../../api/test/helpers/wrpl-writer.js";
 
 const players = [
   { id: 1, name: "Potato_King", clan: "[POT]", team: 1, kills: 2, score: 900, crafts: ["f_15e"] },
   { id: 2, name: "tomato", team: 2, deaths: 2, score: 100, crafts: ["su_27sm"] },
 ];
 
-test("a replay file is read from its header and tail only", async () => {
-  const bytes = buildReplay({ settings: { type: "domination" }, results: clientResults({ status: "fail", author: { id: 2, name: "tomato" }, players }), streamBytes: 50000 });
+const kills = [
+  { time: 75.2, killer: 5, victim: 6, team: 1, vehicle: "f_15e", weapon: "us_aim_120a_default", killerId: 1 },
+  { time: 130, killer: 5, victim: 6, team: 1, vehicle: "f_15e", weapon: "ap_i_t", killerId: 1 },
+];
+
+/** A File-like object over bytes, noting what is read. */
+function fileOf(bytes) {
   const reads = [];
-  const file = {
+  return {
+    reads,
     size: bytes.length,
     slice: (a, b) => {
       reads.push([a, b]);
       return { arrayBuffer: async () => bytes.slice(a, b).buffer };
     },
   };
-  const { summary, parts } = await readReplayFile(file);
-  assert.equal(summary.winner, 1);
-  assert.ok(reads.every(([a, b]) => b - a < 5000), "no big reads");
-  const body = attachBody({ parts }, "x.wrpl");
-  assert.equal(body.file_name, "x.wrpl");
-  assert.equal(atob(body.parts.header).length, 1224);
+}
+
+test("a replay file: header, settings, results and the kills from the stream are sent", async () => {
+  /** @type {[number, (b: Uint8Array) => Uint8Array][]} */
+  const formats = [[2, (b) => deflateSync(b)], [10, (b) => zstdCompressSync(b)]];
+  for (const [gap, pack] of formats) {
+    const stream = killStream(kills);
+    const bytes = buildReplay({ settings: { type: "domination" }, results: clientResults({ status: "fail", author: { id: 2, name: "tomato" }, players }), stream: pack(stream), gap });
+    const file = fileOf(bytes);
+    const { summary, parts } = await readReplayFile(file);
+    assert.equal(summary.winner, 1);
+    assert.equal(summary.gameType, "domination");
+    assert.deepEqual(summary.kills.map((k) => [k.time, k.killer.name, k.victim.name, k.weapon]), [[75.2, "Potato_King", "tomato", "us_aim_120a_default"], [130, "Potato_King", "tomato", "ap_i_t"]]);
+    const body = attachBody({ parts }, "x.wrpl");
+    assert.equal(body.file_name, "x.wrpl");
+    assert.equal(atob(body.parts.header).length, 1224);
+    assert.ok(atob(body.parts.events).length < stream.length + 64, "only the kill packets are sent");
+  }
+  // A stream that cannot be unpacked: the summary without a timeline.
+  const plain = fileOf(buildReplay({ results: clientResults({ status: "fail", author: { id: 2, name: "tomato" }, players }), streamBytes: 5000 }));
+  const read = await readReplayFile(plain);
+  assert.equal(read.summary.kills, undefined);
+  assert.equal(read.parts.events, null);
   await assert.rejects(readReplayFile({ size: 2000, slice: () => ({ arrayBuffer: async () => new ArrayBuffer(1224) }) }), /不是战争雷霆录像/);
+});
+
+test("weapons and moments in words", () => {
+  assert.equal(weaponLabel("us_aim_120a_default"), "AIM-120A");
+  assert.equal(weaponLabel("jp_aam4"), "AAM-4");
+  assert.equal(weaponLabel("ussr_r_77"), "R-77");
+  assert.equal(weaponLabel("ap_i_t"), "机炮 AP-I-T");
+  assert.equal(weaponLabel(""), "");
+  assert.equal(clockLabel(104.9), "1:44");
 });
 
 test("words for a replay", () => {

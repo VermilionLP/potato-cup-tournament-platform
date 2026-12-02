@@ -18,8 +18,9 @@ way, kept in one place so they cannot drift apart:
 - `wrpl.js` — War Thunder replays (.wrpl): the header, binary BLK
   (`decodeBlk`) and what a replay shows (`replaySummary`: map, mission,
   players, teams, kills, vehicles, who won); the byte ranges a preview needs
-  (`replayRanges`), so the browser sends only those; server replay ids and
-  their CDN links.
+  (`replayRanges`), so the browser sends only those; the kill timeline from
+  the packet stream (`eventPackets`, `streamEvents`, `addKills`; the caller
+  decompresses the stream); server replay ids and their CDN links.
 
 Plain ES modules without dependencies. Import as
 `@potato-cup/shared/banpick.js`; both apps list the package as

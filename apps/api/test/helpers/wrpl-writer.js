@@ -77,7 +77,8 @@ export function encodeBlk(root) {
 }
 
 /** A replay file: header fields, settings and results objects (either may be null). */
-export function buildReplay({ header = {}, settings = null, results = null, streamBytes = 64 } = {}) {
+export function buildReplay({ header = {}, settings = null, results = null, streamBytes = 64, stream = null, gap = 2 } = {}) {
+  if (stream) streamBytes = stream.length;
   const h = {
     version: 101301, level: 'levels/avg_egypt_sinai.bin', missionFile: 'gamedata/missions/test.blk', mission: 'test_mission',
     environment: 'noon', weather: 'clear', sessionId: 0x4a65b2a003348ben, locName: 'missions/test', startTime: 1764661200,
@@ -85,7 +86,7 @@ export function buildReplay({ header = {}, settings = null, results = null, stre
   };
   const settingsBlk = settings ? encodeBlk(settings) : new Uint8Array(0);
   const resultsBlk = results ? encodeBlk(results) : new Uint8Array(0);
-  const streamStart = 1224 + 2 + settingsBlk.length;
+  const streamStart = 1224 + gap + settingsBlk.length;
   const resultsOffset = results ? streamStart + streamBytes : 0;
   const out = new Uint8Array(streamStart + streamBytes + resultsBlk.length);
   const v = new DataView(out.buffer);
@@ -99,8 +100,10 @@ export function buildReplay({ header = {}, settings = null, results = null, stre
   str(780, h.locName);
   v.setUint32(908, h.startTime, true); v.setUint32(912, h.timeLimit, true); v.setUint32(916, h.scoreLimit, true);
   str(968, h.battleClass);
-  out.set(settingsBlk, 1226);
-  out.set([0x78, 0x01], streamStart);
+  if (gap === 10) out.set([0x3c, 0x00, 0x25, 0x00, 0x00, 0x00, 0x3d, 0x00, 0x02, 0x00], 1224);
+  out.set(settingsBlk, 1224 + gap);
+  if (stream) out.set(stream, streamStart);
+  else out.set([0x78, 0x01], streamStart);
   out.set(resultsBlk, resultsOffset || out.length);
   return out;
 }
@@ -140,4 +143,55 @@ export function serverResults({ players }) {
       userId: String(p.id), squadId: 0, autoSquad: 0, team: p.team,
     })),
   };
+}
+
+// ------------------------------------------------------ packet stream
+
+/** `bytes` written `bits` bits to the right of the byte grid (what the game does to some fields). */
+function offGrid(bytes, bits) {
+  const out = new Uint8Array(bytes.length + 1);
+  for (let i = 0; i < bytes.length; i++) {
+    out[i] |= bytes[i] >> bits;
+    out[i + 1] |= (bytes[i] << (8 - bits)) & 0xff;
+  }
+  return out;
+}
+
+const u16 = (n) => [n & 0xff, n >> 8];
+
+/**
+ * An uncompressed packet stream with kills as the game writes them
+ * (see packages/shared/wrpl.js), each followed by the killer's reward
+ * packet holding their user id, plus some noise packets:
+ * kills: [{ time (s), killer: slot | null, victim: slot | null, team, vehicle, weapon, killerId }].
+ */
+export function killStream(kills) {
+  const packets = [];
+  const push = (type, time, data) => packets.push({ type, time, data: Uint8Array.from(data) });
+  push(1, 0, [0]);
+  push(4, 1, [0x00, 0xff, 0x07, 0x81, 1, 2, 3]);
+  for (const k of kills) {
+    const veh = [...enc.encode(k.vehicle)];
+    const weapon = [...enc.encode(k.weapon)];
+    push(4, k.time, [
+      0x00, 0x02, 0x58, 0x58, 0xf0, 0x35, 0x00, 0xfe, 0xff, 0x07, (k.team ?? 0) + 1, 0x00, 0x00, 0x00, veh.length, ...veh,
+      ...u16(k.killer ?? 0xffff), ...u16(k.victim ?? 0xffff), 0xff, 0xff, 0xff, 0xff,
+      ...offGrid([0x06, 0x00, 0x00, weapon.length, ...weapon, 0, 0, 0], 1),
+    ]);
+    if (k.killerId) {
+      const id = new Uint8Array(4);
+      new DataView(id.buffer).setUint32(0, k.killerId, true);
+      push(4, k.time + 0.05, [0x00, 0x02, 0x58, 0x2d, 0xf0, 0x00, 0x07, 0x00, ...offGrid([0x44, 0x00, 0x08, 0x00, ...id, 9, 9], 2)]);
+    }
+    push(2, k.time + 0.1, [5, 6, 7, 8]);
+  }
+  const chunks = [];
+  for (const { type, time, data } of packets) {
+    const size = 1 + 4 + data.length;
+    const head = [0x40 | (size >> 8), size & 0xff, type, 0, 0, 0, 0];
+    const ts = Math.round(time * 256000);
+    head[3] = ts & 0xff; head[4] = (ts >> 8) & 0xff; head[5] = (ts >> 16) & 0xff; head[6] = ts >>> 24;
+    chunks.push(...head, ...data);
+  }
+  return Uint8Array.from(chunks);
 }

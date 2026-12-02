@@ -1,10 +1,12 @@
 <script>
   // What a War Thunder replay shows (a summary from
   // @potato-cup/shared/wrpl.js): the battle (map, mode, time, length, who
-  // won) and both teams' players with kills, deaths, assists, score and
-  // vehicles. A player's row opens their whole lineup. `highlight` marks
+  // won), both teams' players with kills, deaths, assists, score and
+  // vehicles (a player's row opens their whole lineup), and the kills in
+  // order when the replay's packets were read (ReplayTimeline). `highlight` marks
   // replay players who are the match's players ({ [replay id]: site id }).
   import Tag from "#lib/components/ui/tag/tag.svelte";
+  import ReplayTimeline from "#lib/components/replay/ReplayTimeline.svelte";
   import { formatInZone } from "#lib/datetime.js";
   import { loadUnitIndex, slotImage, slotImageDirect, wikiPage } from "#lib/wt-units.js";
   import {
@@ -23,6 +25,7 @@
   const vehicleName = (unit) => names.get(unit) || unit;
 
   let open = $state({});
+  const TEAM_DOT = { 1: "bg-sky-500", 2: "bg-rose-500" };
   const outcome = $derived(outcomeLabel(summary));
   const facts = $derived(
     [
@@ -91,6 +94,7 @@
         <section class="overflow-hidden rounded-xl border {won ? 'border-win/50' : 'border-border'} bg-card/40">
           <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-3 py-2 {won ? 'bg-win/10' : 'bg-muted/30'}">
             <span class="flex items-center gap-1.5 text-sm font-bold text-foreground">
+              {#if summary.kills?.length && TEAM_DOT[team.team]}<span class="h-2 w-2 rounded-full {TEAM_DOT[team.team]}" title="时间线里的颜色"></span>{/if}
               {team.team ? `队伍 ${team.team}` : "未分队"}
               {#if won}<Tag tone="success"><TrophyIcon class="h-3 w-3" />获胜</Tag>{/if}
             </span>
@@ -161,5 +165,8 @@
         </section>
       {/each}
     </div>
+    {#if summary.kills?.length}
+      <ReplayTimeline kills={summary.kills} duration={summary.duration} {highlight} {vehicleName} />
+    {/if}
   {/if}
 </div>

@@ -6,15 +6,18 @@
 // A .wrpl file is
 //   - a fixed 1224-byte header: level, mission, weather, start time, limits,
 //     the session id, and two sizes / offsets (below);
-//   - 2 unknown bytes, then the mission settings as a binary BLK
-//     (`settingsSize` bytes; 0 in server replay parts);
-//   - the zlib packet stream (positions, shots, chat...), not read here;
+//   - 2 unknown bytes (10 in newer files, 2026), then the mission settings
+//     as a binary BLK (`settingsSize` bytes; 0 in server replay parts);
+//   - the packet stream (positions, shots, kills, chat...), zlib or, in
+//     newer files, ZSTD compressed, up to `resultsOffset`: only the kills
+//     are read from it (`streamEvents`, below);
 //   - from `resultsOffset` to the end, the results as a binary BLK: every
 //     player's name, squadron, team, kills, deaths, score and the vehicles
 //     they brought (client replays) or flew / drove (server replays). Only
 //     the last part of a server replay has it (`resultsOffset` 0 in others).
 // So a preview needs the header, the settings and the tail of the file:
-// `replayRanges(header)` says which bytes, and the browser sends only those.
+// `replayRanges(header)` says which bytes, and the browser sends only those
+// (plus the few packets of the stream that hold the kills: `eventPackets`).
 //
 // Binary BLK (Gaijin's config format) is decoded by `decodeBlk`, written from
 // the format notes of wt_blk (github.com/Warthunder-Open-Source-Foundation/
@@ -28,7 +31,10 @@
 
 export const HEADER_SIZE = 1224;
 const MAGIC = [0xe5, 0xac];
-const SETTINGS_GAP = 2;
+// Bytes between the header and the settings BLK: 2 in older files, 10 in
+// newer ones (3c 00 25 00 00 00 3d 00 02 00, version 101421 and up).
+const SETTINGS_GAPS = [2, 10, 0, 8];
+const SETTINGS_GAP_MAX = 10;
 
 /** Thrown for files that are not replays or cannot be read. */
 export class ReplayError extends Error {
@@ -94,14 +100,16 @@ export function readReplayHeader(input) {
 
 /**
  * The byte ranges a preview needs, as [start, end) pairs: the mission
- * settings (when the file has them) and the results (to the file's end,
- * `fileSize`). A server replay part without results gives none for them.
+ * settings (when the file has them; from the header's end, with the few
+ * bytes before the BLK: `settingsBlk` finds it) and the results (to the
+ * file's end, `fileSize`). A server replay part without results gives none
+ * for them.
  */
 export function replayRanges(header, fileSize) {
   const out = { header: [0, HEADER_SIZE], settings: null, results: null };
   if (header.settingsSize > 0) {
-    const start = HEADER_SIZE + SETTINGS_GAP;
-    out.settings = [start, start + header.settingsSize];
+    out.settings = [HEADER_SIZE, HEADER_SIZE + SETTINGS_GAP_MAX + header.settingsSize];
+    if (fileSize != null) out.settings[1] = Math.min(out.settings[1], fileSize);
   }
   if (header.resultsOffset > HEADER_SIZE && (fileSize == null || header.resultsOffset < fileSize)) {
     out.results = [header.resultsOffset, fileSize ?? Infinity];
@@ -399,17 +407,48 @@ export function parseReplay(input, opts = {}) {
  * out by `replayRanges`). Settings that cannot be read are left out (the
  * results matter more); results that cannot be read are an error.
  */
-export function summaryFromParts(header, { settings = null, results = null } = {}, opts = {}) {
-  let settingsBlk = null;
-  if (settings?.length) {
+export function summaryFromParts(header, { settings = null, results = null, events = null } = {}, opts = {}) {
+  const settingsBlk = settings?.length ? settingsBlk_(settings, header.settingsSize, opts)?.blk ?? null : null;
+  const resultsBlk = results?.length ? decodeBlk(results, opts) : null;
+  const summary = replaySummary(header, settingsBlk, resultsBlk);
+  if (events?.length) {
     try {
-      settingsBlk = decodeBlk(settings, opts);
+      const found = streamEvents(events);
+      if (found.kills.length) addKills(summary, found);
     } catch {
-      settingsBlk = null;
+      // a timeline that cannot be read is left out
     }
   }
-  const resultsBlk = results?.length ? decodeBlk(results, opts) : null;
-  return replaySummary(header, settingsBlk, resultsBlk);
+  return summary;
+}
+
+/**
+ * Where the settings BLK starts in `bytes` (cut from the header's end, as
+ * `replayRanges` does, or from the BLK itself as older pages sent it):
+ * { blk, start } with `start` relative to those bytes, or null.
+ */
+function settingsBlk_(bytes, size, opts) {
+  const b = bytesOf(bytes);
+  for (const start of SETTINGS_GAPS) {
+    if (b[start] !== 0x01 && b[start] !== 0x02) continue;
+    try {
+      return { blk: decodeBlk(b.subarray(start, size ? start + size : b.length), opts), start };
+    } catch {
+      // not here
+    }
+  }
+  return null;
+}
+
+/**
+ * Where the packet stream starts in the file, from the bytes after the
+ * header (at least `settingsSize` + 10 of them, as `replayRanges` cuts the
+ * settings), or null when the settings cannot be found.
+ */
+export function streamStart(header, afterHeader, opts = {}) {
+  if (!(header.settingsSize > 0)) return HEADER_SIZE;
+  const found = settingsBlk_(afterHeader, header.settingsSize, opts);
+  return found ? HEADER_SIZE + found.start + header.settingsSize : null;
 }
 
 /**
@@ -439,4 +478,263 @@ export function serverReplayId(text) {
 /** Url of a server replay part on Gaijin's CDN (part 0, 1, ...). */
 export function serverReplayUrl(id, part, base = 'https://wt-replays-cdnnow.cdn.gaijin.net') {
   return `${String(base).replace(/\/+$/, '')}/0${id}/${String(part).padStart(4, '0')}.wrpl`;
+}
+
+// ------------------------------------------------------- packet stream
+//
+// The stream between the settings and the results, once decompressed
+// (`streamCompression` says how: the caller decompresses, as browsers and
+// Node do it differently), is a list of packets:
+//   - the size, big-endian with its length in the first byte's high bits
+//     (1xxxxxxx: 1 byte, 01: 2, 001: 3, 0001: 4, 0000 0000: a u32 after);
+//   - a byte with the packet type; with 0x10 set the time is the previous
+//     packet's, otherwise a u32 time (1/256 ms) follows;
+//   - the data. Type 4 packets are game events, named by their first 4
+//     bytes. Worked out from a real 2026 client replay: no published notes.
+//
+// A kill (00 02 58 58):
+//   [4..9] ?  [10] killer's team + 1  [12..13] ?  [14] length + killer's
+//   vehicle  then u16 killer slot, u16 victim slot (ff ff: none, e.g. a
+//   crash), 4 bytes, and the weapon as a length + name written one bit off
+//   the byte grid.
+// Slots are not players' ids: the killer's id is in the reward packet that
+// follows the kill (00 02 58 2d, two bits off the grid), which is how
+// `addKills` names them.
+
+const PKT_MPI = 4;
+const SIG_KILL = 0x00025858;
+const SIG_AWARD = 0x0002582d;
+const AWARD_WINDOW = 1.5; // seconds after a kill its reward can come
+const MAX_EVENT_BYTES = 256 * 1024;
+
+/** How a packet stream is compressed: 'zstd', 'zlib' or null (unknown). */
+export function streamCompression(input) {
+  const b = bytesOf(input);
+  if (b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd) return 'zstd';
+  if (b[0] === 0x78) return 'zlib';
+  return null;
+}
+
+/** Calls fn({ type, time (seconds), data }) for each packet of a decompressed stream. */
+export function readPackets(input, fn) {
+  const b = bytesOf(input);
+  const v = viewOf(b);
+  let p = 0;
+  let ts = 0;
+  while (p < b.length) {
+    const c = b[p];
+    let size, n;
+    if (c & 0x80) {
+      if (c & 0x40) break;
+      [size, n] = [c & 0x7f, 1];
+    } else if (c & 0x40) [size, n] = [((c << 8) | b[p + 1]) ^ 0x4000, 2];
+    else if (c & 0x20) [size, n] = [((c << 16) | (b[p + 1] << 8) | b[p + 2]) ^ 0x200000, 3];
+    else if (c & 0x10) [size, n] = [(((c << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) ^ 0x10000000) >>> 0, 4];
+    else if (p + 5 <= b.length) [size, n] = [v.getUint32(p + 1, true), 5];
+    else break;
+    p += n;
+    const end = p + size;
+    if (size < 1 || end > b.length) break;
+    let q = p;
+    let type = b[q++];
+    if (type & 0x10) type ^= 0x10;
+    else {
+      if (q + 4 > end) break;
+      ts = v.getUint32(q, true);
+      q += 4;
+    }
+    fn({ type, time: ts / 256000, data: b.subarray(q, end) });
+    p = end;
+  }
+}
+
+const sigOf = (data) => (data.length >= 4 ? viewOf(data).getUint32(0, false) : -1);
+
+function vlqBytes(n) {
+  if (n < 0x40) return [0x80 | n];
+  if (n < 0x4000) return [0x40 | (n >> 8), n & 0xff];
+  if (n < 0x200000) return [0x20 | (n >> 16), (n >> 8) & 0xff, n & 0xff];
+  if (n < 0x10000000) return [0x10 | (n >>> 24), (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+  return [0, n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, n >>> 24];
+}
+
+/** Packets ({ type, time, data }) written back as a stream, each with its time. */
+export function writePackets(list) {
+  const chunks = [];
+  let total = 0;
+  for (const { type, time, data } of list) {
+    const size = vlqBytes(1 + 4 + data.length);
+    const head = new Uint8Array(size.length + 5);
+    head.set(size);
+    head[size.length] = type & 0xef;
+    viewOf(head).setUint32(size.length + 1, Math.round(time * 256000) >>> 0, true);
+    chunks.push(head, data);
+    total += head.length + data.length;
+  }
+  const out = new Uint8Array(total);
+  let p = 0;
+  for (const c of chunks) {
+    out.set(c, p);
+    p += c.length;
+  }
+  return out;
+}
+
+/**
+ * The packets a timeline needs out of a whole decompressed stream (a few
+ * KB of several MB): the kills and the rewards just after them, as a small
+ * stream of their own (what the browser sends; `streamEvents` reads both).
+ */
+export function eventPackets(stream) {
+  const kills = [];
+  const awards = [];
+  readPackets(stream, (pk) => {
+    if (pk.type !== PKT_MPI) return;
+    const sig = sigOf(pk.data);
+    if (sig === SIG_KILL) kills.push(pk);
+    else if (sig === SIG_AWARD) awards.push(pk);
+  });
+  const near = awards.filter((a) => kills.some((k) => a.time >= k.time - 0.3 && a.time <= k.time + AWARD_WINDOW));
+  const list = [...kills, ...near].sort((a, b) => a.time - b.time);
+  let size = 0;
+  const kept = list.filter((pk) => (size += pk.data.length + 10) <= MAX_EVENT_BYTES);
+  return writePackets(kept);
+}
+
+/** The bytes of `b` from `start`, moved `bits` bits to the left. */
+function shiftBits(b, start, bits) {
+  const out = new Uint8Array(Math.max(0, b.length - start - 1));
+  for (let i = 0; i < out.length; i++) out[i] = ((b[start + i] << bits) | (b[start + i + 1] >> (8 - bits))) & 0xff;
+  return out;
+}
+
+const NAME_CHAR = (c) => (c >= 0x61 && c <= 0x7a) || (c >= 0x30 && c <= 0x39) || c === 0x5f || (c >= 0x41 && c <= 0x5a);
+
+/** The first length-prefixed identifier ("us_aim_120a") in the bytes, or "". */
+function firstName(b, from = 0, to = 12) {
+  for (let i = from; i < Math.min(to, b.length); i++) {
+    const len = b[i];
+    if (len < 2 || len > 64 || i + 1 + len > b.length) continue;
+    let ok = true;
+    for (let j = i + 1; j <= i + len && ok; j++) ok = NAME_CHAR(b[j]);
+    if (ok) return utf8.decode(b.subarray(i + 1, i + 1 + len));
+  }
+  return '';
+}
+
+/** A kill packet → { time, killer, victim (slots, null for none), team, vehicle, weapon } or null. */
+function readKill({ time, data }) {
+  const d = data;
+  if (d.length < 20) return null;
+  const v = viewOf(d);
+  const len = d[14];
+  let p = 15 + len;
+  if (p + 8 > d.length) return null;
+  const vehicle = utf8.decode(d.subarray(15, p));
+  if (!/^[\w-]+$/.test(vehicle)) return null;
+  const slot = (o) => {
+    const s = v.getUint16(o, true);
+    return s === 0xffff ? null : s;
+  };
+  const killer = slot(p);
+  const victim = slot(p + 2);
+  p += 8;
+  let weapon = firstName(shiftBits(d, p, 1));
+  for (let bits = 2; !weapon && bits < 8; bits++) weapon = firstName(shiftBits(d, p, bits));
+  return { time: Math.round(time * 100) / 100, killer, victim, team: d[10] ? d[10] - 1 : null, vehicle, weapon: weapon || null };
+}
+
+/**
+ * The kills in a (decompressed) stream, or in what `eventPackets` kept of
+ * one: { kills: [{ time (s), killer, victim, team, vehicle, weapon }],
+ * awards: [{ time, data }] } with players as slots (see `addKills`).
+ */
+export function streamEvents(stream) {
+  const kills = [];
+  const awards = [];
+  readPackets(stream, (pk) => {
+    if (pk.type !== PKT_MPI) return;
+    const sig = sigOf(pk.data);
+    if (sig === SIG_KILL) {
+      const k = readKill(pk);
+      if (k) kills.push(k);
+    } else if (sig === SIG_AWARD) awards.push(pk);
+  });
+  return { kills, awards };
+}
+
+/** Whether `b` holds the u32 `id` at any bit offset. */
+function holdsId(b, id) {
+  const want = [id & 0xff, (id >>> 8) & 0xff, (id >>> 16) & 0xff, id >>> 24];
+  for (let bits = 0; bits < 8; bits++) {
+    const s = bits ? shiftBits(b, 0, bits) : b;
+    outer: for (let i = 0; i + 4 <= s.length; i++) {
+      for (let j = 0; j < 4; j++) if (s[i + j] !== want[j]) continue outer;
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Puts the kills on a summary: `summary.kills` = [{ time, killer, victim,
+ * vehicle, weapon }] with killer / victim as { id, name, team } (null when
+ * there was none or the slot could not be named: then { slot }). Slots are
+ * named by the reward packets (the killer's id is in them), then by kill
+ * counts. Players without vehicles in the results (custom battles) get the
+ * ones they killed with.
+ */
+export function addKills(summary, events) {
+  const players = (summary.teams || []).flatMap((t) => t.players);
+  const bySlot = new Map();
+  const votes = new Map();
+  for (const k of events.kills) {
+    if (k.killer == null) continue;
+    for (const a of events.awards) {
+      if (a.time < k.time - 0.3 || a.time > k.time + AWARD_WINDOW) continue;
+      for (const p of players) {
+        const id = Number(p.id);
+        if (Number.isSafeInteger(id) && id > 0 && id < 2 ** 32 && holdsId(a.data, id)) {
+          const key = `${k.killer}:${p.id}`;
+          votes.set(key, (votes.get(key) || 0) + 1);
+        }
+      }
+    }
+  }
+  for (const [key] of [...votes].sort((a, b) => b[1] - a[1])) {
+    const [slot, id] = key.split(':');
+    if (!bySlot.has(Number(slot)) && ![...bySlot.values()].includes(id)) bySlot.set(Number(slot), id);
+  }
+  // The rest by kill counts, when only one player has that many.
+  const slots = [...new Set(events.kills.flatMap((k) => [k.killer, k.victim]).filter((s) => s != null))];
+  for (const slot of slots) {
+    if (bySlot.has(slot)) continue;
+    const n = events.kills.filter((k) => k.killer === slot).length;
+    const free = players.filter((p) => ![...bySlot.values()].includes(p.id));
+    const hits = free.filter((p) => p.airKills + p.groundKills + p.navalKills === n);
+    if (n > 0 && hits.length === 1) bySlot.set(slot, hits[0].id);
+  }
+  const left = slots.filter((s) => !bySlot.has(s));
+  const idle = players.filter((p) => ![...bySlot.values()].includes(p.id) && (p.deaths > 0 || p.airKills + p.groundKills + p.navalKills > 0));
+  if (left.length === 1 && idle.length === 1) bySlot.set(left[0], idle[0].id);
+
+  const who = (slot) => {
+    if (slot == null) return null;
+    const p = players.find((x) => x.id === bySlot.get(slot));
+    return p ? { id: p.id, name: p.name, team: p.team } : { slot };
+  };
+  summary.kills = events.kills.map((k) => ({
+    time: k.time,
+    killer: who(k.killer),
+    victim: who(k.victim),
+    team: k.killer != null ? who(k.killer)?.team ?? k.team : k.team,
+    vehicle: k.vehicle,
+    weapon: k.weapon,
+  }));
+  for (const p of players) {
+    if (p.vehicles.length) continue;
+    const used = [...new Set(summary.kills.filter((k) => k.killer?.id === p.id).map((k) => k.vehicle))];
+    p.vehicles = used.map((unit) => ({ unit, type: null, main: false }));
+  }
+  return summary;
 }

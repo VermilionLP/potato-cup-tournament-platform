@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  decodeBlk, isReplay, parseReplay, readReplayHeader, replayRanges, serverReplayId, serverReplayUrl, summaryFromParts, ReplayError,
+  decodeBlk, eventPackets, isReplay, parseReplay, readPackets, readReplayHeader, replayRanges, serverReplayId, serverReplayUrl,
+  streamCompression, streamEvents, streamStart, summaryFromParts, writePackets, ReplayError,
 } from '@potato-cup/shared/wrpl.js';
-import { buildReplay, clientResults, encodeBlk, serverResults } from './helpers/wrpl-writer.js';
+import { zstdCompressSync, zstdDecompressSync, deflateSync } from 'node:zlib';
+import { buildReplay, clientResults, encodeBlk, killStream, serverResults } from './helpers/wrpl-writer.js';
 
 // Made-up players; the layout is the one real client and server replays have.
 const players = [
@@ -71,7 +73,7 @@ test('only the needed bytes: header, settings and the results tail', () => {
   const header = readReplayHeader(file.subarray(0, 1224));
   const r = replayRanges(header, file.length);
   assert.deepEqual(r.header, [0, 1224]);
-  assert.equal(r.settings[0], 1226);
+  assert.deepEqual(r.settings, [1224, 1224 + 10 + header.settingsSize], 'the settings with the bytes before them (2 or 10)');
   assert.equal(r.results[1], file.length);
   const s = summaryFromParts(header, { settings: file.subarray(...r.settings), results: file.subarray(r.results[0]) });
   assert.deepEqual(s, parseReplay(file));
@@ -91,4 +93,80 @@ test('server replay ids from what people paste', () => {
   assert.equal(serverReplayId('hello'), null);
   assert.equal(serverReplayId(''), null);
   assert.equal(serverReplayUrl('4a65b2a003348be', 2), 'https://wt-replays-cdnnow.cdn.gaijin.net/04a65b2a003348be/0002.wrpl');
+});
+
+// A custom 1v1 as a 2026 client writes it: no status, no vehicles in the
+// results, a spectator; the kills only in the packet stream.
+const duel = [
+  { id: 42001, name: 'Alpha', team: 1, kills: 1, deaths: 2, score: 800 },
+  { id: 42002, name: 'Bravo', team: 2, kills: 2, deaths: 1, score: 1200 },
+  { id: 42003, name: 'Watcher', team: 2 },
+];
+const duelKills = [
+  { time: 104.11, killer: 4, victim: 3, team: 1, vehicle: 'f_15j_kai', weapon: 'us_aim_120a_default', killerId: 42001 },
+  { time: 104.48, killer: 3, victim: 4, team: 2, vehicle: 'f_15j_kai', weapon: 'jp_aam4', killerId: 42002 },
+  { time: 228.67, killer: 3, victim: 4, team: 2, vehicle: 'f_15j_kai', weapon: 'ap_i_t', killerId: 42002 },
+  { time: 478.78, killer: null, victim: 4, team: 2, vehicle: 'f_15j_kai', weapon: 'us_aim_120a' },
+];
+const duelResults = () => {
+  const r = clientResults({ author: { id: 42003, name: 'Watcher' }, players: duel });
+  delete r.status;
+  delete r.uiScriptsData;
+  return r;
+};
+
+test('packets: framing round trip, times, the kill packets kept', () => {
+  const stream = killStream(duelKills);
+  const seen = [];
+  readPackets(stream, (p) => seen.push(p));
+  assert.equal(seen[0].type, 1);
+  assert.equal(seen.filter((p) => p.type === 4).length, 1 + duelKills.length + 3);
+  const again = [];
+  readPackets(writePackets(seen), (p) => again.push(p));
+  assert.deepEqual(again.map((p) => [p.type, p.time.toFixed(3), p.data.length]), seen.map((p) => [p.type, p.time.toFixed(3), p.data.length]));
+  const kept = eventPackets(stream);
+  assert.ok(kept.length < stream.length);
+  assert.deepEqual(streamEvents(kept).kills, streamEvents(stream).kills);
+  assert.deepEqual(streamEvents(stream).kills.map((k) => [k.time, k.killer, k.victim, k.weapon]), duelKills.map((k) => [k.time, k.killer, k.victim, k.weapon]));
+  // a cut-off stream stops cleanly
+  assert.doesNotThrow(() => readPackets(stream.subarray(0, 37), () => {}));
+});
+
+test('a 2026 replay: settings after 10 bytes, ZSTD stream, kill timeline with names', () => {
+  const stream = killStream(duelKills);
+  const file = buildReplay({ settings, results: duelResults(), gap: 10, stream: zstdCompressSync(stream), header: { version: 101421 } });
+  const header = readReplayHeader(file);
+  const r = replayRanges(header, file.length);
+  const start = streamStart(header, file.subarray(...r.settings));
+  const raw = file.subarray(start, header.resultsOffset);
+  assert.equal(streamCompression(raw), 'zstd');
+  assert.equal(streamCompression(deflateSync(stream)), 'zlib');
+  const events = eventPackets(zstdDecompressSync(raw));
+  const s = summaryFromParts(header, { settings: file.subarray(...r.settings), results: file.subarray(r.results[0]), events });
+  assert.equal(s.gameType, 'domination', 'settings found after the longer gap');
+  assert.equal(s.winner, null);
+  assert.deepEqual(s.kills.map((k) => [k.time, k.killer?.name ?? null, k.victim?.name, k.weapon, k.team]), [
+    [104.11, 'Alpha', 'Bravo', 'us_aim_120a_default', 1],
+    [104.48, 'Bravo', 'Alpha', 'jp_aam4', 2],
+    [228.67, 'Bravo', 'Alpha', 'ap_i_t', 2],
+    [478.78, null, 'Alpha', 'us_aim_120a', 2],
+  ]);
+  const alpha = s.teams.flatMap((t) => t.players).find((p) => p.name === 'Alpha');
+  assert.deepEqual(alpha.vehicles, [{ unit: 'f_15j_kai', type: null, main: false }], 'vehicles from the kills when the results have none');
+  // The old layout (2 bytes) still reads, and so do settings sent from the BLK itself.
+  const old = buildReplay({ settings, results: duelResults() });
+  const oh = readReplayHeader(old);
+  assert.equal(summaryFromParts(oh, { settings: old.subarray(...replayRanges(oh, old.length).settings) }).gameType, 'domination');
+  assert.equal(summaryFromParts(oh, { settings: old.subarray(1226, 1226 + oh.settingsSize) }).gameType, 'domination');
+  assert.equal(streamStart(oh, old.subarray(1224, 1224 + oh.settingsSize + 10)), 1226 + oh.settingsSize);
+});
+
+test('kills without reward packets: slots named by kill counts', () => {
+  const kills = duelKills.map(({ killerId, ...k }) => k);
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: killStream(kills) });
+  assert.deepEqual(s.kills.map((k) => [k.killer?.name ?? null, k.victim?.name]), [['Alpha', 'Bravo'], ['Bravo', 'Alpha'], ['Bravo', 'Alpha'], [null, 'Alpha']]);
+  // unreadable event bytes leave the timeline out
+  assert.equal(summaryFromParts(header, { results: file.subarray(header.resultsOffset), events: Uint8Array.from([0xff, 1, 2]) }).kills, undefined);
 });
