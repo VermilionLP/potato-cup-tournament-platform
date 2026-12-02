@@ -218,18 +218,19 @@
       return [x1, -(Y * cp + z1 * sp), NEAR];
     };
   });
-  // A fixed frame (the scene's bounding sphere), so turning does not jump.
+  // A fixed frame (the scene's bounding sphere, top to bottom; 16:9, so wider), so turning does not jump.
+  const ASPECT = 16 / 9;
   const view = $derived.by(() => {
-    if (camera) return { x: -1, y: -1, size: 2 };
+    if (camera) return { x: -ASPECT, y: -1, w: 2 * ASPECT, size: 2 };
     const r = Math.hypot(scene.half * Math.SQRT2, ((scene.top - scene.ground) * stretch) / 2) * 1.08;
     const size = (2 * r) / zoom;
     const i = follow ? tracks.findIndex((t) => keyOf(t) === follow) : -1;
     const me = i >= 0 ? now[i] : null;
     // the followed aircraft, or the scene's middle height, in the middle of the frame
     const [mx, my] = me ? project(me.x, me.alt, me.z) : [0, project(scene.cx, scene.ground + (scene.top - scene.ground) / 2, scene.cz)[1]];
-    return { x: mx - size / 2, y: my - size / 2, size };
+    return { x: mx - (size * ASPECT) / 2, y: my - size / 2, w: size * ASPECT, size };
   });
-  const px = $derived(view.size / Math.max(200, width)); // one screen pixel in scene units
+  const px = $derived(view.w / Math.max(200, width)); // one screen pixel in scene units
 
   /**
    * Points [t, x, z, altitude] as SVG polyline strings: one, or several
@@ -461,8 +462,8 @@
     const q = project(p.x, p.alt, p.z);
     // behind the camera: towards the side it is on (q keeps its sides there)
     const [sx, sy] = q[2] < NEAR && !q[0] && !q[1] ? [0, 1] : q;
-    if (q[2] >= NEAR && Math.abs(sx) < 0.97 && Math.abs(sy) < 0.97) return null;
-    const k = 0.92 / Math.max(Math.abs(sx), Math.abs(sy), 1e-6);
+    if (q[2] >= NEAR && Math.abs(sx) < ASPECT - 0.03 && Math.abs(sy) < 0.97) return null;
+    const k = 0.92 / Math.max(Math.abs(sx) / ASPECT, Math.abs(sy), 1e-6);
     return { x: sx * k, y: sy * k, deg: (Math.atan2(sy, sx) * 180) / Math.PI };
   }
   function distanceLabel(a, b) {
@@ -477,10 +478,10 @@
     <span class="text-small text-muted-foreground">拖动转视角，滚轮缩放；没有地图底图</span>
   </header>
   <div class="grid items-start gap-3 p-3 md:grid-cols-[minmax(0,1fr)_15rem]">
-    <div class="relative mx-auto w-full max-w-[40rem]" bind:clientWidth={width}>
+    <div class="relative mx-auto w-full max-w-[64rem]" bind:clientWidth={width}>
       <svg
-        viewBox="{view.x} {view.y} {view.size} {view.size}"
-        class="aspect-square w-full cursor-grab touch-none select-none rounded-lg border border-border/60 bg-muted/30 active:cursor-grabbing"
+        viewBox="{view.x} {view.y} {view.w} {view.size}"
+        class="aspect-video w-full cursor-grab touch-none select-none rounded-lg border border-border/60 bg-muted/30 active:cursor-grabbing"
         role="img"
         aria-label="航迹立体图"
         onpointerdown={down}

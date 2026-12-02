@@ -47,7 +47,12 @@ pnpm dev
 2. API 默认会从 `../web/build` 提供静态文件，也可以用 `STATIC_DIR` 指定目录；
 3. 生产环境用 PM2 / systemd 之类的进程管理器运行 `node apps/api/app.js`。
 
-线上服务器用 `bash scripts/deploy.sh --git` 部署（先 `git pull` 拿到最新的部署脚本）。部署前会备份代码和数据库；数据库备份也可以单独运行或加进 crontab，见 `scripts/backup-db.sh` 开头的说明（含恢复命令）。
+线上服务器在 `/home/admin/suck` 里运行 `bash scripts/deploy.sh --git` 部署（默认部署 GitHub 的 `main`，也可以在后面写分支、标签或提交）。脚本每次都把代码重新克隆到 `/home/admin/suck-staging`，再用 rsync 同步进 `/home/admin/suck`（不含 `.git`），所以：
+
+- 不要在 `/home/admin/suck` 里运行 `git pull`：那里的 `.git` 停在最早克隆时，部署进来的代码在 git 看来全是本地修改，`git pull` 会失败；`git stash`、`git reset --hard`、`git checkout .` 更会把网站换回旧代码。
+- 部署脚本本身随每次部署更新，`/home/admin/suck/scripts/deploy.sh` 是上一次部署的版本。如果 `main` 上改了 `deploy.sh` 而想马上用新脚本，先单独克隆一份再运行它：`rm -rf /home/admin/suck-deploy-next && git clone --depth 1 git@github-potato:VermilionLP/potato-cup-tournament-platform.git /home/admin/suck-deploy-next && bash /home/admin/suck-deploy-next/scripts/deploy.sh --git`。
+
+部署前会备份代码和数据库；数据库备份也可以单独运行或加进 crontab，见 `scripts/backup-db.sh` 开头的说明（含恢复命令）。
 
 ## 配置
 
