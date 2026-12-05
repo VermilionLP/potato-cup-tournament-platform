@@ -6,6 +6,7 @@ import {
   buildWikiPage,
   doubleElimTemplate,
   inferBestOf,
+  matchStart,
   placementList,
   prizeSlots,
   singleElimTemplate,
@@ -153,6 +154,9 @@ test('Swiss weekly page: Swiss table and one match list per round', () => {
   assert.match(text, /==\{\{HiddenSort\|Round 1\}\}===\n\{\{Matchlist\|id=[a-z0-9]{10}\|title=Round 1\|collapsed=1/);
   assert.match(text, /\|M1=\{\{Match\|bestof=5\|matchsection=Round 1\n {4}\|date=2025-05-04 - 20:00 \{\{Abbr\/CST\}\}\n {4}\|opponent1=\{\{SoloOpponent\|p1=p1\|score=1\}\}\n {4}\|opponent2=\{\{SoloOpponent\|p1=p2\|flag=cn\|score=3\}\}/);
   assert.match(text, /opponent1=\{\{SoloOpponent\|p1=p3\|score=W\}\}\n {4}\|opponent2=\{\{SoloOpponent\|p1=p4\|flag=cn\|score=FF\}\}/);
+  // A match with a replay has its own start time (Beijing).
+  const timed = buildWikiPage({ t, players: players(4), matches: matches.map((m) => (m.id === 3 ? { ...m, started_at: '2025-05-04T12:41:07Z' } : m)), placements, meta: defaultWikiMeta(t) }).text;
+  assert.match(timed, /\|M1=\{\{Match\|bestof=5\|matchsection=Round 2\n {4}\|date=2025-05-04 - 20:41 \{\{Abbr\/CST\}\}/);
   assert.match(text, /\|\{\{Slot\|place=1\|localprize=136\|points=30\}\}/);
   assert.match(text, /\|points1=PotatoCup Leaderboard 2026\|points1link=Potato_Cup\/Leaderboard\/2026/);
   assert.match(text, /\{\{BroadcasterCard\n\|position=Host\|lang=English\n\|b1=Vermilion\n\}\}/);
@@ -274,4 +278,11 @@ test('double-elimination groups of 4-8: every match lands on a group template sl
   // 4 players: semifinals R1M1-2, upper final R2M1; lower R1M3, lower final R2M2.
   const four = groupBracketRows('double_elim', ids(4), 2, 1).map((r) => ({ ...r, id: r.key }));
   assert.deepEqual([...templateKeys(four, 'Bracket/4-1Q-U-2L1D-1Q', { upper: 'gwb', lower: 'glb' }).values()].sort(), ['R1M1', 'R1M2', 'R1M3', 'R2M1', 'R2M2']);
+});
+
+test('matchStart: the replay start in Beijing time, or nothing', () => {
+  assert.equal(matchStart({ started_at: new Date('2026-12-05T15:59:30Z') }), '2026-12-05 - 23:59 {{Abbr/CST}}');
+  assert.equal(matchStart({ started_at: '2026-12-05T16:00:00Z' }), '2026-12-06 - 00:00 {{Abbr/CST}}');
+  assert.equal(matchStart({ started_at: null }), '');
+  assert.equal(matchStart({}), '');
 });

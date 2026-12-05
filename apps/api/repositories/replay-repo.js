@@ -36,6 +36,29 @@ export function ReplayRepo(db) {
       return r.rows[0];
     },
 
+    /**
+     * The match's start and length from its replays (migration 062):
+     * earliest battle start, sum of the battles' lengths, each battle (session
+     * id) once. Returns { started_at, duration_seconds }.
+     */
+    async syncTiming(matchId) {
+      const r = await db.query(
+        `UPDATE axsuck.matches SET (started_at, duration_seconds) = (
+           SELECT to_timestamp(MIN(st)), SUM(d)::int FROM (
+             SELECT session_id,
+               MIN(NULLIF((summary->>'startTime')::bigint, 0)) AS st,
+               MAX((summary->>'duration')::numeric)::int AS d
+             FROM axsuck.wt_replays WHERE match_id = $1 GROUP BY session_id
+           ) battles
+         )
+         WHERE id = $1
+         RETURNING started_at, duration_seconds`,
+        [matchId],
+      );
+      const row = r.rows[0] || {};
+      return { started_at: row.started_at ?? null, duration_seconds: row.duration_seconds ?? null };
+    },
+
     async remove(id) {
       const r = await db.query('DELETE FROM axsuck.wt_replays WHERE id = $1', [id]);
       return r.rowCount > 0;

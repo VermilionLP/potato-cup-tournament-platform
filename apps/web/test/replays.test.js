@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   airData,
   flapsLimit,
-  attachBody, clockLabel, conditionsLabel, durationLabel, mapLabel, matchPlayers, modeLabel, outcomeLabel, readReplayFile, toBase64, trackRounds, unitNames, weaponLabel,
+  attachBody, clockLabel, conditionsLabel, durationLabel, mapLabel, matchPlayers, matchTimingLabel, modeLabel, outcomeLabel, readReplayFile, toBase64, trackRounds, unitNames, weaponLabel,
 } from "../src/lib/replays.js";
 import { deflateSync, zstdCompressSync } from "node:zlib";
 import { buildReplay, clientResults, killStream } from "../../api/test/helpers/wrpl-writer.js";
@@ -78,6 +78,10 @@ test("words for a replay", () => {
   assert.equal(outcomeLabel({ hasResults: false }).text, "没有结算数据");
   assert.equal(toBase64(Uint8Array.from([1, 2, 3])), "AQID");
   assert.equal(toBase64(null), null);
+  const day = (d) => d.toISOString().slice(0, 16);
+  assert.equal(matchTimingLabel({ started_at: "2026-12-05T12:13:00Z", duration_seconds: 754 }, day), "开始 2026-12-05T12:13 · 时长 12:34");
+  assert.equal(matchTimingLabel({ started_at: null, duration_seconds: 60 }, day), "时长 1:00");
+  assert.equal(matchTimingLabel({}, day), "");
 });
 
 test("replay players matched to the match's players by name", () => {
