@@ -9,7 +9,7 @@
 //
 //   GET    /replays/server/:id                         preview a server replay
 //   GET    /tournaments/:id/replays                    replays per match: { [matchId]: count }
-//   GET    /tournaments/:id/matches/:matchId/replays   a match's replays
+//   GET    /tournaments/:id/matches/:matchId/replays   a match's replays (+ match: its two players)
 //   POST   /tournaments/:id/matches/:matchId/replays   attach: { parts: { header, settings, results, events } (base64), file_name } or { server: id }
 //   DELETE /tournaments/:id/matches/:matchId/replays/:replayId
 
@@ -83,7 +83,8 @@ export default async function replayRoutes(fastify, opts = {}) {
 
   fastify.get('/tournaments/:id/matches/:matchId/replays', async (req) => {
     const match = await matchOf(req);
-    return { data: await replays.byMatch(match.id) };
+    // the players too, so a replay opened on its own (/replay?t=&m=&r=) can mark them
+    return { data: await replays.byMatch(match.id), match: { id: match.id, player1_id: match.player1_id, player2_id: match.player2_id } };
   });
 
   // The two players or an admin attach a replay to their match.
