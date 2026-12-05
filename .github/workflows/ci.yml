@@ -72,3 +72,31 @@ jobs:
       - name: Server log
         if: always()
         run: tail -n 100 server.log || true
+
+  # Sessions that can't get a pull_request run push the PR's commit to a
+  # ci/... branch just to run CI (see the push trigger above). Once both jobs
+  # have finished, pass or fail, delete that branch so nobody has to clean up
+  # by hand. The check results stay on the commit, so the PR still shows them.
+  # Only ever deletes the ci/... branch this run was for, and only if nobody
+  # has pushed a newer commit to it since.
+  cleanup-ci-branch:
+    if: always() && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ci/')
+    needs: [test, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Delete ${{ github.ref_name }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          case "$BRANCH" in ci/*) ;; *) echo "Not a ci/ branch: $BRANCH"; exit 1 ;; esac
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha 2>/dev/null || true)
+          if [ -z "$tip" ]; then echo "$BRANCH is already gone."; exit 0; fi
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "$BRANCH has moved on to $tip since this run ($GITHUB_SHA); leaving it for that run."
+            exit 0
+          fi
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
+          echo "Deleted $BRANCH."
