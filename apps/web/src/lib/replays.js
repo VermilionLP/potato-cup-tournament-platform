@@ -146,6 +146,19 @@ export function durationLabel(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/**
+ * "开始 2026/12/05 周六 20:13 · 时长 12:34": a match's start and length
+ * from its replays (matches.started_at / duration_seconds, set by the API
+ * when replays are attached). `format` turns a Date into text (the site's
+ * time zone: #lib/datetime.js formatInZone). '' when neither is known.
+ */
+export function matchTimingLabel(timing, format = (d) => d.toISOString()) {
+  const at = timing?.started_at ? new Date(timing.started_at) : null;
+  const start = at && !Number.isNaN(at.getTime()) ? `开始 ${format(at)}` : "";
+  const length = timing?.duration_seconds != null ? `时长 ${durationLabel(timing.duration_seconds)}` : "";
+  return [start, length].filter(Boolean).join(" · ");
+}
+
 /** "客户端录像" / "服务器录像". */
 export const kindLabel = (kind) => (kind === "server" ? "服务器录像" : "客户端录像");
 

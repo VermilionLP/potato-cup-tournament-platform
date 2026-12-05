@@ -33,6 +33,18 @@ function splitTime(raw) {
   return { date: m?.[1] || '', time: m?.[2] || '' };
 }
 
+/**
+ * A match's own start in Liquipedia's form, "2026-08-15 - 20:13 {{Abbr/CST}}"
+ * (Beijing time), from matches.started_at (its replays, migration 062); ''
+ * when the match has no replay with a start time.
+ */
+export function matchStart(m) {
+  const at = m?.started_at ? new Date(m.started_at) : null;
+  if (!at || Number.isNaN(at.getTime())) return '';
+  const bj = new Date(at.getTime() + 8 * 3600 * 1000).toISOString();
+  return `${bj.slice(0, 10)} - ${bj.slice(11, 16)} {{Abbr/CST}}`;
+}
+
 /** Best-of from the results: two wins of three -> Bo3. Null when unknown. */
 export function inferBestOf(matches) {
   let wins = 0;
@@ -280,7 +292,7 @@ export function buildWikiPage({ t, players = [], matches = [], groupStage = null
     const [s1, s2] = scores(m);
     return [
       `{{Match${head}`,
-      `    |date=${dateLine}`,
+      `    |date=${matchStart(m) || dateLine}`,
       `    |opponent1=${opponent(m.player1_id, s1)}`,
       `    |opponent2=${opponent(m.player2_id, s2)}`,
       '}}',

@@ -87,6 +87,9 @@ test('attaching: the two players or an admin; removing: the uploader or an admin
   const ok = await attach({ 'x-player-id': 'p1' }, { parts: partsOf(file), file_name: 'a.wrpl' });
   assert.equal(ok.statusCode, 200, ok.error?.message);
   assert.ok(db.writes.some((w) => w.startsWith('INSERT INTO axsuck.wt_replays')));
+  // The match's start and length follow its replays.
+  assert.ok(db.writes.includes('UPDATE axsuck.matches SET'));
+  assert.ok('timing' in ok.payload.meta);
   const viaServer = await attach({ 'x-player-id': 'p2' }, { server: '4a65b2a003348be' });
   assert.equal(viaServer.statusCode, 200, viaServer.error?.message);
   assert.equal((await attach({ 'x-player-id': 'p2' }, { server: 'nope' })).statusCode, 400);
@@ -96,7 +99,10 @@ test('attaching: the two players or an admin; removing: the uploader or an admin
   const before = db.writes.length;
   assert.equal((await remove({ 'x-player-id': 'p2' })).statusCode, 403);
   assert.equal(db.writes.length, before);
-  assert.equal((await remove({ 'x-player-id': 'p1' })).statusCode, 200);
+  const writes = db.writes.length;
+  const removed = await remove({ 'x-player-id': 'p1' });
+  assert.equal(removed.statusCode, 200);
+  assert.deepEqual(db.writes.slice(writes), ['DELETE FROM axsuck.wt_replays', 'UPDATE axsuck.matches SET']);
 
   // the list says who the match's players are (the replay page marks them)
   const list = await inject({ method: 'GET', url: '/tournaments/t1/matches/1/replays' });

@@ -3101,6 +3101,8 @@ export default {
   "击杀": "Kills",
   "未知地图": "Unknown map",
   "开始于 {0}": "Started {0}",
+  "开始 {0}": "Started {0}",
+  "按附上的录像计算：最早一局的开始时间，各局时长相加（同一局的客户端和服务器录像只算一次）": "From the attached replays: the first battle's start, and the battles' lengths added up (a battle's client and server replays count once)",
   "录制者": "Recorded by",
   "队伍 {0}": "Team {0}",
   "这个文件里没有结算数据。服务器录像分成很多段，只有最后一段带结算；也可以直接粘贴服务器录像链接。": "This file has no results. Server replays come in many parts and only the last one has the results; you can also paste the server replay link.",

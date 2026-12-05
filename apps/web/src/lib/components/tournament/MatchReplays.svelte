@@ -5,11 +5,13 @@
   // or a server replay link, and removing one (whoever attached it, or an
   // admin). Folded until opened; loads when opened. Each one also opens on
   // the replay page (/replay?t=&m=&r=), with the 3D playback full width.
+  // The match's start time and length (from its replays, worked out by the
+  // API) show above.
   import ReplayPicker from "#lib/components/replay/ReplayPicker.svelte";
   import ReplaySummary from "#lib/components/replay/ReplaySummary.svelte";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
-  import { attachBody, kindLabel, mapLabel, matchPlayers, outcomeLabel } from "#lib/replays.js";
+  import { attachBody, kindLabel, mapLabel, matchPlayers, matchTimingLabel, outcomeLabel } from "#lib/replays.js";
   import { formatInZone } from "#lib/datetime.js";
   import { toast } from "svelte-sonner";
   import FilmIcon from "@lucide/svelte/icons/film";
@@ -25,6 +27,9 @@
   let adding = $state(false);
   let busy = $state(false);
   let error = $state("");
+  // From the match; replaced by what the API returns after an attach / remove.
+  let timing = $state(/** @type {any} */ (null));
+  let timingText = $derived(matchTimingLabel(timing ?? match, formatInZone));
 
   let canAttach = $derived(isAdmin || (!!viewerId && (viewerId === match?.player1_id || viewerId === match?.player2_id)));
   let ids = $derived([match?.player1_id, match?.player2_id].filter(Boolean));
@@ -52,7 +57,9 @@
     busy = true;
     error = "";
     try {
-      const row = (await API.attachReplay(tournamentId, match.id, body)).data;
+      const res = await API.attachReplay(tournamentId, match.id, body);
+      const row = res.data;
+      if (res.meta?.timing) timing = res.meta.timing;
       await load();
       shown = row?.id ?? null;
       adding = false;
@@ -67,7 +74,8 @@
   async function remove(r) {
     if (!(await askConfirm("从这场比赛移除这个录像？", { danger: true, confirmText: "移除" }))) return;
     try {
-      await API.deleteReplay(tournamentId, match.id, r.id);
+      const res = await API.deleteReplay(tournamentId, match.id, r.id);
+      if (res?.meta?.timing) timing = res.meta.timing;
       list = (list || []).filter((x) => x.id !== r.id);
     } catch (err) {
       toast.error(err?.message || "移除失败");
@@ -83,6 +91,11 @@
     {#if list?.length}<span class="num text-muted-foreground">{list.length}</span>{/if}
     <span class="ml-auto font-normal text-muted-foreground">{canAttach ? "附上录像，有争议时可以对照" : "查看双方附上的录像"}</span>
   </button>
+  {#if timingText}
+    <p class="border-t border-border px-3 py-1.5 text-small text-muted-foreground" title="按附上的录像计算：最早一局的开始时间，各局时长相加（同一局的客户端和服务器录像只算一次）">
+      <span class="num">{timingText}</span>
+    </p>
+  {/if}
   {#if open}
     <div class="space-y-2 border-t border-border px-3 py-2">
       {#if list === null}

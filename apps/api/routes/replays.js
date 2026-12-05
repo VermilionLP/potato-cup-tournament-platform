@@ -12,6 +12,10 @@
 //   GET    /tournaments/:id/matches/:matchId/replays   a match's replays (+ match: its two players)
 //   POST   /tournaments/:id/matches/:matchId/replays   attach: { parts: { header, settings, results, events } (base64), file_name } or { server: id }
 //   DELETE /tournaments/:id/matches/:matchId/replays/:replayId
+//
+// Adding or removing a replay updates the match's start time and length
+// (matches.started_at / duration_seconds, ReplayRepo.syncTiming); both
+// write calls return them as `meta.timing`.
 
 import { getRequesterId, isAdminRequest, requireMatchPlayerOrAdmin, requireSelfOrAdmin } from '../lib/admin.js';
 import { createServerReplays, ServerReplayError, zstdOptions } from '../lib/server-replays.js';
@@ -67,6 +71,12 @@ export default async function replayRoutes(fastify, opts = {}) {
     }
   }
 
+  async function timingChanged(match) {
+    const timing = await replays.syncTiming(match.id);
+    fastify.tournamentEvents?.emit(`update:${match.tournament_id}`, { type: 'match_timing', match_id: match.id });
+    return timing;
+  }
+
   async function matchOf(req) {
     const match = await matches.getById(parseInt(req.params.matchId));
     if (!match || match.tournament_id !== req.params.id) throw fastify.httpErrors.notFound('Match not found in this tournament');
@@ -113,7 +123,7 @@ export default async function replayRoutes(fastify, opts = {}) {
       tournamentId: match.tournament_id, matchId: match.id, kind: summary.kind, sessionId: summary.sessionId,
       summary, fileName, uploadedBy: getRequesterId(req) || null,
     });
-    return { data: row };
+    return { data: row, meta: { timing: await timingChanged(match) } };
   });
 
   // Whoever attached it, or an admin, takes it off.
@@ -126,6 +136,6 @@ export default async function replayRoutes(fastify, opts = {}) {
       await requireSelfOrAdmin(fastify, req, row.uploaded_by);
     }
     await replays.remove(row.id);
-    return { data: { removed: true } };
+    return { data: { removed: true }, meta: { timing: await timingChanged(match) } };
   });
 }
