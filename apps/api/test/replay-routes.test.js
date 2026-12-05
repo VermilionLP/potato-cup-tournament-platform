@@ -104,6 +104,11 @@ test('attaching: the two players or an admin; removing: the uploader or an admin
   assert.equal(removed.statusCode, 200);
   assert.deepEqual(db.writes.slice(writes), ['DELETE FROM axsuck.wt_replays', 'UPDATE axsuck.matches SET']);
 
+  // the list says who the match's players are (the replay page marks them)
+  const list = await inject({ method: 'GET', url: '/tournaments/t1/matches/1/replays' });
+  assert.equal(list.statusCode, 200);
+  assert.deepEqual([list.payload.match.player1_id, list.payload.match.player2_id], ['p1', 'p2']);
+
   const preview = await inject({ method: 'GET', url: '/replays/server/4a65b2a003348be' });
   assert.equal(preview.statusCode, 200);
   assert.equal(preview.payload.data.kind, 'server');

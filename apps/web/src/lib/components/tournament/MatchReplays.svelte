@@ -3,8 +3,10 @@
   // opening its summary, and — for the two players and admins — attaching
   // a .wrpl file (only the bytes the summary needs are sent: #lib/replays.js)
   // or a server replay link, and removing one (whoever attached it, or an
-  // admin). Folded until opened; loads when opened. The match's start time
-  // and length (from its replays, worked out by the API) show above.
+  // admin). Folded until opened; loads when opened. Each one also opens on
+  // the replay page (/replay?t=&m=&r=), with the 3D playback full width.
+  // The match's start time and length (from its replays, worked out by the
+  // API) show above.
   import ReplayPicker from "#lib/components/replay/ReplayPicker.svelte";
   import ReplaySummary from "#lib/components/replay/ReplaySummary.svelte";
   import { API } from "#lib/api.js";
@@ -15,6 +17,7 @@
   import FilmIcon from "@lucide/svelte/icons/film";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
+  import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
 
   let { match, tournamentId, isAdmin = false, viewerId = "", playerName = (id) => id } = $props();
 
@@ -108,6 +111,13 @@
                 <span class="text-muted-foreground">{kindLabel(s.kind)} · {outcomeLabel(s).text}{s.startTime ? ` · ${formatInZone(new Date(s.startTime * 1000))}` : ""}</span>
                 {#if r.uploaded_by}<span class="text-muted-foreground">{`由 ${playerName(r.uploaded_by)} 附上`}</span>{/if}
               </button>
+              <a
+                href={`/replay?t=${encodeURIComponent(tournamentId)}&m=${match.id}&r=${r.id}`}
+                target="_blank"
+                rel="noopener"
+                class="flex shrink-0 items-center gap-1 text-muted-foreground hover:text-brand-ink"
+                title="在录像预览页打开（回放更大，可以分享链接）"><ExternalLinkIcon class="h-3.5 w-3.5" /><span class="hidden sm:inline">回放</span></a
+              >
               {#if isAdmin || (viewerId && viewerId === r.uploaded_by)}
                 <button type="button" class="shrink-0 cursor-pointer text-muted-foreground hover:text-destructive" title="移除" onclick={() => remove(r)}><Trash2Icon class="h-3.5 w-3.5" /></button>
               {/if}
