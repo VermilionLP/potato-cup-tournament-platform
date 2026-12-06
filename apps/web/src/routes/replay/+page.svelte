@@ -4,7 +4,8 @@
   // (link or battle id, kept in the address as ?server=<id> to share) is
   // read by the API from Gaijin's CDN (routes/replays.js). A replay
   // attached to a match (in its result dialog) opens here with
-  // ?t=<event>&m=<match>&r=<replay>, its two players marked.
+  // ?t=<event>&m=<match>&r=<replay>, its two players marked; with &play=1
+  // (the dialog's links) the flight paths scroll into view and play.
   import PageHeader from "#lib/components/PageHeader.svelte";
   import ToolsTabs from "#lib/components/layout/ToolsTabs.svelte";
   import ReplayPicker from "#lib/components/replay/ReplayPicker.svelte";
@@ -24,6 +25,8 @@
   let shownMatch = "";
   let highlight = $state({});
   let event = $state(""); // the event of a match replay
+  // ?play=1 with a match replay: start the playback once it is read.
+  let autoplay = $state(false);
 
   // ?t=&m=&r=: a replay attached to a match
   async function openMatch(t, m, r) {
@@ -38,6 +41,7 @@
       highlight = matchPlayers(row.summary, ids);
       source = row.file_name || row.session_id || "";
       event = t;
+      autoplay = page.url.searchParams.get("play") === "1";
     } catch (err) {
       error = err?.message || "读取失败";
     } finally {
@@ -55,7 +59,7 @@
       openMatch(t, m, r);
     }
   });
-  const fromMatch = () => ["t", "m", "r", "server"].some((k) => page.url.searchParams.has(k));
+  const fromMatch = () => ["t", "m", "r", "play", "server"].some((k) => page.url.searchParams.has(k));
 
   async function openServer(id) {
     if (!id) return;
@@ -66,6 +70,7 @@
       source = id;
       highlight = {};
       event = "";
+      autoplay = false;
     } catch (err) {
       error = err?.message || "读取失败";
     } finally {
@@ -84,6 +89,7 @@
 
   function onfile(read, name) {
     error = "";
+    autoplay = false;
     summary = read.summary;
     source = name;
     highlight = {};
@@ -99,6 +105,7 @@
 
   function clear() {
     summary = null;
+    autoplay = false;
     source = "";
     error = "";
     shownServer = "";
@@ -129,7 +136,7 @@
       </span>
       <Button size="sm" variant="outline" onclick={clear}>换一个录像</Button>
     </div>
-    <ReplaySummary {summary} {highlight} />
+    <ReplaySummary {summary} {highlight} {autoplay} />
   {:else}
     <div class="mx-auto max-w-2xl">
       <ReplayPicker {onfile} {onserver} busy={loading} />

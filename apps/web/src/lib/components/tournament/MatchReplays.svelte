@@ -1,29 +1,30 @@
 <script>
-  // Replays attached to a match (in its result dialog): the list, each
-  // opening its summary, and — for the two players and admins — attaching
-  // a .wrpl file (only the bytes the summary needs are sent: #lib/replays.js)
-  // or a server replay link, and removing one (whoever attached it, or an
-  // admin). Folded until opened; loads when opened. Each one also opens on
-  // the replay page (/replay?t=&m=&r=), with the 3D playback full width.
+  // Replays attached to a match (in its result dialog): the list and — for
+  // the two players and admins — attaching a .wrpl file (only the bytes the
+  // summary needs are sent: #lib/replays.js) or a server replay link, and
+  // removing one (whoever attached it, or an admin). Folded until opened;
+  // loads when opened. The summary is not shown here (too big for the
+  // dialog): each row opens the replay page in a new tab
+  // (/replay?t=&m=&r=&play=1), which reads it and starts the playback.
   // The match's start time and length (from its replays, worked out by the
   // API) show above.
   import ReplayPicker from "#lib/components/replay/ReplayPicker.svelte";
-  import ReplaySummary from "#lib/components/replay/ReplaySummary.svelte";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
-  import { attachBody, kindLabel, mapLabel, matchPlayers, matchTimingLabel, outcomeLabel } from "#lib/replays.js";
+  import { attachBody, kindLabel, mapLabel, matchTimingLabel, outcomeLabel } from "#lib/replays.js";
   import { formatInZone } from "#lib/datetime.js";
   import { toast } from "svelte-sonner";
   import FilmIcon from "@lucide/svelte/icons/film";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
-  import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
+  import PlayIcon from "@lucide/svelte/icons/play";
 
   let { match, tournamentId, isAdmin = false, viewerId = "", playerName = (id) => id } = $props();
 
   let open = $state(false);
   let list = $state(/** @type {any[] | null} */ (null));
-  let shown = $state(/** @type {number | null} */ (null));
+  // The replay just attached: its row gets a big 「打开回放」.
+  let fresh = $state(/** @type {number | null} */ (null));
   let adding = $state(false);
   let busy = $state(false);
   let error = $state("");
@@ -32,11 +33,7 @@
   let timingText = $derived(matchTimingLabel(timing ?? match, formatInZone));
 
   let canAttach = $derived(isAdmin || (!!viewerId && (viewerId === match?.player1_id || viewerId === match?.player2_id)));
-  let ids = $derived([match?.player1_id, match?.player2_id].filter(Boolean));
-  const highlight = (summary) => {
-    const marks = matchPlayers(summary, ids);
-    return Object.fromEntries(Object.entries(marks).map(([k, id]) => [k, playerName(id)]));
-  };
+  const playUrl = (r) => `/replay?t=${encodeURIComponent(tournamentId)}&m=${match.id}&r=${r.id}&play=1`;
 
   async function load() {
     error = "";
@@ -61,9 +58,9 @@
       const row = res.data;
       if (res.meta?.timing) timing = res.meta.timing;
       await load();
-      shown = row?.id ?? null;
+      fresh = row?.id ?? null;
       adding = false;
-      toast.success("录像已附到这场比赛");
+      toast.success("录像已附到这场比赛", row?.id ? { action: { label: "打开回放", onClick: () => window.open(playUrl(row), "_blank", "noopener") } } : undefined);
     } catch (err) {
       error = err?.message || "附加失败";
     } finally {
@@ -104,26 +101,19 @@
         {#if !list.length && !adding}<p class="text-small text-muted-foreground">还没有录像。</p>{/if}
         {#each list as r (r.id)}
           {@const s = r.summary}
-          <div class="rounded-md border border-border/60">
-            <div class="flex items-center gap-2 px-2 py-1.5 text-small">
-              <button type="button" class="flex min-w-0 flex-1 cursor-pointer flex-wrap items-baseline gap-x-2 text-left hover:text-brand-ink" onclick={() => (shown = shown === r.id ? null : r.id)}>
-                <span class="font-semibold">{mapLabel(s.level) || s.mission}</span>
-                <span class="text-muted-foreground">{kindLabel(s.kind)} · {outcomeLabel(s).text}{s.startTime ? ` · ${formatInZone(new Date(s.startTime * 1000))}` : ""}</span>
-                {#if r.uploaded_by}<span class="text-muted-foreground">{`由 ${playerName(r.uploaded_by)} 附上`}</span>{/if}
-              </button>
-              <a
-                href={`/replay?t=${encodeURIComponent(tournamentId)}&m=${match.id}&r=${r.id}`}
-                target="_blank"
-                rel="noopener"
-                class="flex shrink-0 items-center gap-1 text-muted-foreground hover:text-brand-ink"
-                title="在录像预览页打开（回放更大，可以分享链接）"><ExternalLinkIcon class="h-3.5 w-3.5" /><span class="hidden sm:inline">回放</span></a
-              >
-              {#if isAdmin || (viewerId && viewerId === r.uploaded_by)}
-                <button type="button" class="shrink-0 cursor-pointer text-muted-foreground hover:text-destructive" title="移除" onclick={() => remove(r)}><Trash2Icon class="h-3.5 w-3.5" /></button>
-              {/if}
-            </div>
-            {#if shown === r.id}
-              <div class="border-t border-border/60 p-2"><ReplaySummary summary={s} highlight={highlight(s)} compact /></div>
+          <div class="flex items-center gap-2 rounded-md border px-2 py-1.5 text-small {fresh === r.id ? 'border-primary/60 bg-primary/5' : 'border-border/60'}">
+            <a href={playUrl(r)} target="_blank" rel="noopener" class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 hover:text-brand-ink" title="在录像回放页打开并开始播放（新标签页）">
+              <span class="font-semibold">{mapLabel(s.level) || s.mission}</span>
+              <span class="text-muted-foreground">{kindLabel(s.kind)} · {outcomeLabel(s).text}{s.startTime ? ` · ${formatInZone(new Date(s.startTime * 1000))}` : ""}</span>
+              {#if r.uploaded_by}<span class="text-muted-foreground">{`由 ${playerName(r.uploaded_by)} 附上`}</span>{/if}
+            </a>
+            {#if fresh === r.id}
+              <a href={playUrl(r)} target="_blank" rel="noopener" class="flex h-8 shrink-0 items-center gap-1 rounded-md bg-primary px-3 font-semibold text-primary-foreground hover:bg-primary/90"><PlayIcon class="h-3.5 w-3.5" />打开回放</a>
+            {:else}
+              <a href={playUrl(r)} target="_blank" rel="noopener" class="flex shrink-0 items-center gap-1 text-muted-foreground hover:text-brand-ink" title="在录像回放页打开并开始播放（新标签页）"><PlayIcon class="h-3.5 w-3.5" /><span class="hidden sm:inline">回放</span></a>
+            {/if}
+            {#if isAdmin || (viewerId && viewerId === r.uploaded_by)}
+              <button type="button" class="shrink-0 cursor-pointer text-muted-foreground hover:text-destructive" title="移除" onclick={() => remove(r)}><Trash2Icon class="h-3.5 w-3.5" /></button>
             {/if}
           </div>
         {/each}
