@@ -270,6 +270,8 @@ test('signing in asks for the in-game name (not the account number) and a countr
     await page.getByText('看起来是数字账号 ID', { exact: false }).waitFor({ timeout: T });
     await page.locator('#player-id-input').fill(name);
     await page.getByText('看起来是数字账号 ID', { exact: false }).waitFor({ state: 'detached', timeout: T });
+    // Country and contact are on the dialog's second tab: 下一步 goes there.
+    await page.getByRole('dialog').getByRole('button', { name: '下一步' }).click();
     await page.locator('#layout-contact-input').fill('12345678');
     await page.getByRole('dialog').getByRole('button', { name: '保存' }).click();
     // No country yet: not saved.

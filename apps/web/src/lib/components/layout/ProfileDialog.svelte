@@ -19,6 +19,8 @@
   import IdCardIcon from "@lucide/svelte/icons/id-card";
   import LinkIcon from "@lucide/svelte/icons/link";
   import KeyRoundIcon from "@lucide/svelte/icons/key-round";
+  import UsersIcon from "@lucide/svelte/icons/users";
+  import MessageCircleIcon from "@lucide/svelte/icons/message-circle";
 
   // A signed-in player's profile in three tabs, so the dialog stays short:
   // basic profile, linked accounts (optional), device key. A dot marks a tab
@@ -29,6 +31,7 @@
     { id: "key", label: "设备密钥", Icon: KeyRoundIcon },
   ];
   let tab = $state("basic");
+
   const needsLook = (id) => (id === "accounts" ? Boolean(spaded?.error) : id === "key" ? !userState.key : false);
 
   let open = $state(false);
@@ -41,6 +44,8 @@
   let flagError = $state("");
   let existingPlayers = $state([]);
   let lookup = $state(null); // GuestSignInFields: is the typed ID already a player
+  let guestStatshark = $state(""); // optional; empty leaves the profile's as it is
+  let statsharkError = $state("");
 
   // Profile of the signed-in player
   let flag = $state("");
@@ -52,6 +57,22 @@
   let statshark = $state("");
   let spaded = $state(null); // { count, fetched_at, error } of the saved Statshark id
 
+  // A visitor's sign-in in the same kind of tabs: the in-game name (with
+  // what /players/lookup says about it), a quick pick of existing players,
+  // then country and contact. The window stays short on phones.
+  const GUEST_TABS = [
+    { id: "name", label: "游戏昵称", Icon: IdCardIcon },
+    { id: "pick", label: "已有选手", Icon: UsersIcon },
+    { id: "contact", label: "国籍与联系", Icon: MessageCircleIcon },
+  ];
+  let guestTab = $state("name");
+  let guestTabs = $derived(GUEST_TABS.filter((t) => t.id !== "pick" || existingPlayers.length > 0));
+  const guestNeedsLook = (id) =>
+    id === "contact" ? Boolean(flagError || contactError || statsharkError) || !flag || !contactInput.trim() : id === "name" ? !idInput.trim() : false;
+  // On the name or pick tab while country / contact are still empty, the
+  // main button moves on to that tab instead of failing the save.
+  let guestNext = $derived(guestTab !== "contact" && Boolean(idInput.trim()) && (!flag || !contactInput.trim()));
+
   const statsharkProblem = (v) => (normalizeStatsharkId(v) === null ? "Statshark ID 应为数字，或者粘贴你的 Statshark 个人页面链接" : "");
 
   export async function openDialog(startTab = "basic") {
@@ -60,6 +81,9 @@
     contactError = "";
     flagError = "";
     flag = "";
+    guestStatshark = "";
+    statsharkError = "";
+    guestTab = "name";
     // A device without this ID's key opens on the key tab.
     tab = userState.id && userState.keyConflict ? "key" : startTab;
     open = true;
@@ -96,7 +120,7 @@
   // Writes the contact typed at sign-in onto the player profile. Only the
   // channel that was typed is replaced, so an existing QQ or Discord value
   // is never wiped by the other one.
-  async function saveSignInContact(playerId, rawContact, chosenFlag) {
+  async function saveSignInContact(playerId, rawContact, chosenFlag, rawStatshark = "") {
     const parsed = splitContactInput(rawContact);
     if (!parsed.qq && !parsed.discord) return;
 
@@ -113,28 +137,40 @@
     const nextQQ = parsed.qq || current.qq;
     const nextDiscord = parsed.discord || current.discord;
     const nextFlag = chosenFlag || player?.flag || "";
-    if (nextQQ === current.qq && nextDiscord === current.discord && nextFlag === (player?.flag || "")) return;
+    // Statshark only when typed: an empty box keeps what the profile has.
+    const nextStatshark = rawStatshark.trim() ? normalizeStatsharkId(rawStatshark) : null;
+    const statsharkChanged = Boolean(nextStatshark) && nextStatshark !== String(player?.statshark_id || "");
+    if (nextQQ === current.qq && nextDiscord === current.discord && nextFlag === (player?.flag || "") && !statsharkChanged) return;
 
     await API.updatePlayer(playerId, {
       flag: nextFlag,
       team: player?.team || "",
       link: player?.link || "",
       battle_tags: buildContact(current.base, { qq: nextQQ, discord: nextDiscord }),
+      ...(statsharkChanged ? { statshark_id: nextStatshark } : {}),
     });
   }
 
   // Sign in: a player ID plus a required contact (QQ number or Discord
   // user name), which is saved to the player's profile.
+  // Enter in a sign-in field does what the main button does.
+  const guestSubmit = () => (guestNext ? (guestTab = "contact") : signIn());
+
   async function signIn() {
     const trimmedContact = contactInput.trim();
     const trimmedId = idInput.trim();
     if (!trimmedId) {
+      guestTab = "name";
       toast.error("请输入游戏内昵称（选手 ID）");
       return;
     }
     flagError = flagProblem(flag);
     contactError = contactInputProblem(trimmedContact);
-    if (flagError || contactError) return;
+    statsharkError = guestStatshark.trim() ? statsharkProblem(guestStatshark.trim()) : "";
+    if (flagError || contactError || statsharkError) {
+      guestTab = "contact";
+      return;
+    }
     // A new ID next to an existing similar one is usually the same person.
     const known = lookup?.name === trimmedId ? lookup : null;
     const alike = known && !known.exact ? (known.alias ? [known.alias.player] : known.similar) : [];
@@ -157,7 +193,7 @@
       }
       await ensurePlayerKey(trimmedId);
       try {
-        await saveSignInContact(trimmedId, trimmedContact, flag);
+        await saveSignInContact(trimmedId, trimmedContact, flag, guestStatshark);
       } catch (e) {
         // A device-key conflict is explained by its own prompt.
         if (e.code !== "PLAYER_KEY_REQUIRED") {
@@ -243,14 +279,22 @@
   }
 </script>
 
+<!--
+  Phones: the dialog never grows past the visible screen (dvh, minus the
+  notch / home bar), the middle scrolls on its own and the buttons stay
+  pinned at the bottom, so 保存 is always in reach, keyboard open or not.
+-->
 <Dialog.Root bind:open>
-  <Dialog.Content class="{userState.id ? 'max-w-125' : 'max-w-85 sm:max-w-95'} bg-card border border-border">
-    <Dialog.Header>
+  <Dialog.Content
+    class="{userState.id ? 'sm:max-w-125' : 'sm:max-w-95'} max-w-[calc(100%-1rem)] flex flex-col gap-0 overflow-hidden p-0 bg-card border border-border"
+    style="max-height: calc(100vh - 1rem); max-height: calc(100dvh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))"
+  >
+    <Dialog.Header class="shrink-0 px-4 pt-4 pb-2 pr-10 sm:px-5 sm:pt-5">
       <Dialog.Title class="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
         <UserRoundIcon class="w-5 h-5 text-brand-ink" />
         {userState.id ? "完善个人资料" : "身份与联系方式验证"}
       </Dialog.Title>
-      <Dialog.Description class="text-xs text-muted-foreground">
+      <Dialog.Description class="text-xs text-muted-foreground max-sm:hidden">
         {#if userState.id}
           修改联系方式、国籍和战队；关联 Statshark 和 Liquipedia（可选）；管理设备密钥。
         {:else}
@@ -259,42 +303,57 @@
       </Dialog.Description>
     </Dialog.Header>
 
-    {#if userState.id}
-      <div class="flex gap-1 border-b border-border" role="tablist" aria-label="个人资料">
-        {#each TABS as { id, label, Icon } (id)}
+    {#snippet tabBar(tabs, current, select, needs)}
+      <div class="shrink-0 flex gap-1 overflow-x-auto border-b border-border px-4 sm:px-5" role="tablist" aria-label={userState.id ? "个人资料" : "身份与联系方式"}>
+        {#each tabs as { id, label, Icon } (id)}
           <button
             type="button"
             role="tab"
-            aria-selected={tab === id}
-            onclick={() => (tab = id)}
+            aria-selected={current === id}
+            onclick={() => select(id)}
             class="relative -mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-2 py-2 text-xs font-semibold transition-colors cursor-pointer sm:px-2.5
-              {tab === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}"
+              {current === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}"
           >
             <Icon class="h-3.5 w-3.5 max-sm:hidden" />{label}
-            {#if needsLook(id)}<span class="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true"></span>{/if}
+            {#if needs(id)}<span class="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true"></span>{/if}
           </button>
         {/each}
       </div>
-      <div class="min-h-64">
-        {#if tab === "key"}
-          <div class="py-1"><DeviceKeyCard /></div>
-        {:else}
-          <ProfileFields part={tab} bind:idInput bind:qq bind:discord bind:flag bind:team bind:link bind:statshark {spaded} />
-        {/if}
-      </div>
+    {/snippet}
+
+    {#if userState.id}
+      {@render tabBar(TABS, tab, (id) => (tab = id), needsLook)}
     {:else}
-      <GuestSignInFields bind:idInput bind:contactInput bind:flag bind:lookup {contactError} {flagError} players={existingPlayers} onsubmit={signIn} />
+      {@render tabBar(guestTabs, guestTab, (id) => (guestTab = id), guestNeedsLook)}
     {/if}
 
-    <Dialog.Footer class="flex flex-col sm:flex-row gap-2 mt-2">
+    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5">
+      {#if userState.id}
+        <div class="sm:min-h-64">
+          {#if tab === "key"}
+            <div class="py-3"><DeviceKeyCard /></div>
+          {:else}
+            <ProfileFields part={tab} bind:idInput bind:qq bind:discord bind:flag bind:team bind:link bind:statshark {spaded} />
+          {/if}
+        </div>
+      {:else}
+        <GuestSignInFields part={guestTab} onpicked={() => (guestTab = "name")} bind:idInput bind:contactInput bind:flag bind:lookup bind:statshark={guestStatshark} {contactError} {flagError} {statsharkError} players={existingPlayers} onsubmit={guestSubmit} />
+      {/if}
+    </div>
+
+    <Dialog.Footer class="shrink-0 mx-0 mb-0 flex flex-row flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))">
       {#if userState.id || userState.qqGroup}
-        <Button variant="destructive" size="sm" onclick={signOut} class="w-full sm:w-auto text-xs">退出当前身份</Button>
+        <Button variant="ghost" size="sm" onclick={signOut} class="text-xs text-destructive hover:text-destructive">退出当前身份</Button>
       {/if}
       <div class="flex-1"></div>
-      <Button variant="outline" size="sm" onclick={() => (open = false)} class="w-full sm:w-auto text-xs">取消</Button>
-      <Button size="sm" onclick={userState.id ? saveProfile : signIn} disabled={busy} class="w-full sm:w-auto text-xs font-semibold">
-        {#if busy}正在保存...{:else}保存{/if}
-      </Button>
+      <Button variant="outline" size="sm" onclick={() => (open = false)} class="text-xs">取消</Button>
+      {#if !userState.id && guestNext}
+        <Button size="sm" onclick={() => (guestTab = "contact")} class="min-w-24 text-xs font-semibold max-sm:flex-1">下一步</Button>
+      {:else}
+        <Button size="sm" onclick={userState.id ? saveProfile : signIn} disabled={busy} class="min-w-24 text-xs font-semibold max-sm:flex-1">
+          {#if busy}正在保存...{:else}保存{/if}
+        </Button>
+      {/if}
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>

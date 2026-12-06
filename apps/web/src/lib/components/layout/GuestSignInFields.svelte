@@ -1,8 +1,10 @@
 <script>
-  // Sign-in fields for a visitor: the in-game name as player ID (with a
-  // note that it is the name shown in game, not the numeric account ID),
-  // nationality and contact (both required), and quick picks of existing
-  // players (recently active first). While the ID is
+  // Sign-in fields for a visitor, one tab of the profile dialog at a time
+  // (`part`): "name" is the in-game name as player ID (with a note that it
+  // is the name shown in game, not the numeric account ID), "pick" a
+  // searchable quick pick of existing players (recently active first;
+  // picking one calls `onpicked`), "contact" nationality and contact (both
+  // required) and the Statshark ID (optional). While the ID is
   // typed, /players/lookup says whether it is already a player (with their
   // event count), an old ID of one, or close to one, so people find their
   // existing record instead of making a second player. `lookup` is bound so
@@ -23,9 +25,13 @@
     contactError = "",
     flag = $bindable(""),
     flagError = "",
+    statshark = $bindable(""), // optional Statshark ID or profile link
+    statsharkError = "",
     players = [],
     lookup = $bindable(null), // { name, exact, alias, similar } for idInput
-    onsubmit,
+    onsubmit = undefined,
+    onpicked = undefined,
+    part = "name",
   } = $props();
 
   $effect(() => {
@@ -57,8 +63,11 @@
   const useId = (id) => (idInput = id);
 
   let showInactive = $state(false);
-  let active = $derived(players.filter((p) => isRecentlySeen(p.last_seen_at)));
-  let inactive = $derived(players.filter((p) => !isRecentlySeen(p.last_seen_at)));
+  let filter = $state("");
+  const matches = (p, q) => !q || `${p.id} ${p.display_name || ""}`.toLowerCase().includes(q);
+  let shown = $derived(players.filter((p) => matches(p, filter.trim().toLowerCase())));
+  let active = $derived(shown.filter((p) => isRecentlySeen(p.last_seen_at)));
+  let inactive = $derived(shown.filter((p) => !isRecentlySeen(p.last_seen_at)));
 
   // Picking a player fills in the contact already on file.
   function pick(player) {
@@ -66,6 +75,7 @@
     const contact = parseContact(player?.battle_tags);
     contactInput = contact.qq || contact.discord || "";
     if (player?.flag) flag = player.flag;
+    onpicked?.();
   }
 
   const onEnter = (e) => {
@@ -85,7 +95,75 @@
   </button>
 {/snippet}
 
-<div class="space-y-4 py-2">
+<div class="space-y-3 py-3">
+{#if part === "pick"}
+  {#if players.length > 0}
+    <div class="space-y-2">
+      <Input bind:value={filter} placeholder="搜索选手 ID" aria-label="搜索选手 ID" class="bg-background" />
+      <span class="text-small text-muted-foreground block">最近一年活跃的选手，点一下即可填入 ID、国籍和联系方式：</span>
+      <div class="flex flex-wrap gap-1.5">
+        {#each active as p (p.id)}
+          {@render playerChip(p, false)}
+        {:else}
+          <span class="text-small text-muted-foreground/60 italic px-1">{filter.trim() ? "没有匹配的选手" : "暂无最近一年活跃的选手"}</span>
+        {/each}
+      </div>
+      {#if inactive.length > 0}
+        <details class="mt-1 rounded-lg border border-border/60 bg-muted/20 px-2 py-1.5" bind:open={showInactive}>
+          <summary class="text-small text-muted-foreground cursor-pointer select-none">
+            显示一年未登录的选手（{inactive.length}）
+          </summary>
+          <div class="flex flex-wrap gap-1.5 mt-1.5">
+            {#each inactive as p (p.id)}
+              {@render playerChip(p, true)}
+            {/each}
+          </div>
+        </details>
+      {/if}
+    </div>
+  {/if}
+{:else if part === "contact"}
+  <div class="space-y-1.5">
+    <label for="layout-flag-select" class="text-small font-semibold text-muted-foreground">国籍 / 地区（必填）</label>
+    <FlagSelect id="layout-flag-select" bind:value={flag} invalid={Boolean(flagError)} />
+    {#if flagError}<p class="text-small font-medium text-destructive">{flagError}</p>{/if}
+  </div>
+
+  <div class="space-y-1.5">
+    <label for="layout-contact-input" class="text-small font-semibold text-muted-foreground">QQ 号 / Discord 用户名（必填）</label>
+    <Input
+      id="layout-contact-input"
+      bind:value={contactInput}
+      placeholder="例如: 123456789 或 username"
+      class="bg-background"
+      onkeydown={onEnter}
+    />
+    <p class="text-small text-muted-foreground/70">
+      赛务联系用，报名和投票前必须填写。纯数字视为 QQ 号，其余视为 Discord 用户名；会写入选手资料。
+    </p>
+    {#if contactError}
+      <p class="text-small text-destructive font-medium animate-pulse">{contactError}</p>
+    {/if}
+  </div>
+
+  <div class="space-y-1.5">
+    <label for="layout-statshark-input" class="text-small font-semibold text-muted-foreground">Statshark ID（可选）</label>
+    <Input
+      id="layout-statshark-input"
+      bind:value={statshark}
+      placeholder="例如: 67556271，或粘贴 statshark.net/player/… 链接"
+      class="bg-background"
+      onkeydown={onEnter}
+    />
+    <p class="text-small text-muted-foreground/70">
+      填了以后，开启 Ban/Pick 的比赛只抽双方都有黑桃的载具。也可以以后在个人资料的「关联账号」里填。
+    </p>
+    {#if statsharkError}
+      <p class="text-small text-destructive font-medium">{statsharkError}</p>
+    {/if}
+  </div>
+
+{:else}
   <div class="space-y-1.5">
     <label for="player-id-input" class="text-small font-semibold text-muted-foreground">游戏内昵称（选手 ID，必填）</label>
     <Input
@@ -148,52 +226,5 @@
     {/if}
   {/if}
 
-  {#if players.length > 0}
-    <div class="space-y-1.5">
-      <span class="text-xs font-medium text-muted-foreground block">快捷选择最近一年活跃的选手 ID：</span>
-      <div class="flex flex-wrap gap-1.5 max-h-25 overflow-y-auto pr-1">
-        {#each active as p (p.id)}
-          {@render playerChip(p, false)}
-        {:else}
-          <span class="text-small text-muted-foreground/60 italic px-1">暂无最近一年活跃的选手</span>
-        {/each}
-      </div>
-      {#if inactive.length > 0}
-        <details class="mt-1 rounded-lg border border-border/60 bg-muted/20 px-2 py-1.5" bind:open={showInactive}>
-          <summary class="text-small text-muted-foreground cursor-pointer select-none">
-            显示一年未登录的选手（{inactive.length}）
-          </summary>
-          <div class="flex flex-wrap gap-1.5 max-h-25 overflow-y-auto pr-1 mt-1.5">
-            {#each inactive as p (p.id)}
-              {@render playerChip(p, true)}
-            {/each}
-          </div>
-        </details>
-      {/if}
-    </div>
-  {/if}
-
-  <div class="space-y-1.5">
-    <label for="layout-flag-select" class="text-small font-semibold text-muted-foreground">国籍 / 地区（必填）</label>
-    <FlagSelect id="layout-flag-select" bind:value={flag} invalid={Boolean(flagError)} />
-    {#if flagError}<p class="text-small font-medium text-destructive">{flagError}</p>{/if}
-  </div>
-
-  <div class="space-y-1.5">
-    <label for="layout-contact-input" class="text-small font-semibold text-muted-foreground">QQ 号 / Discord 用户名（必填）</label>
-    <Input
-      id="layout-contact-input"
-      bind:value={contactInput}
-      placeholder="例如: 123456789 或 username"
-      class="bg-background"
-      onkeydown={onEnter}
-    />
-    <p class="text-small text-muted-foreground/70">
-      赛务联系用，报名和投票前必须填写。纯数字视为 QQ 号，其余视为 Discord 用户名；会写入选手资料。
-    </p>
-    {#if contactError}
-      <p class="text-small text-destructive font-medium animate-pulse">{contactError}</p>
-    {/if}
-  </div>
-
+{/if}
 </div>
