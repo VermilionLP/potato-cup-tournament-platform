@@ -16,7 +16,7 @@
   // in the game (a perspective camera: drag to look around it, wheel for
   // distance). Paths and moving aircraft follow curves between samples
   // (`trackAt`, `smoothPiece`).
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { loadFlightTable } from "#lib/wt-units.js";
   import { airData, flapsLimit, attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, modelFor, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
@@ -24,7 +24,7 @@
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
   import ZoomOutIcon from "@lucide/svelte/icons/zoom-out";
 
-  let { tracks = [], kills = [], weapons = [], players = [], vehicleName = (unit) => unit, duration = null, at = $bindable(0), highlight = {}, level = "" } = $props();
+  let { tracks = [], kills = [], weapons = [], players = [], vehicleName = (unit) => unit, duration = null, at = $bindable(0), highlight = {}, level = "", autoplay = false } = $props();
 
   const TEAM_STROKE = { 1: "stroke-sky-500", 2: "stroke-rose-500" };
   const TEAM_FILL = { 1: "fill-sky-500", 2: "fill-rose-500" };
@@ -1023,6 +1023,14 @@
     } else cancelAnimationFrame(frame);
   }
   onDestroy(() => cancelAnimationFrame(frame));
+  // `autoplay` (the replay page opened from a match's 「回放」): bring the
+  // picture into view and start playing.
+  let box = $state(/** @type {HTMLElement | undefined} */ (undefined));
+  onMount(() => {
+    if (!autoplay) return;
+    box?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!playing) toggle();
+  });
 
   const gridKm = $derived(grid.step / 1000);
   /** Riding: where to point at an aircraft that is out of the frame, or null when it is in it. */
@@ -1040,7 +1048,7 @@
   }
 </script>
 
-<section class="rounded-xl border border-border bg-card/40">
+<section bind:this={box} class="scroll-mt-16 rounded-xl border border-border bg-card/40">
   <header class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border/60 px-3 py-2">
     <span class="text-sm font-bold text-foreground">航迹</span>
     <span class="text-small text-muted-foreground">{mapData ? "拖动转视角，滚轮缩放；地形来自 WT-MAP-ANALYZE" : "拖动转视角，滚轮缩放；没有这张地图的地形数据"}</span>

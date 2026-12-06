@@ -19,7 +19,7 @@
   import { i18n } from "#lib/i18n/locale.svelte.js";
   import TrophyIcon from "@lucide/svelte/icons/trophy";
 
-  let { summary, highlight = {}, compact = false } = $props();
+  let { summary, highlight = {}, compact = false, autoplay = false } = $props();
 
   // Vehicles by the name the wiki gives them (English, as in the game's
   // shop), else a name from the index, else the unit id.
@@ -177,7 +177,7 @@
       {/each}
     </div>
     {#if summary.tracks?.length}
-      <ReplayTracks tracks={summary.tracks} kills={summary.kills || []} weapons={summary.weapons || []} players={(summary.teams || []).flatMap((x) => x.players)} {vehicleName} duration={summary.duration} bind:at {highlight} level={summary.level} />
+      <ReplayTracks tracks={summary.tracks} kills={summary.kills || []} weapons={summary.weapons || []} players={(summary.teams || []).flatMap((x) => x.players)} {vehicleName} duration={summary.duration} bind:at {highlight} level={summary.level} {autoplay} />
       <ReplayAnalysis tracks={summary.tracks} kills={summary.kills || []} duration={summary.duration} bind:at {highlight} />
       {#if summary.tracks.some((t) => t.shots || t.hitsTaken != null)}
         <ReplayShots tracks={summary.tracks} author={summary.author} {highlight} />
