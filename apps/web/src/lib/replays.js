@@ -7,7 +7,7 @@
 // @potato-cup/shared/wrpl.js.
 
 import {
-  HEADER_SIZE, ReplayError, readReplayHeader, replayRanges, streamStart, summaryFromParts,
+  HEADER_SIZE, PART_PROBE, ReplayError, joinReplayParts, orderReplayParts, readReplayHeader, replayPart, replayRanges, streamStart, summaryFromParts,
 } from "@potato-cup/shared/wrpl.js";
 import { eventsOf } from "#lib/replay-stream.js";
 import { timeLabel, weatherLabel } from "#lib/missions.js";
@@ -51,12 +51,73 @@ export async function readReplayFile(file, onProgress = () => {}) {
 }
 
 /**
+ * Server replay parts (0000.wrpl, 0001.wrpl... as File / Blob, any order)
+ * → one .wrpl of the whole battle: { bytes, name, warnings }. Each part's
+ * stream is unpacked here (ZSTD with fzstd, zlib with DecompressionStream)
+ * and the whole stream packed again as one zlib stream
+ * (CompressionStream), a part at a time. See `joinReplayParts`.
+ * @param {any[]} files
+ * @param {(f: number, label: string) => void} [onProgress]
+ */
+export async function mergeReplayFiles(files, onProgress = () => {}) {
+  const list = [];
+  for (const file of files) {
+    if (!file || typeof file.slice !== "function") throw new ReplayError("请选择 .wrpl 录像分段");
+    if (file.size > MAX_FILE) throw new ReplayError("文件太大，不像是录像文件");
+    const header = readReplayHeader(await slice(file, 0, HEADER_SIZE));
+    const head = await slice(file, 0, HEADER_SIZE + header.settingsSize + PART_PROBE);
+    list.push({ name: file.name || "", file, info: replayPart(head, file.size) });
+  }
+  const { parts, warnings } = orderReplayParts(list);
+  const total = parts.reduce((s, p) => s + p.file.size, 0);
+  let done = 0;
+
+  const packer = new CompressionStream("deflate");
+  const packed = new Response(packer.readable).arrayBuffer();
+  const writer = packer.writable.getWriter();
+  try {
+    for (const [i, { file, info, name }] of parts.entries()) {
+      onProgress(done / total, `合并第 ${i + 1} / ${parts.length} 段`);
+      const raw = file.slice(info.streamStart, info.streamEnd);
+      try {
+        if (info.compression === "zstd") {
+          const { decompress } = await import("fzstd");
+          const out = /** @type {Uint8Array<ArrayBuffer>} */ (decompress(new Uint8Array(await raw.arrayBuffer())));
+          await writer.write(out);
+        } else {
+          const reader = raw.stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+          for (let r = await reader.read(); !r.done; r = await reader.read()) await writer.write(r.value);
+        }
+      } catch {
+        throw new ReplayError(`${name || `第 ${i + 1} 段`} 解压失败，文件可能没下载完整`);
+      }
+      done += file.size;
+    }
+    await writer.close();
+  } catch (err) {
+    writer.abort().catch(() => {});
+    packed.catch(() => {});
+    throw err;
+  }
+  const first = parts[0];
+  const last = parts[parts.length - 1];
+  const head = await slice(first.file, 0, first.info.streamStart);
+  const results = last.info.resultsStart != null ? await slice(last.file, last.info.resultsStart, last.file.size) : null;
+  const bytes = joinReplayParts(head, new Uint8Array(await packed), results);
+  onProgress(1, "合并完成");
+  return { bytes, name: `${first.info.header.sessionId}_merged.wrpl`, warnings };
+}
+
+/**
  * The kill packets of a client replay (`eventPackets`), or null when the
  * stream cannot be unpacked (the summary is shown without a timeline).
  */
 async function readEvents(file, header, settings, onProgress) {
   try {
-    const start = header.settingsSize > 0 ? (settings ? streamStart(header, settings) : null) : HEADER_SIZE;
+    // without settings (server replays) the stream is found by its magic bytes, past the gap after the header
+    const start = header.settingsSize > 0
+      ? (settings ? streamStart(header, settings) : null)
+      : replayPart(await slice(file, 0, HEADER_SIZE + PART_PROBE), file.size).streamStart;
     if (start == null || header.resultsOffset <= start) return null;
     const raw = await slice(file, start, header.resultsOffset);
     // unpacking 10–30 %, the packets 30–95 %

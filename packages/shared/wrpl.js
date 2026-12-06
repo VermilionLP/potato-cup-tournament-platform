@@ -480,6 +480,93 @@ export function serverReplayUrl(id, part, base = 'https://wt-replays-cdnnow.cdn.
   return `${String(base).replace(/\/+$/, '')}/0${id}/${String(part).padStart(4, '0')}.wrpl`;
 }
 
+// ------------------------------------------------- server replay parts
+//
+// A server replay comes in parts (0000.wrpl, 0001.wrpl...), each a whole
+// .wrpl file: its own header, an empty settings BLK and a piece of the
+// packet stream (compressed on its own); only the last part has results.
+// One file of the whole battle is part 0's header and settings, every
+// part's stream unpacked and put end to end, packed again as one stream
+// (ZSTD frames could be put end to end as they are, but some decoders stop
+// after the first frame), and the last part's results, with
+// `resultsOffset` set again. The caller unpacks and packs (browsers and
+// Node do it differently): `replayPart` says where things are,
+// `orderReplayParts` puts parts in order, `joinReplayParts` builds the file.
+
+/** Bytes of a part's start `replayPart` needs, past the header and settings. */
+export const PART_PROBE = 20;
+const OFF_PART = 740; // the part's number (wrpl-inspector's ReplayPartNumber)
+
+/**
+ * Where a replay file's packet stream and results are, from its first
+ * HEADER_SIZE + settingsSize + PART_PROBE bytes and its size: { header,
+ * part, streamStart, streamEnd, compression, resultsStart (null without
+ * results) }. The stream is found by its compression's magic bytes, as the
+ * gap after the header changes between versions.
+ */
+export function replayPart(head, fileSize) {
+  const b = bytesOf(head);
+  const header = readReplayHeader(b);
+  const resultsStart = header.resultsOffset > HEADER_SIZE && header.resultsOffset < fileSize ? header.resultsOffset : null;
+  const streamEnd = resultsStart ?? fileSize;
+  const from = HEADER_SIZE + header.settingsSize;
+  for (let p = from; p <= from + PART_PROBE - 4 && p + 4 <= Math.min(b.length, streamEnd); p++) {
+    const compression = streamCompression(b.subarray(p, p + 4));
+    if (compression === 'zstd' || (compression === 'zlib' && ((b[p] << 8) | b[p + 1]) % 31 === 0)) {
+      return { header, part: b[OFF_PART], streamStart: p, streamEnd, compression, resultsStart };
+    }
+  }
+  throw new ReplayError('录像分段里找不到数据包流，文件可能不完整', 'TRUNCATED');
+}
+
+/**
+ * Parts ({ name, info: replayPart(...) }) in order: by the number in their
+ * file names (0000.wrpl...) when each has its own, else by the part number
+ * in the header. { parts, warnings } with warnings in words (a missing
+ * part, no results at the end); parts of different battles throw.
+ */
+export function orderReplayParts(list) {
+  const sessions = [...new Set(list.map((p) => p.info.header.sessionId))];
+  if (sessions.length > 1) throw new ReplayError(`这些分段来自不同的场次：${sessions.join('、')}`, 'MIXED_PARTS');
+  if (!list.length) throw new ReplayError('没有录像分段', 'NO_PARTS');
+  const warnings = [];
+  const numOf = (name) => {
+    const m = String(name || '').replace(/\.wrpl$/i, '').match(/(\d+)\D*$/);
+    return m ? Number(m[1]) : null;
+  };
+  const nums = list.map((p) => numOf(p.name));
+  const byName = nums.every((n) => n != null) && new Set(nums).size === nums.length;
+  const parts = list.map((p, i) => ({ ...p, num: byName ? nums[i] : p.info.part }));
+  parts.sort((a, b) => a.num - b.num);
+  if (!byName) warnings.push('文件名里没有各自的编号，按文件头里的分段号排序');
+  else {
+    const gaps = [];
+    if (parts[0].num > 1) gaps.push(`从 ${parts[0].num} 开始`);
+    for (let i = 1; i < parts.length; i++) if (parts[i].num !== parts[i - 1].num + 1) gaps.push(`${parts[i - 1].num}→${parts[i].num}`);
+    if (gaps.length) warnings.push(`分段编号不连续（${gaps.join('，')}），可能少了分段`);
+  }
+  const last = parts[parts.length - 1];
+  if (last.info.resultsStart == null) warnings.push(`最后一段 ${last.name || '?'} 没有结算数据，可能不是录像的最后一段`);
+  return { parts, warnings };
+}
+
+/**
+ * One replay file from part 0's bytes up to its stream (`head`, header and
+ * settings), the whole stream packed again (`stream`) and the last part's
+ * results (or null).
+ */
+export function joinReplayParts(head, stream, results = null) {
+  const h = bytesOf(head);
+  const s = bytesOf(stream);
+  const r = results ? bytesOf(results) : new Uint8Array(0);
+  const out = new Uint8Array(h.length + s.length + r.length);
+  out.set(h);
+  out.set(s, h.length);
+  out.set(r, h.length + s.length);
+  viewOf(out).setUint32(684, r.length ? h.length + s.length : 0, true);
+  return out;
+}
+
 // ------------------------------------------------------- packet stream
 //
 // The stream between the settings and the results, once decompressed
