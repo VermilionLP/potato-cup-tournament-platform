@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import {
   decodeBlk, eventPackets, isReplay, parseReplay, readPackets, readReplayHeader, replayRanges, serverReplayId, serverReplayUrl,
   readFlight, readWeapons, readCamera, cameraEuler, streamCompression, unpackEuler, streamEvents, streamStart, summaryFromParts, writePackets, ReplayError,
+  replayPart, orderReplayParts, joinReplayParts, PART_PROBE, HEADER_SIZE,
 } from '@potato-cup/shared/wrpl.js';
-import { zstdCompressSync, zstdDecompressSync, deflateSync } from 'node:zlib';
+import { zstdCompressSync, zstdDecompressSync, deflateSync, inflateSync as inflate } from 'node:zlib';
 import { buildReplay, cameraPacket, clientResults, encodeBlk, flightPacket, killStream, serverResults, weaponPacket } from './helpers/wrpl-writer.js';
 
 // Made-up players; the layout is the one real client and server replays have.
@@ -456,4 +457,52 @@ test('flight paths: a shot-down aircraft falling is left out up to its respawn',
   assert.ok(five[breaks[0] - 1][0] <= 40.5, `the first piece ends at the kill: ${five[breaks[0] - 1]}`);
   assert.equal(five[breaks[0] + 1][0], 52, 'the next starts at the respawn');
   assert.ok(five.length < 40, `straight flight keeps few points: ${five.length}`);
+});
+
+test('server replay parts: found, put in order and joined into one file', () => {
+  // three parts of one battle, the stream cut between them, results only in the last
+  const piece = (from) => writePackets([0, 1, 2].map((i) => ({ type: 4, time: from + i * 20, data: Uint8Array.from([0, 2, 0x58, 0x2d, from, i]) })));
+  const part = (n, last, pack = zstdCompressSync, sessionId = 0x39c496a800245d03n) => {
+    const b = buildReplay({ gap: 10, stream: pack(piece(n * 60)), header: { sessionId, version: 101421 }, results: last ? serverResults({ players }) : null });
+    b[740] = n;
+    return b;
+  };
+  const files = { '0002.wrpl': part(2, true), '0000.wrpl': part(0, false), '0001.wrpl': part(1, false) };
+  const list = Object.entries(files).map(([name, b]) => ({ name, bytes: b, info: replayPart(b.subarray(0, HEADER_SIZE + PART_PROBE), b.length) }));
+  assert.equal(list[1].info.streamStart, 1234, 'after the 10-byte gap');
+  assert.equal(list[1].info.compression, 'zstd');
+  assert.equal(list[1].info.resultsStart, null);
+  assert.ok(list[0].info.resultsStart > 1234);
+
+  const { parts, warnings } = orderReplayParts(list);
+  assert.deepEqual(parts.map((p) => p.name), ['0000.wrpl', '0001.wrpl', '0002.wrpl']);
+  assert.deepEqual(warnings, []);
+  const stream = Buffer.concat(parts.map((p) => zstdDecompressSync(p.bytes.subarray(p.info.streamStart, p.info.streamEnd))));
+  const last = parts[2];
+  const merged = joinReplayParts(parts[0].bytes.subarray(0, parts[0].info.streamStart), deflateSync(stream), last.bytes.subarray(last.info.resultsStart));
+
+  const s = parseReplay(merged);
+  assert.equal(s.kind, 'server');
+  assert.equal(s.sessionId, '39c496a800245d03');
+  assert.equal(s.teams[1].players[0].vehicles[0].unit, 'bf-109e-1', 'the last part\'s results');
+  const info = replayPart(merged.subarray(0, HEADER_SIZE + PART_PROBE), merged.length);
+  assert.equal(info.compression, 'zlib');
+  const times = [];
+  readPackets(inflate(merged.subarray(info.streamStart, info.streamEnd)), (p) => times.push(p.time));
+  assert.deepEqual(times, [0, 20, 40, 60, 80, 100, 120, 140, 160], 'every part, in order');
+
+  // a missing part and no results at the end are said; other battles' parts refused
+  const gap = orderReplayParts(list.filter((p) => p.name !== '0001.wrpl'));
+  assert.match(gap.warnings.join(), /不连续（0→2）/);
+  assert.match(orderReplayParts(list.filter((p) => p.name !== '0002.wrpl')).warnings.join(), /没有结算数据/);
+  const other = part(3, false, zstdCompressSync, 0x1234abcd5678n);
+  assert.throws(() => orderReplayParts([...list, { name: '0003.wrpl', info: replayPart(other, other.length) }]), /不同的场次/);
+  // names without their own numbers: the header's part numbers
+  const unnamed = orderReplayParts(list.map((p) => ({ ...p, name: 'part.wrpl' })));
+  assert.deepEqual(unnamed.parts.map((p) => p.info.part), [0, 1, 2]);
+  assert.match(unnamed.warnings.join(), /文件头里的分段号/);
+  // zlib parts too; a file without a stream is refused
+  const z = part(0, false, (b) => deflateSync(b));
+  assert.equal(replayPart(z, z.length).compression, 'zlib');
+  assert.throws(() => replayPart(buildReplay({ stream: new Uint8Array(30) }).subarray(0, HEADER_SIZE + PART_PROBE), 5000), /找不到数据包流/);
 });

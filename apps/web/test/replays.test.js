@@ -3,10 +3,10 @@ import { test } from "node:test";
 import {
   airData,
   flapsLimit,
-  attachBody, clockLabel, conditionsLabel, durationLabel, mapLabel, matchPlayers, matchTimingLabel, modeLabel, outcomeLabel, readReplayFile, toBase64, trackRounds, unitNames, weaponLabel,
+  attachBody, clockLabel, conditionsLabel, durationLabel, mapLabel, matchPlayers, matchTimingLabel, mergeReplayFiles, modeLabel, outcomeLabel, readReplayFile, toBase64, trackRounds, unitNames, weaponLabel,
 } from "../src/lib/replays.js";
 import { deflateSync, zstdCompressSync } from "node:zlib";
-import { buildReplay, clientResults, killStream } from "../../api/test/helpers/wrpl-writer.js";
+import { buildReplay, clientResults, killStream, serverResults } from "../../api/test/helpers/wrpl-writer.js";
 
 const players = [
   { id: 1, name: "Potato_King", clan: "[POT]", team: 1, kills: 2, score: 900, crafts: ["f_15e"] },
@@ -351,4 +351,30 @@ test("pursuit: lag on the target's own circle, lead inside it, pure straight beh
   const p = pursuitTotals(pass, "a", 0.5);
   assert.equal(p.overshoots.length, 1);
   assert.ok(Math.abs(p.overshoots[0] - 6) <= 1, `overshoot at ${p.overshoots[0]}`);
+});
+
+test("server replay parts dropped together: merged in the browser, then read as one", async () => {
+  // a kill and a flight path in each part; ZSTD parts after the 10-byte gap, results in the last
+  const part = (n, last, pack = (b) => zstdCompressSync(b)) => {
+    const from = n * 100;
+    const stream = killStream([{ ...kills[0], time: from + 75.2 }], [10, 10.25, 11].map((t) => ({ time: from + t, aircraft: [{ slot: 5, pos: [100 * t, 3000, 50] }] })));
+    const b = buildReplay({ gap: 10, stream: pack(stream), header: { sessionId: 0x39c496a800245d03n, version: 101421 }, results: last ? serverResults({ players }) : null });
+    b[740] = n;
+    return new File([b], `${String(n).padStart(4, "0")}.wrpl`);
+  };
+  const steps = [];
+  const m = await mergeReplayFiles([part(1, true), part(0, false, (b) => deflateSync(b))], (f, label) => steps.push([f, label]));
+  assert.equal(m.name, "39c496a800245d03_merged.wrpl");
+  assert.deepEqual(m.warnings, []);
+  assert.equal(steps.at(-1)[0], 1);
+  const { summary } = await readReplayFile(new File([m.bytes], m.name));
+  assert.equal(summary.kind, "server");
+  assert.deepEqual(summary.kills.map((k) => [k.time, k.killer.name]), [[75.2, "Potato_King"], [175.2, "Potato_King"]], "kills from both parts");
+  assert.equal(summary.tracks.length, 1);
+  assert.ok(summary.tracks[0].points.some((p) => p && p[0] > 100), "the flight path goes on into the second part");
+
+  const short = await mergeReplayFiles([part(0, false), part(2, true)]);
+  assert.match(short.warnings.join(), /不连续/);
+  const broken = new File([new Uint8Array(await part(1, true).arrayBuffer()).slice(0, 1300)], "0001.wrpl");
+  await assert.rejects(mergeReplayFiles([part(0, false), broken]), /解压失败|找不到数据包流/);
 });

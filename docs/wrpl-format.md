@@ -24,6 +24,8 @@
 
 服务器录像（从 Gaijin CDN 下载，`wt-replays-cdnnow.cdn.gaijin.net/0<十六进制 id>/0000.wrpl`、`0001.wrpl`…）分成多段，只有最后一段有结果（其余段 `resultsOffset` 为 0）。
 
+**合并分段**：每段都是完整的 .wrpl（自己的文件头、空的设置、单独压缩的一截数据包流），合并 = 第 0 段的文件头和设置 + 各段流解压后首尾相接、重新压成一条流 + 最后一段的结算，再改写 `resultsOffset`。共用代码是 `replayPart`（按压缩头找流的位置，头后间隔随版本变）、`orderReplayParts`（按文件名编号排序，没有就按文件头 740 字节处的分段号；缺段、末段没结算会给出提示，不同场次的分段直接报错）、`joinReplayParts`（拼文件）；解压和压缩由调用方做，网页是 `#lib/replays.js` 的 `mergeReplayFiles`（fzstd / DecompressionStream 解压，CompressionStream 压成 zlib），在录像预览里一次拖入多个分段就会先合并、再读取，并可下载合并后的文件。不要直接把各段的 ZSTD 帧接起来：ZSTD 允许多帧，但 Node 的 `zstdDecompressSync` 等解码器只读第一帧。
+
 网页预览不上传整个文件：`replayRanges(header)` 算出需要的字节（文件头、设置、结果），流里只挑出需要的包（`eventPackets`）重新编码后发给服务器。
 
 ### 文件头（小端序）
