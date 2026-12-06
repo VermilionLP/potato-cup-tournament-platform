@@ -22,7 +22,7 @@
   const field = "bg-background";
 </script>
 
-<div class="space-y-3 py-1 max-h-[60vh] overflow-y-auto pr-1">
+<div class="space-y-3 py-3">
   {#if part === "basic"}
   <div class="space-y-1">
     <label for="player-id-input" class="text-small font-semibold text-muted-foreground">游戏内昵称（选手 ID）</label>
