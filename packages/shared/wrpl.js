@@ -1052,7 +1052,7 @@ export function addKills(summary, events) {
   };
   // The flight packets number the aircraft their own way: to the kills' slots by who aimed at whom.
   const authorSlot = [...bySlot].find(([, id]) => id === summary.author?.id)?.[0];
-  const toKill = killSlotsOf(events.flight || [], events.kills, events.cameras?.find((c) => c.own)?.slot, authorSlot);
+  const toKill = killSlotsOf(events.flight || [], events.kills, events.cameras?.find((c) => c.own)?.slot, authorSlot, events.hits || []);
   const toFlight = new Map([...toKill].map(([f, k]) => [k, f]));
   const kslot = (slot) => (toKill.has(slot) ? toKill.get(slot) : toFlight.has(slot) ? null : slot);
   const flightKills = events.kills.map((k) => ({ ...k, victim: k.victim == null ? null : toFlight.get(k.victim) ?? (toKill.has(k.victim) ? null : k.victim) }));
@@ -1756,11 +1756,16 @@ const AIM_RANGE = 1500; // metres
  * The flight packets' slots → the kill packets' slots (Map), which are not
  * always the same numbers (in a 1v1 they came swapped): a kill votes for
  * the aircraft whose nose pointed at another half a second before it as
- * the killer and that other as the victim; the recording player's camera
- * (`cameraSlot`, a flight slot) votes for the author's kill slot. Slots
- * without votes are left out (taken as the same number).
+ * the killer and that other as the victim; so does each hit (`hits`, f0e9,
+ * numbered as the kills) for the aircraft another one's nose pointed at
+ * then as the one hit (a duel has many more hits than kills: in a real
+ * 1v1 spectator replay the 5 kills voted 2 : 2, its 117 hits 117 : 57 for
+ * the swap, which the victim's crash after the last kill bore out); the
+ * recording player's camera (`cameraSlot`, a flight slot) votes for the
+ * author's kill slot. Slots without votes are left out (taken as the same
+ * number).
  */
-function killSlotsOf(flight, kills, cameraSlot, authorSlot) {
+function killSlotsOf(flight, kills, cameraSlot, authorSlot, hits = []) {
   const bySlot = new Map();
   for (const f of flight) {
     if (f.euler == null) continue;
@@ -1781,9 +1786,8 @@ function killSlotsOf(flight, kills, cameraSlot, authorSlot) {
   };
   const votes = new Map();
   const vote = (f, k, n = 1) => votes.set(`${f}:${k}`, (votes.get(`${f}:${k}`) || 0) + n);
-  for (const k of kills) {
-    if (k.killer == null || k.victim == null || k.killer === k.victim) continue;
-    const t = k.time - 0.5;
+  /** Each aircraft whose nose pointed at another at `t`: fn(that one, the other). */
+  const aiming = (t, fn) => {
     const at = [...bySlot].map(([slot, list]) => [slot, near(list, t)]).filter(([, f]) => f);
     for (const [a, fa] of at) {
       const [nose] = bodyAxes(unpackEuler(fa.euler));
@@ -1792,11 +1796,18 @@ function killSlotsOf(flight, kills, cameraSlot, authorSlot) {
         const d = [0, 1, 2].map((i) => fb.pos[i] - fa.pos[i]);
         const n = Math.hypot(...d);
         if (n > AIM_RANGE || n < 1 || (nose[0] * d[0] + nose[1] * d[1] + nose[2] * d[2]) / n < AIM_COS) continue;
-        vote(a, k.killer);
-        vote(b, k.victim);
+        fn(a, b);
       }
     }
+  };
+  for (const k of kills) {
+    if (k.killer == null || k.victim == null || k.killer === k.victim) continue;
+    aiming(k.time - 0.5, (a, b) => {
+      vote(a, k.killer);
+      vote(b, k.victim);
+    });
   }
+  for (const h of hits) if (h.victim != null) aiming(h.time, (_, b) => vote(b, h.victim));
   if (cameraSlot != null && authorSlot != null) vote(cameraSlot, authorSlot, 5);
   const out = new Map();
   const taken = new Set();
@@ -1807,6 +1818,10 @@ function killSlotsOf(flight, kills, cameraSlot, authorSlot) {
     out.set(f, k);
     taken.add(k);
   }
+  // One aircraft and one kill slot left (the other one of a 1v1): each other's.
+  const freeFlight = [...bySlot.keys()].filter((f) => !out.has(f));
+  const freeKill = [...new Set([...kills.flatMap((k) => [k.killer, k.victim]), ...hits.map((h) => h.victim)])].filter((k) => k != null && !taken.has(k));
+  if (out.size && freeFlight.length === 1 && freeKill.length === 1) out.set(freeFlight[0], freeKill[0]);
   return out;
 }
 
