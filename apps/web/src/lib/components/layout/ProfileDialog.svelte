@@ -44,6 +44,8 @@
   let flagError = $state("");
   let existingPlayers = $state([]);
   let lookup = $state(null); // GuestSignInFields: is the typed ID already a player
+  let guestStatshark = $state(""); // optional; empty leaves the profile's as it is
+  let statsharkError = $state("");
 
   // Profile of the signed-in player
   let flag = $state("");
@@ -66,7 +68,7 @@
   let guestTab = $state("name");
   let guestTabs = $derived(GUEST_TABS.filter((t) => t.id !== "pick" || existingPlayers.length > 0));
   const guestNeedsLook = (id) =>
-    id === "contact" ? Boolean(flagError || contactError) || !flag || !contactInput.trim() : id === "name" ? !idInput.trim() : false;
+    id === "contact" ? Boolean(flagError || contactError || statsharkError) || !flag || !contactInput.trim() : id === "name" ? !idInput.trim() : false;
   // On the name or pick tab while country / contact are still empty, the
   // main button moves on to that tab instead of failing the save.
   let guestNext = $derived(guestTab !== "contact" && Boolean(idInput.trim()) && (!flag || !contactInput.trim()));
@@ -79,6 +81,8 @@
     contactError = "";
     flagError = "";
     flag = "";
+    guestStatshark = "";
+    statsharkError = "";
     guestTab = "name";
     // A device without this ID's key opens on the key tab.
     tab = userState.id && userState.keyConflict ? "key" : startTab;
@@ -116,7 +120,7 @@
   // Writes the contact typed at sign-in onto the player profile. Only the
   // channel that was typed is replaced, so an existing QQ or Discord value
   // is never wiped by the other one.
-  async function saveSignInContact(playerId, rawContact, chosenFlag) {
+  async function saveSignInContact(playerId, rawContact, chosenFlag, rawStatshark = "") {
     const parsed = splitContactInput(rawContact);
     if (!parsed.qq && !parsed.discord) return;
 
@@ -133,13 +137,17 @@
     const nextQQ = parsed.qq || current.qq;
     const nextDiscord = parsed.discord || current.discord;
     const nextFlag = chosenFlag || player?.flag || "";
-    if (nextQQ === current.qq && nextDiscord === current.discord && nextFlag === (player?.flag || "")) return;
+    // Statshark only when typed: an empty box keeps what the profile has.
+    const nextStatshark = rawStatshark.trim() ? normalizeStatsharkId(rawStatshark) : null;
+    const statsharkChanged = Boolean(nextStatshark) && nextStatshark !== String(player?.statshark_id || "");
+    if (nextQQ === current.qq && nextDiscord === current.discord && nextFlag === (player?.flag || "") && !statsharkChanged) return;
 
     await API.updatePlayer(playerId, {
       flag: nextFlag,
       team: player?.team || "",
       link: player?.link || "",
       battle_tags: buildContact(current.base, { qq: nextQQ, discord: nextDiscord }),
+      ...(statsharkChanged ? { statshark_id: nextStatshark } : {}),
     });
   }
 
@@ -158,7 +166,8 @@
     }
     flagError = flagProblem(flag);
     contactError = contactInputProblem(trimmedContact);
-    if (flagError || contactError) {
+    statsharkError = guestStatshark.trim() ? statsharkProblem(guestStatshark.trim()) : "";
+    if (flagError || contactError || statsharkError) {
       guestTab = "contact";
       return;
     }
@@ -184,7 +193,7 @@
       }
       await ensurePlayerKey(trimmedId);
       try {
-        await saveSignInContact(trimmedId, trimmedContact, flag);
+        await saveSignInContact(trimmedId, trimmedContact, flag, guestStatshark);
       } catch (e) {
         // A device-key conflict is explained by its own prompt.
         if (e.code !== "PLAYER_KEY_REQUIRED") {
@@ -328,7 +337,7 @@
           {/if}
         </div>
       {:else}
-        <GuestSignInFields part={guestTab} onpicked={() => (guestTab = "name")} bind:idInput bind:contactInput bind:flag bind:lookup {contactError} {flagError} players={existingPlayers} onsubmit={guestSubmit} />
+        <GuestSignInFields part={guestTab} onpicked={() => (guestTab = "name")} bind:idInput bind:contactInput bind:flag bind:lookup bind:statshark={guestStatshark} {contactError} {flagError} {statsharkError} players={existingPlayers} onsubmit={guestSubmit} />
       {/if}
     </div>
 

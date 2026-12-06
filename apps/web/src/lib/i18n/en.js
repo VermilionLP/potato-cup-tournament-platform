@@ -451,6 +451,7 @@ export default {
   "已有选手": "Existing players",
   "国籍与联系": "Country & contact",
   "搜索选手 ID": "Search player IDs",
+  "填了以后，开启 Ban/Pick 的比赛只抽双方都有黑桃的载具。也可以以后在个人资料的「关联账号」里填。": "With it, events with Ban / Pick only draw vehicles both players have spaded. You can also add it later under Linked accounts in your profile.",
   "身份与联系方式": "Identity and contact",
   "最近活跃: {0}": "Last active: {0}",
   "无登录记录": "Never logged in",

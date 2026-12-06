@@ -4,7 +4,7 @@
   // is the name shown in game, not the numeric account ID), "pick" a
   // searchable quick pick of existing players (recently active first;
   // picking one calls `onpicked`), "contact" nationality and contact (both
-  // required). While the ID is
+  // required) and the Statshark ID (optional). While the ID is
   // typed, /players/lookup says whether it is already a player (with their
   // event count), an old ID of one, or close to one, so people find their
   // existing record instead of making a second player. `lookup` is bound so
@@ -25,6 +25,8 @@
     contactError = "",
     flag = $bindable(""),
     flagError = "",
+    statshark = $bindable(""), // optional Statshark ID or profile link
+    statsharkError = "",
     players = [],
     lookup = $bindable(null), // { name, exact, alias, similar } for idInput
     onsubmit = undefined,
@@ -141,6 +143,23 @@
     </p>
     {#if contactError}
       <p class="text-small text-destructive font-medium animate-pulse">{contactError}</p>
+    {/if}
+  </div>
+
+  <div class="space-y-1.5">
+    <label for="layout-statshark-input" class="text-small font-semibold text-muted-foreground">Statshark ID（可选）</label>
+    <Input
+      id="layout-statshark-input"
+      bind:value={statshark}
+      placeholder="例如: 67556271，或粘贴 statshark.net/player/… 链接"
+      class="bg-background"
+      onkeydown={onEnter}
+    />
+    <p class="text-small text-muted-foreground/70">
+      填了以后，开启 Ban/Pick 的比赛只抽双方都有黑桃的载具。也可以以后在个人资料的「关联账号」里填。
+    </p>
+    {#if statsharkError}
+      <p class="text-small text-destructive font-medium">{statsharkError}</p>
     {/if}
   </div>
 
