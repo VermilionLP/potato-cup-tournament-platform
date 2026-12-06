@@ -440,6 +440,35 @@ test('flight slots numbered unlike the kills: matched by who aimed at whom; play
   }
 });
 
+test('flight slots unlike the kills, kills no help: the hits say who was in front of whose nose', () => {
+  const pack = (h) => ((h < 0 ? 1 << 31 : 0) | (Math.round((Math.abs(h) * 1023) / 180) << 19)) >>> 0;
+  const air = [];
+  for (let t = 30; t <= 75; t += 0.25) {
+    air.push({ time: t, aircraft: [
+      // flight slot 4 chases flight slot 3, which the kills call slot 3 and 4 the other way round
+      { slot: 4, pos: [0, 3000, 100 * t], euler: pack(-90) },
+      { slot: 3, pos: [0, 3050, 100 * t + 300], euler: pack(0) },
+    ] });
+  }
+  // the kills come after the samples (no aiming to vote on), as when a round ends on the first hit
+  const kills = [
+    { time: 90, killer: 3, victim: 4, team: 2, vehicle: 'f_15j_kai', weapon: 'ap_i_t', killerId: 42002 },
+    { time: 95, killer: 4, victim: 3, team: 1, vehicle: 'f_15j_kai', weapon: 'ap_i_t', killerId: 42001 },
+  ];
+  const hits = [40, 41, 45, 50, 62].map((time) => ({ time, victim: 4 }));
+  const file = buildReplay({ results: duelResults() });
+  const header = readReplayHeader(file);
+  const stream = killStream(kills, air, hits);
+  for (const events of [eventPackets(stream), stream]) {
+    const s = summaryFromParts(header, { results: file.subarray(header.resultsOffset), events });
+    const bravo = s.tracks.find((t) => t.name === 'Bravo');
+    const alpha = s.tracks.find((t) => t.name === 'Alpha');
+    assert.equal(bravo.points[0][2], 30 * 100, 'Bravo flies the chasing aircraft, flight slot 4');
+    assert.equal(alpha.points[0][2], 30 * 100 + 300, 'Alpha, hit 5 times, the one in front');
+    assert.equal(alpha.hitsTaken, 5);
+  }
+});
+
 test('flight paths: a shot-down aircraft falling is left out up to its respawn', () => {
   const flight = [];
   for (let t = 30; t <= 60; t += 0.5) {
