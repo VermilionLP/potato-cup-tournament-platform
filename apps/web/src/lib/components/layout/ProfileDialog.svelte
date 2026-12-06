@@ -304,7 +304,7 @@
     </Dialog.Header>
 
     {#snippet tabBar(tabs, current, select, needs)}
-      <div class="shrink-0 flex gap-1 overflow-x-auto border-b border-border px-4 sm:px-5" role="tablist" aria-label={userState.id ? "个人资料" : "身份与联系方式"}>
+      <div class="shrink-0 flex gap-1 border-b border-border px-4 sm:px-5" role="tablist" aria-label={userState.id ? "个人资料" : "身份与联系方式"}>
         {#each tabs as { id, label, Icon } (id)}
           <button
             type="button"
