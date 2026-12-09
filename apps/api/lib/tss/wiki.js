@@ -503,14 +503,30 @@ function formatBlock(data, solo) {
 }
 
 /**
+ * How many places the exported bracket covers: it starts at upper round r0
+ * (setting or match filter), so it holds 2 × that round's matches players / teams.
+ * Infinity without an elimination bracket (Swiss, groups, no bracket yet).
+ */
+function bracketPlaces(data, settings) {
+  if (!data.bracket || !['single-elumination', 'double-elumination'].includes(data.detail.typeTournament)) return Infinity;
+  const S = bracketStructure(data);
+  if (!S.ub.length) return Infinity;
+  const r0 = startRound(S, settings, matchFilter(settings, S));
+  return S.ub[r0].length * 2;
+}
+
+/**
  * {{SoloPrizePool|…}} (1v1) or {{TeamPrizePool|…}} with import=true and one {{Slot|place=…|freetext1=GE}} per paid place;
  * Liquipedia imports the players / teams from the brackets, so the slots list no opponents.
- * Places come from the bracket (tied places as ranges: 5-6, 7-8, 9-12 …) or, before results, from the TSS reward stages.
+ * Places come from the bracket (tied places as ranges: 5-6, 7-8, 9-12 …) or, before results, from the TSS reward stages,
+ * and stop where the exported bracket does (a bracket from the round of 8 lists places 1-8 only).
  */
 function prizePool(data, settings, solo) {
   const q = settings.qualifiers;
-  const qualifies = (s) => q && Number(String(s.place).split('-')[0]) <= q;
-  const stages = prizeStages(data).filter((s) => s.reward || qualifies(s));
+  const first = (s) => Number(String(s.place).split('-')[0]);
+  const qualifies = (s) => q && first(s) <= q;
+  const shown = bracketPlaces(data, settings);
+  const stages = prizeStages(data).filter((s) => (s.reward || qualifies(s)) && first(s) <= shown);
   const ge = settings.goldenEagles && stages.some((s) => goldenEagles(s.reward));
   const out = [`{{${solo ? 'Solo' : 'Team'}PrizePool|import=true|prizesummary=0|cutafter=8${ge ? '|freetext1=Golden Eagle' : ''}`];
   if (q) out.push('|qualifies1=|qualifies1name=');

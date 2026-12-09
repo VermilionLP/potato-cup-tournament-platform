@@ -120,16 +120,17 @@ test('1v1 single elimination: the layout of Jet_Duel_RB/1x1/2025/Weekly/48 (TSS 
   assert.match(text, /\|image=Jet Duel RB 1x1 allmode\.png\n\|icon=\n\|series=/);
   assert.match(text, /\|server=Europe\n\|type=Online\n\|format=1v1\n\|mode=RB\n\|vehicle=Aviation\n\|date=2025-11-26\n\|player_number=15\n\|liquipediatier=5 \|liquipediatiertype=Weekly\n/);
   assert.match(text, /==Format==\n\* Single-elimination Bracket:\n\* All matches are Bo1\./);
-  // Places with Golden Eagles get freetext1; 9-16 have boosters only.
+  // Places with Golden Eagles get freetext1; the bracket starts at the round of 8, so places 9-16 are left out.
   assert.ok(text.includes([
     '{{SoloPrizePool|import=true|prizesummary=0|cutafter=8|freetext1=Golden Eagle',
     '|{{Slot|place=1|freetext1=500}}',
     '|{{Slot|place=2|freetext1=400}}',
     '|{{Slot|place=3-4|freetext1=200}}',
     '|{{Slot|place=5-8|freetext1=100}}',
-    '|{{Slot|place=9-16}}',
     '}}',
   ].join('\n')));
+  // The whole bracket: places 9-16 (boosters only) come back, without freetext.
+  assert.ok(buildTssWikiPage(data, settings({ startRound: 1 })).text.includes("|{{Slot|place=5-8|freetext1=100}}\n|{{Slot|place=9-16}}\n}}"));
   assert.ok(text.includes('{{ParticipantTable|count=1|hidden=1\n|p1=Ανι Ρhysιcα\n|p2=Олег вазелин\n|p3=Ilyxa_keno4ka\n|p4=RNGеsus\n|p5=SlytHer\n|p6=SaLoMa\n|p7=Чебурашка\n|p8=AgentSeagle\n}}'));
   assert.match(text, /==Results==\n\{\{Bracket\|Bracket\/8\|id=\w{10}\|finish=true\n/);
   assert.match(text, /\|date=2025-11-26\n/);
@@ -229,6 +230,12 @@ test('team prize pool: Liquipedia imports the teams; tied places as ranges, Gold
     '}}',
   ].join('\n')), text.slice(text.indexOf('{{TeamPrizePool'), text.indexOf('{{TeamPrizePool') + 400));
   assert.ok(!/\{\{Slot[^\n]*Opponent/.test(text));
+  // From upper round 2 the bracket holds 4 teams, so the prize pool stops at place 4.
+  const played = load(26300);
+  played.detail = data.detail;
+  const from2 = buildTssWikiPage(played, settings({ rosters: false, startRound: 2 })).text;
+  assert.ok(buildTssWikiPage(played, settings({ rosters: false })).text.includes('|{{Slot|place=7-8|freetext1=500}}\n}}'));
+  assert.ok(from2.includes('|{{Slot|place=4|freetext1=1000}}\n}}'));
 });
 
 test('double elimination from a later round drops the matching lower rounds; match times win over round times', () => {
