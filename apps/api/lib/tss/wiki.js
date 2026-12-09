@@ -502,29 +502,17 @@ function formatBlock(data, solo) {
   ].join('\n');
 }
 
-/** 1v1: {{SoloPrizePool|freetext1=Golden Eagle |{{Slot|place=1|freetext1=500}} …}}; places with other rewards only, without freetext. */
-function prizeSolo(data) {
-  const stages = prizeStages(data).filter((s) => s.reward);
-  const out = ['{{SoloPrizePool|freetext1=Golden Eagle'];
-  for (const s of stages) {
-    const ge = goldenEagles(s.reward);
-    out.push(`|{{Slot|place=${s.place}${ge ? `|freetext1=${ge}` : ''}}}`);
-  }
-  out.push('}}');
-  return out.join('\n');
-}
-
 /**
- * Teams: {{TeamPrizePool|import=true|…}} with one {{Slot|place=…|freetext1=GE}} per paid place;
- * Liquipedia imports the teams from the brackets, so the slots list no opponents.
+ * {{SoloPrizePool|…}} (1v1) or {{TeamPrizePool|…}} with import=true and one {{Slot|place=…|freetext1=GE}} per paid place;
+ * Liquipedia imports the players / teams from the brackets, so the slots list no opponents.
  * Places come from the bracket (tied places as ranges: 5-6, 7-8, 9-12 …) or, before results, from the TSS reward stages.
  */
-function prizeTeam(data, settings) {
+function prizePool(data, settings, solo) {
   const q = settings.qualifiers;
   const qualifies = (s) => q && Number(String(s.place).split('-')[0]) <= q;
   const stages = prizeStages(data).filter((s) => s.reward || qualifies(s));
   const ge = settings.goldenEagles && stages.some((s) => goldenEagles(s.reward));
-  const out = [`{{TeamPrizePool|import=true|prizesummary=0|cutafter=8${ge ? '|freetext1=Golden Eagle' : ''}`];
+  const out = [`{{${solo ? 'Solo' : 'Team'}PrizePool|import=true|prizesummary=0|cutafter=8${ge ? '|freetext1=Golden Eagle' : ''}`];
   if (q) out.push('|qualifies1=|qualifies1name=');
   for (const s of stages) {
     const extra = ge && goldenEagles(s.reward) ? `|freetext1=${goldenEagles(s.reward)}` : '';
@@ -669,7 +657,7 @@ export function buildTssWikiPage(data, settings) {
     const txt = [bbToWiki(d[`descriptionTournament${lang}`]), bbToWiki(d[`structure_tournament_${lang}`])].filter(Boolean).join('\n\n');
     if (txt) out.push('===Rules===', txt, '');
   }
-  if (S.prize) out.push('==Prize Pool==', O.solo ? prizeSolo(data) : prizeTeam(data, settings), '');
+  if (S.prize) out.push('==Prize Pool==', prizePool(data, settings, O.solo), '');
   if (S.maps && !O.solo) {
     const maps = mapPool(data);
     if (maps) out.push('==Map Pool==', maps, '');

@@ -122,7 +122,7 @@ test('1v1 single elimination: the layout of Jet_Duel_RB/1x1/2025/Weekly/48 (TSS 
   assert.match(text, /==Format==\n\* Single-elimination Bracket:\n\* All matches are Bo1\./);
   // Places with Golden Eagles get freetext1; 9-16 have boosters only.
   assert.ok(text.includes([
-    '{{SoloPrizePool|freetext1=Golden Eagle',
+    '{{SoloPrizePool|import=true|prizesummary=0|cutafter=8|freetext1=Golden Eagle',
     '|{{Slot|place=1|freetext1=500}}',
     '|{{Slot|place=2|freetext1=400}}',
     '|{{Slot|place=3-4|freetext1=200}}',
