@@ -205,9 +205,30 @@ test('team double elimination: slots follow the commons template 8U4L2DSL1D (TSS
   assert.match(text, /\|R5M1=\{\{Match\n {4}\|bestof=5\n {4}\|date=2026-11-08 19:35 \{\{abbr\/UTC\}\}\n {4}\|finished=true\n {4}\|winner=1\n/);
   // Places by elimination stage; no Golden Eagles here, so no freetext.
   assert.deepEqual(placements(data).map((p) => p.place), ['1', '2', '3', '4', '5-6', '7-8']);
-  assert.ok(text.includes('{{TeamPrizePool|prizesummary=0|cutafter=8\n|{{Slot|place=1|{{Opponent|JinX}}}}\n|{{Slot|place=2|{{Opponent|AVReS}}}}\n|{{Slot|place=3|{{Opponent|VOYAGER}}}}\n|{{Slot|place=4|{{Opponent|DODEC}}}}\n}}'));
+  assert.ok(text.includes('{{TeamPrizePool|import=true|prizesummary=0|cutafter=8\n|{{Slot|place=1}}\n|{{Slot|place=2}}\n|{{Slot|place=3}}\n|{{Slot|place=4}}\n}}'));
   assert.match(text, /\{\{MapPoolTable\n\|size=x150px\n\|map1=Advance to the Rhine\|map1displayName=\n\|map2=Normandy/);
   assert.match(text, /\{\{TeamParticipants\n\|\{\{Opponent\|JinX\n {2}\|players=\{\{Persons\n {4}\|\{\{Person\|wt_tournament_89\|flag=\|role=Captain\}\}/);
+});
+
+test('team prize pool: Liquipedia imports the teams; tied places as ranges, Golden Eagles per slot', () => {
+  const data = load(26300);
+  data.bracket = null; // before results: places from the TSS reward stages
+  const ge = [2000, 1600, 1200, 1000, 600, 500, 300, 200];
+  data.detail = { ...data.detail, rewards: Object.fromEntries(ge.map((n, i) => [String(i + 1), { place: String(i + 1), reward: `50% SL Booster  (Booster), ${n}  (GE), ` }])) };
+  const { text } = buildTssWikiPage(data, settings({ rosters: false }));
+  assert.ok(text.includes([
+    '{{TeamPrizePool|import=true|prizesummary=0|cutafter=8|freetext1=Golden Eagle',
+    '|{{Slot|place=1|freetext1=2000}}',
+    '|{{Slot|place=2|freetext1=1600}}',
+    '|{{Slot|place=3|freetext1=1200}}',
+    '|{{Slot|place=4|freetext1=1000}}',
+    '|{{Slot|place=5-6|freetext1=600}}',
+    '|{{Slot|place=7-8|freetext1=500}}',
+    '|{{Slot|place=9-12|freetext1=300}}',
+    '|{{Slot|place=13-16|freetext1=200}}',
+    '}}',
+  ].join('\n')), text.slice(text.indexOf('{{TeamPrizePool'), text.indexOf('{{TeamPrizePool') + 400));
+  assert.ok(!/\{\{Slot[^\n]*Opponent/.test(text));
 });
 
 test('double elimination from a later round drops the matching lower rounds; match times win over round times', () => {

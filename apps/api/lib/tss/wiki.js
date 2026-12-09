@@ -396,10 +396,20 @@ export function placements(data) {
   return res;
 }
 
-/** Placement labels without results: in single elimination stage k >= 3 is 2^(k-2)+1 .. 2^(k-1). */
-function stageLabel(k, single) {
-  if (k <= 2 || !single) return String(k);
-  return `${2 ** (k - 2) + 1}-${2 ** (k - 1)}`;
+/**
+ * Placement labels without results. Single elimination: stage k >= 3 is 2^(k-2)+1 .. 2^(k-1).
+ * Double elimination: 3 and 4 alone, then two lower rounds of each size: 5-6, 7-8, 9-12, 13-16, 17-24 …
+ */
+function stageLabel(k, type) {
+  if (k <= 2) return String(k);
+  if (type === 'single-elumination') return `${2 ** (k - 2) + 1}-${2 ** (k - 1)}`;
+  if (type !== 'double-elumination' || k <= 4) return String(k);
+  let next = 5;
+  for (let j = 0; ; j++) {
+    const n = 2 ** (Math.floor(j / 2) + 1);
+    if (j === k - 5) return `${next}-${next + n - 1}`;
+    next += n;
+  }
 }
 
 function prizeStages(data) {
@@ -407,9 +417,8 @@ function prizeStages(data) {
   const rewardOf = (stage) => Object.values(rewards).find((x) => String(x.place) === String(stage))?.reward || '';
   const places = placements(data);
   if (places) return places.map((p) => ({ ...p, reward: rewardOf(p.stage) }));
-  const single = data.detail.typeTournament === 'single-elumination';
   return Object.values(rewards).map((r) => Number(r.place)).filter((n) => n > 0).sort((a, b) => a - b)
-    .map((k) => ({ stage: k, place: stageLabel(k, single), who: [], reward: rewardOf(k) }));
+    .map((k) => ({ stage: k, place: stageLabel(k, data.detail.typeTournament), who: [], reward: rewardOf(k) }));
 }
 
 // ------------------------------------------------------------------- blocks
@@ -505,19 +514,21 @@ function prizeSolo(data) {
   return out.join('\n');
 }
 
-/** Teams: the same with the teams of each place and the qualification marks. */
-function prizeTeam(data, O, settings) {
+/**
+ * Teams: {{TeamPrizePool|import=true|…}} with one {{Slot|place=…|freetext1=GE}} per paid place;
+ * Liquipedia imports the teams from the brackets, so the slots list no opponents.
+ * Places come from the bracket (tied places as ranges: 5-6, 7-8, 9-12 …) or, before results, from the TSS reward stages.
+ */
+function prizeTeam(data, settings) {
   const q = settings.qualifiers;
   const qualifies = (s) => q && Number(String(s.place).split('-')[0]) <= q;
   const stages = prizeStages(data).filter((s) => s.reward || qualifies(s));
   const ge = settings.goldenEagles && stages.some((s) => goldenEagles(s.reward));
-  const out = [`{{TeamPrizePool|prizesummary=0|cutafter=8${ge ? '|freetext1=Golden Eagle' : ''}`];
+  const out = [`{{TeamPrizePool|import=true|prizesummary=0|cutafter=8${ge ? '|freetext1=Golden Eagle' : ''}`];
   if (q) out.push('|qualifies1=|qualifies1name=');
-  const opp = (name, qual) => `{{Opponent|${escPos(name)}${qual ? '|qualified1=true' : ''}}}`;
   for (const s of stages) {
     const extra = ge && goldenEagles(s.reward) ? `|freetext1=${goldenEagles(s.reward)}` : '';
-    const opps = s.who.length ? s.who.map((w) => opp(O.nameOf(w[0], w[1]), qualifies(s))) : [opp('', qualifies(s))];
-    out.push(`|{{Slot|place=${s.place}${extra}|${opps.join('|')}}}`);
+    out.push(`|{{Slot|place=${s.place}${extra}${qualifies(s) ? '|qualified1=true' : ''}}}`);
   }
   out.push('}}');
   return out.join('\n');
@@ -658,7 +669,7 @@ export function buildTssWikiPage(data, settings) {
     const txt = [bbToWiki(d[`descriptionTournament${lang}`]), bbToWiki(d[`structure_tournament_${lang}`])].filter(Boolean).join('\n\n');
     if (txt) out.push('===Rules===', txt, '');
   }
-  if (S.prize) out.push('==Prize Pool==', O.solo ? prizeSolo(data) : prizeTeam(data, O, settings), '');
+  if (S.prize) out.push('==Prize Pool==', O.solo ? prizeSolo(data) : prizeTeam(data, settings), '');
   if (S.maps && !O.solo) {
     const maps = mapPool(data);
     if (maps) out.push('==Map Pool==', maps, '');
