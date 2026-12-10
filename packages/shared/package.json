@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Rules shared by the API and the website: Ban / Pick, vehicle pool templates, games per round, ladder weights and War Thunder mission files, and War Thunder replays (.wrpl).",
+  "description": "Rules shared by the API and the website: Ban / Pick, vehicle pool templates, games per round, the group draft (选人仪式), ladder weights and War Thunder mission files, and War Thunder replays (.wrpl).",
   "exports": {
     "./banpick.js": "./banpick.js",
     "./vehicle-pools.js": "./vehicle-pools.js",
@@ -11,6 +11,7 @@
     "./ladder-weight.js": "./ladder-weight.js",
     "./mission-blk.js": "./mission-blk.js",
     "./spaded.js": "./spaded.js",
-    "./wrpl.js": "./wrpl.js"
+    "./wrpl.js": "./wrpl.js",
+    "./group-draft.js": "./group-draft.js"
   }
 }

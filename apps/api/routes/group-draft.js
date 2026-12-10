@@ -1,0 +1,38 @@
+// 选人仪式 (group draft) of two-stage events (repositories/group-draft-repo.js,
+// rules in @potato-cup/shared/group-draft.js): a way of forming the groups
+// during registration. GET /tournaments/:id carries it as `group_draft`.
+//
+// POST /tournaments/:id/group-draft { action: 'start' | 'pick' | 'undo', player, rev }
+// - start: an admin (re)starts it with the current top seeds as captains;
+// - pick: the captain whose turn it is (with their device key), or an admin
+//   for them;
+// - undo: an admin takes back the last pick.
+// `rev` is the draft revision the page saw; another one answers 409.
+
+import { getRequesterId, isAdminRequest, requireSelfOrAdmin } from '../lib/admin.js';
+import { GroupDraftRepo } from '../repositories/group-draft-repo.js';
+
+export default async function groupDraftRoutes(fastify) {
+  const drafts = GroupDraftRepo(fastify.db);
+
+  fastify.post('/tournaments/:id/group-draft', async (req) => {
+    const { action, player = null, rev = null } = req.body || {};
+    if (!['start', 'pick', 'undo'].includes(action)) throw fastify.httpErrors.badRequest('action must be start, pick or undo');
+    const admin = isAdminRequest(req);
+    const id = getRequesterId(req);
+    // Players act for themselves only (device key checked); the draft
+    // decides whether it is their turn.
+    if (!admin) await requireSelfOrAdmin(fastify, req, id ?? null);
+    const out = await drafts.act(req.params.id, { action, player, rev }, { admin, id });
+    if (out.error) {
+      if (out.status === 409) {
+        const err = fastify.httpErrors.conflict(out.error);
+        err.draft = out.draft;
+        throw err;
+      }
+      throw fastify.httpErrors.createError(out.status || 400, out.error);
+    }
+    fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'group_draft', rev: out.draft.rev });
+    return { group_draft: out.draft };
+  });
+}

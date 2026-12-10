@@ -43,7 +43,7 @@ export function TournamentRepo(db) {
     return res.rows[0] || null;
   }
 
-  async function create({ id, name, description, player_capacity, hold_third_place, loser_advances, scheduled_time, game_mode, vehicle_pool, format, grand_final_reset, swiss_rounds, banpick_enabled, playoff_format, swiss_group_size, advance_per_group, points_table = null, points_season = '', points_kind = 'weekly', points_invite = false, tier = null, kind = null, checkin_enabled = false, vehicle_template = null, ladder_max_mmr = null, ladder_max_tier = null }) {
+  async function create({ id, name, description, player_capacity, hold_third_place, loser_advances, scheduled_time, game_mode, vehicle_pool, format, grand_final_reset, swiss_rounds, banpick_enabled, playoff_format, swiss_group_size, advance_per_group, points_table = null, points_season = '', points_kind = 'weekly', points_invite = false, tier = null, kind = null, checkin_enabled = false, vehicle_template = null, ladder_max_mmr = null, ladder_max_tier = null, group_draft_enabled = false }) {
     const scheduledTime = String(scheduled_time || '').trim();
     const bracketFormat = SUPPORTED_FORMATS.includes(format) ? format : SUPPORTED_FORMATS[0];
     // Two-stage events: `format` is the group stage, `playoff_format` the playoff.
@@ -52,8 +52,8 @@ export function TournamentRepo(db) {
       INSERT INTO axsuck.tournaments
         (id, name, description, status, player_capacity, hold_third_place, loser_advances, scheduled_time, game_mode, vehicle_pool, format, grand_final_reset, swiss_rounds, banpick_enabled,
          playoff_format, swiss_group_size, advance_per_group, points_table, points_season, points_kind, points_invite, tier, event_kind,
-         checkin_enabled, vehicle_template, ladder_max_mmr, ladder_max_tier)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+         checkin_enabled, vehicle_template, ladder_max_mmr, ladder_max_tier, group_draft_enabled)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
     `, [
       id,
       name,
@@ -83,6 +83,8 @@ export function TournamentRepo(db) {
       vehicle_template || null,
       ladder_max_mmr,
       ladder_max_tier,
+      // 选人仪式: only for two-stage events with groups.
+      Boolean(playoffFormat && Number(swiss_group_size) && group_draft_enabled === true),
     ]);
     return getById(id);
   }
@@ -98,9 +100,13 @@ export function TournamentRepo(db) {
     await db.query(
       `UPDATE axsuck.tournaments
          SET format = $2, loser_advances = $3, grand_final_reset = $4, swiss_rounds = $5,
-             playoff_format = $6, swiss_group_size = $7, advance_per_group = $8, updated_at = NOW()
+             playoff_format = $6, swiss_group_size = $7, advance_per_group = $8, group_draft_enabled = $9,
+             -- A 选人仪式 already under way stays unless the groups change.
+             group_draft = CASE WHEN $9 AND playoff_format IS NOT DISTINCT FROM $6 AND swiss_group_size IS NOT DISTINCT FROM $7
+                                THEN group_draft END,
+             updated_at = NOW()
        WHERE id = $1`,
-      [id, b.format, b.loser_advances, b.grand_final_reset, b.swiss_rounds, b.playoff_format, b.swiss_group_size, b.advance_per_group],
+      [id, b.format, b.loser_advances, b.grand_final_reset, b.swiss_rounds, b.playoff_format, b.swiss_group_size, b.advance_per_group, Boolean(b.group_draft_enabled)],
     );
     return getById(id);
   }

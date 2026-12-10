@@ -113,6 +113,8 @@ export const CACHE_NEUTRAL_ROUTES = new Set([
   // Replays attached to matches (routes/replays.js): a preview, not the result.
   'POST /tournaments/:id/matches/:matchId/replays',
   'DELETE /tournaments/:id/matches/:matchId/replays/:replayId',
+  // 选人仪式 picks (routes/group-draft.js): groups and unplayed matches only.
+  'POST /tournaments/:id/group-draft',
   'POST /players/:id/touch',
   'POST /push/subscribe',
   'DELETE /push/unsubscribe',

@@ -6,6 +6,7 @@ import { syncEventSpaded } from '../lib/statshark.js';
 import { TournamentRepo } from '../repositories/tournament-repo.js';
 import { MatchRepo } from '../repositories/match-repo.js';
 import { LadderRepo } from '../repositories/ladder-repo.js';
+import { draftStartProblem } from '../repositories/group-draft-repo.js';
 import { requireAdmin } from '../lib/admin.js';
 import { normalizeLadderLimit } from '../lib/ladder-limit.js';
 import { inTransaction } from '../lib/transaction.js';
@@ -228,8 +229,17 @@ export default async function tournamentSettingsRoutes(fastify) {
         groupSize: t.swiss_group_size,
         perGroup: t.advance_per_group,
         playoffFormat: t.playoff_format,
+        groupDraft: t.group_draft_enabled,
       } : null);
       if (reason) throw fastify.httpErrors.badRequest(reason);
+    }
+    // 选人仪式: starting from registration needs every player in a drafted
+    // group; the group stage is then built from them (not whatever preview is stored).
+    if (status === 'in_progress' && (t.status === 'registration' || t.status === 'voting') && t.group_draft_enabled && t.playoff_format) {
+      const players = await repo.getPlayers(req.params.id);
+      const draftProblem = draftStartProblem(t, players.map((p) => p.id));
+      if (draftProblem) throw fastify.httpErrors.badRequest(draftProblem);
+      await matches.generateBracket(req.params.id);
     }
 
     await inTransaction(fastify.db, async (client) => {
@@ -292,8 +302,13 @@ export default async function tournamentSettingsRoutes(fastify) {
       groupSize: t.swiss_group_size,
       perGroup: t.advance_per_group,
       playoffFormat: t.playoff_format,
+      groupDraft: t.group_draft_enabled,
     } : null);
     if (reason) throw fastify.httpErrors.badRequest(`移出 ${remove.length} 人后还剩 ${remaining} 人：${reason}`);
+    // 选人仪式: everyone who plays must be in a drafted group (players who
+    // are removed just leave their group).
+    const draftProblem = draftStartProblem(t, [...registered].filter((id) => !remove.includes(id)));
+    if (draftProblem) throw fastify.httpErrors.badRequest(remove.length ? `移出 ${remove.length} 人后：${draftProblem}` : draftProblem);
 
     for (const id of remove) await repo.removePlayer(req.params.id, id);
     if (remove.length && t.seed_mode !== 'manual') await ladderRepo.autoSeeds(req.params.id);

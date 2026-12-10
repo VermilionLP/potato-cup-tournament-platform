@@ -1,5 +1,5 @@
 import { swissStartBlockedReason } from './swiss.js';
-import { eliminationGroupsBlockedReason, twoStageStartBlockedReason } from './group-stage.js';
+import { eliminationGroupsBlockedReason, groupCountFor, twoStageStartBlockedReason } from './group-stage.js';
 
 // Shared rules for creating a tournament. Kept free of database access so the
 // behaviour can be unit tested without PostgreSQL.
@@ -74,6 +74,10 @@ export function startBlockedReason(format, playerCount, swissRounds = null, twoS
   const count = Number(playerCount) || 0;
   if (count < min) return `至少需要 ${min} 名选手才能开赛（当前 ${count} 人）`;
   if (twoStage?.playoffFormat) {
+    // 选人仪式: the top seeds captain the groups, so there must be at least two.
+    if (twoStage.groupDraft && groupCountFor(count, twoStage.groupSize) < 2) {
+      return `选人仪式至少要分成 2 组（当前 ${count} 人、每组 ${twoStage.groupSize || '不限'} 人只有 1 组）`;
+    }
     if (format === 'swiss') return twoStageStartBlockedReason(count, { rounds: swissRounds, ...twoStage });
     return eliminationGroupsBlockedReason(count, { format, ...twoStage });
   }

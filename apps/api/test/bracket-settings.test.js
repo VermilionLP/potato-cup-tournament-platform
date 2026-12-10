@@ -14,7 +14,7 @@ test('the bracket settings are checked as at creation', () => {
 
 test('stored values: options only where the format has them', () => {
   assert.deepEqual(normalizeBracketSettings({ format: 'double_elim' }), {
-    format: 'double_elim', loser_advances: 0, grand_final_reset: true, swiss_rounds: null, playoff_format: null, swiss_group_size: null, advance_per_group: null,
+    format: 'double_elim', loser_advances: 0, grand_final_reset: true, swiss_rounds: null, playoff_format: null, swiss_group_size: null, advance_per_group: null, group_draft_enabled: false,
   });
   assert.equal(normalizeBracketSettings({ format: 'double_elim', grand_final_reset: false }).grand_final_reset, false);
   assert.equal(normalizeBracketSettings({ format: 'single_elim', loser_advances: 1 }).loser_advances, 1);
@@ -24,6 +24,11 @@ test('stored values: options only where the format has them', () => {
   assert.equal(normalizeBracketSettings({ format: 'single_elim', swiss_rounds: 5 }).swiss_rounds, null);
   assert.equal(normalizeBracketSettings({ format: 'swiss', swiss_rounds: 5 }).swiss_rounds, 5);
   assert.deepEqual(normalizeBracketSettings({ format: 'swiss', playoff_format: 'double_elim', swiss_group_size: 4, advance_per_group: 2 }), {
-    format: 'swiss', loser_advances: 0, grand_final_reset: true, swiss_rounds: null, playoff_format: 'double_elim', swiss_group_size: 4, advance_per_group: 2,
+    format: 'swiss', loser_advances: 0, grand_final_reset: true, swiss_rounds: null, playoff_format: 'double_elim', swiss_group_size: 4, advance_per_group: 2, group_draft_enabled: false,
   });
+  // 选人仪式 needs groups.
+  assert.equal(normalizeBracketSettings({ format: 'swiss', playoff_format: 'single_elim', swiss_group_size: 4, advance_per_group: 2, group_draft_enabled: true }).group_draft_enabled, true);
+  assert.equal(normalizeBracketSettings({ format: 'swiss', playoff_format: 'single_elim', advance_per_group: 2, group_draft_enabled: true }).group_draft_enabled, false);
+  assert.equal(normalizeBracketSettings({ format: 'swiss', group_draft_enabled: true }).group_draft_enabled, false);
+  assert.match(bracketSettingsProblem({ format: 'swiss', playoff_format: 'single_elim', advance_per_group: 2, group_draft_enabled: true }), /选人仪式/);
 });

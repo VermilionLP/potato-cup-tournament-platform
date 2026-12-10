@@ -158,6 +158,10 @@ export function startBlockedMessage(format, playerCount, swissRounds = null, two
   const count = Number(playerCount) || 0;
   if (count < min) return `至少 ${min} 人才能开赛（当前 ${count} 人）`;
   if (twoStage?.playoffFormat) {
+    // 选人仪式: the top seeds captain the groups, so there must be at least two.
+    if (twoStage.groupDraft && groupCountFor(count, twoStage.groupSize) < 2) {
+      return `选人仪式至少要分成 2 组（当前 ${count} 人、每组 ${twoStage.groupSize || "不限"} 人只有 1 组）`;
+    }
     if (format === "swiss") return twoStageStartMessage(count, { rounds: swissRounds, ...twoStage });
     return eliminationGroupsStartMessage(count, { format, ...twoStage });
   }

@@ -28,6 +28,8 @@ export function newEventForm(season = "") {
     playoffFormat: "single_elim",
     groupSize: 4,
     advancePerGroup: 2,
+    // 选人仪式: the top seeds pick their groups (@potato-cup/shared/group-draft.js).
+    groupDraft: false,
     banpickEnabled: true,
     // Potato Cup points (积分榜): on by default with the weekly table.
     pointsEnabled: true,
@@ -101,6 +103,7 @@ export function formFromEvent(t, season = "", now = new Date()) {
     playoffFormat: twoStage ? t.playoff_format : form.playoffFormat,
     groupSize: twoStage ? (t.swiss_group_size ?? "") : form.groupSize,
     advancePerGroup: twoStage ? t.advance_per_group || form.advancePerGroup : form.advancePerGroup,
+    groupDraft: twoStage && Boolean(t.group_draft_enabled),
     banpickEnabled: t.banpick_enabled !== false,
     pointsEnabled: Boolean(pointsTable),
     pointsTable: pointsTable || form.pointsTable,
@@ -170,7 +173,8 @@ export function stepSummary(form, id) {
   if (id === "group") {
     const format = { swiss: "瑞士轮", single_elim: "单败", double_elim: "双败" }[form.groupFormat] || form.groupFormat;
     const size = groupSizeValue(form);
-    return `${format} · ${size ? `每组 ${size} 人` : "不分组"} · 前 ${form.advancePerGroup} 晋级`;
+    const text = `${format} · ${size ? `每组 ${size} 人` : "不分组"} · 前 ${form.advancePerGroup} 晋级`;
+    return size && form.groupDraft ? `${text} · 选人仪式分组` : text;
   }
   if (id === "playoff") return form.playoffFormat === "double_elim" ? "双败淘汰" : "单败淘汰";
   if (id === "rules") {
@@ -213,6 +217,7 @@ function groupSetupError(form, emptySizeHint = "") {
   const k = Number(form.advancePerGroup);
   if (!Number.isInteger(k) || k < 1) return "请设置每组晋级人数（至少 1 人）";
   if (size !== null && k > size) return "每组晋级人数不能多于每组人数";
+  if (form.groupDraft && size === null) return "选人仪式需要设置每组人数（至少分成 2 组）";
   return groupProblem(form) || "";
 }
 
@@ -279,6 +284,7 @@ export function bracketFields(form) {
     playoff_format: twoStage ? form.playoffFormat : null,
     swiss_group_size: twoStage ? groupSizeValue(form) : null,
     advance_per_group: twoStage ? Number(form.advancePerGroup) : null,
+    group_draft_enabled: twoStage && groupSizeValue(form) !== null && Boolean(form.groupDraft),
   };
 }
 

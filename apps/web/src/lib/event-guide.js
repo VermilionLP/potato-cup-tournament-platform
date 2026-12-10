@@ -151,9 +151,14 @@ function formatPoints(t) {
     return {
       title: "小组赛 + 淘汰赛",
       points: [
-        groupSize
-          ? `第一阶段小组赛：按种子蛇形分组，每组 ${groupSize} 人，组内打${group}，每组前 ${k} 名晋级。`
-          : `第一阶段小组赛：所有人在一个组，打${group}，前 ${k} 名晋级。`,
+        groupSize && t.group_draft_enabled
+          ? `第一阶段小组赛：选人仪式分组，每组约 ${groupSize} 人，组内打${group}，每组前 ${k} 名晋级。`
+          : groupSize
+            ? `第一阶段小组赛：按种子蛇形分组，每组 ${groupSize} 人，组内打${group}，每组前 ${k} 名晋级。`
+            : `第一阶段小组赛：所有人在一个组，打${group}，前 ${k} 名晋级。`,
+        ...(groupSize && t.group_draft_enabled
+          ? ["选人仪式：报名阶段，种子排名最高的几位（每组一位）当各组的种子，每轮按 A 组先选、再从最后一组倒回 B 组的顺序（4 组即 A→D→C→B）轮流从其余选手中选人，直到所有人都分好组。种子自己挑选同组的对手。"]
+          : []),
         "小组打完后，管理员确认晋级名单，进入第二阶段淘汰赛。",
         `第二阶段淘汰赛打${t.playoff_format === "double_elim" ? "双败淘汰" : "单败淘汰"}；种子先按小组名次排（各组第一，再各组第二……），同组选手首轮尽量分开。`,
         ...(t.format === "swiss" ? swiss(null).slice(1, 3) : []),

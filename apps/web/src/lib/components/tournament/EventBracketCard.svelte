@@ -144,7 +144,9 @@
       <Card.Description class="hidden text-xs sm:block">
         {#if tournament.status === "registration"}
           基于当前报名的选手和种子排名实时生成的对阵预览（调整上方种子排序会自动刷新）。
-          {#if hasGroupBrackets}
+          {#if tournament.group_draft_enabled}
+            <span class="block mt-1 text-muted-foreground/80">分组来自选人仪式：各组种子轮流选出的组员。</span>
+          {:else if hasGroupBrackets}
             <span class="block mt-1 text-muted-foreground/80"
               >开赛时按种子蛇形分组，每组打{groupFormatLabel}淘汰，每组前 {tournament.advance_per_group} 名进入{tournament.playoff_format === "double_elim" ? "双败" : "单败"}淘汰赛。</span
             >

@@ -46,13 +46,16 @@ test("bracket fields: the same body for creating and for event settings", async 
   const { bracketFields, bracketProblem, formFromEvent, newEventForm } = await import("../src/lib/create-event.js");
   const form = { ...newEventForm("2026"), format: "double_elim", grandFinalReset: false };
   assert.deepEqual(bracketFields(form), {
-    format: "double_elim", loser_advances: 0, grand_final_reset: false, swiss_rounds: null, playoff_format: null, swiss_group_size: null, advance_per_group: null,
+    format: "double_elim", loser_advances: 0, grand_final_reset: false, swiss_rounds: null, playoff_format: null, swiss_group_size: null, advance_per_group: null, group_draft_enabled: false,
   });
   // From a saved event and back: unchanged.
   const saved = { format: "swiss", swiss_rounds: 5, playoff_format: "single_elim", swiss_group_size: 4, advance_per_group: 2, grand_final_reset: false };
   assert.deepEqual(bracketFields(formFromEvent(saved)), {
-    format: "swiss", loser_advances: 0, grand_final_reset: false, swiss_rounds: 5, playoff_format: "single_elim", swiss_group_size: 4, advance_per_group: 2,
+    format: "swiss", loser_advances: 0, grand_final_reset: false, swiss_rounds: 5, playoff_format: "single_elim", swiss_group_size: 4, advance_per_group: 2, group_draft_enabled: false,
   });
+  // 选人仪式 round-trips, and needs a group size.
+  assert.equal(bracketFields(formFromEvent({ ...saved, group_draft_enabled: true })).group_draft_enabled, true);
+  assert.equal(bracketProblem({ ...form, format: "two_stage", groupFormat: "swiss", groupSize: "", groupDraft: true }), "选人仪式需要设置每组人数（至少分成 2 组）");
   assert.equal(bracketProblem({ ...form, format: "swiss", swissRoundsMode: "manual", swissRounds: 99 }).length > 0, true);
   assert.equal(bracketProblem({ ...form, format: "two_stage", groupFormat: "double_elim", groupSize: "" }), "淘汰制小组需要设置每组人数");
   assert.equal(bracketProblem(form), "");

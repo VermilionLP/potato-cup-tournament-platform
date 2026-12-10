@@ -4,6 +4,8 @@
   import { groupPreview, groupProblem } from "#lib/create-event.js";
   import Segmented from "./Segmented.svelte";
   import SwissRoundsPicker from "./SwissRoundsPicker.svelte";
+  import ToggleCard from "./ToggleCard.svelte";
+  import UsersIcon from "@lucide/svelte/icons/users";
 
   let { form = $bindable() } = $props();
   let problem = $derived(groupProblem(form));
@@ -59,6 +61,12 @@
       若报满 {preview.players} 人：分 {preview.groups} 组（每组 {preview.smallest === preview.largest ? preview.smallest : `${preview.smallest}–${preview.largest}`} 人），共 <b>{preview.qualifiers}</b> 人进入淘汰赛。
     </p>
   {/if}
+  <ToggleCard
+    bind:checked={form.groupDraft}
+    icon={UsersIcon}
+    title="选人仪式分组"
+    description="不按种子蛇形分组：种子排名前几位（每组一位）各当一组的种子，在报名阶段轮流从其余选手中选人组成自己的小组（每轮都是 A 先选，然后从最后一组倒回 B，4 组即 A→D→C→B）。需要设置每组人数。"
+  />
   {#if form.groupFormat === "swiss"}
     <SwissRoundsPicker bind:form />
   {:else}

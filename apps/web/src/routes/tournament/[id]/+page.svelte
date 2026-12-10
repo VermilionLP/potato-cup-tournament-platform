@@ -47,6 +47,7 @@
   import MatchReport from "#lib/components/tournament/MatchReport.svelte";
   import { registrationActions } from "#lib/event-registration.js";
   import { stageActions } from "#lib/event-stage.js";
+  import { draftStartMessage, usesGroupDraft } from "#lib/group-draft.js";
   import { channelOptions, liveElsewhere, savedChannel, savedStreamMode, saveChannel, withChannel } from "#lib/live-channels.js";
 
   const loadAdminDialogs = lazy(async () => {
@@ -72,6 +73,8 @@
   const loadGuideTab = lazy(() => import("#lib/components/tournament/EventGuideTab.svelte"));
   const loadLiveTab = lazy(() => import("#lib/components/tournament/EventLiveTab.svelte"));
   const loadBracketShare = lazy(() => import("#lib/components/tournament/BracketShareDialog.svelte"));
+  // 选人仪式 (group draft): only events that form their groups by it.
+  const loadGroupDraft = lazy(() => import("#lib/components/tournament/GroupDraftCard.svelte"));
 
   let tid = $derived(page.params.id);
   let isAdmin = $derived(!!userState.adminToken);
@@ -109,15 +112,16 @@
       ? `${tournament?.swiss_rounds_effective ?? "?"} 轮（自动单循环）`
       : `${tournament?.swiss_rounds ?? "?"} 轮`,
   );
+  let groupDraft = $derived(usesGroupDraft(tournament));
   let startBlocked = $derived(
     startBlockedMessage(
       tournament?.format,
       tournament?.players?.length || 0,
       tournament?.swiss_rounds,
       isTwoStage
-        ? { groupSize: tournament?.swiss_group_size, perGroup: tournament?.advance_per_group, playoffFormat: tournament?.playoff_format }
+        ? { groupSize: tournament?.swiss_group_size, perGroup: tournament?.advance_per_group, playoffFormat: tournament?.playoff_format, groupDraft }
         : null,
-    ),
+    ) || (tournament?.status === "registration" ? draftStartMessage(tournament) : null),
   );
 
   // Time vote: suggested times (moved by "顺延一周") merged with the votes cast.
@@ -302,6 +306,14 @@
     <p class="py-12 text-center text-xs text-muted-foreground">正在加载…</p>
   {/snippet}
 
+  {#snippet draftCard()}
+    {#await loadGroupDraft() then { default: GroupDraftCard }}
+      <GroupDraftCard {tournament} {tid} {isAdmin} playerId={userState.id} {needsIdentity} onreload={load} />
+    {:catch e}
+      {@render loadFailed(e)}
+    {/await}
+  {/snippet}
+
   {#snippet roster()}
     <RosterCard {tournament} {isAdmin} onedit={(p) => playerEditor?.edit(p)} onunregister={doUnregister} oncheckin={checkInFor} />
   {/snippet}
@@ -383,6 +395,11 @@
       onreload={load}
     />
 
+    <!-- 选人仪式 during registration: the groups being picked. -->
+    {#if groupDraft && tournament.status === "registration"}
+      {@render draftCard()}
+    {/if}
+
     <!-- Phones: the status chip in the header says the stage. -->
     <div class="hidden sm:block"><PhaseStepper {tournament} /></div>
 
@@ -438,12 +455,17 @@
     {:else if activeTab === "bracket"}
       {#if tournament.status === "registration" && (tournament.players?.length || 0) < (isDoubleElim ? 4 : 2)}
         <EmptyState title="还没有对阵" hint="报名人数够了之后这里会显示对阵预览。" />
+      {:else if groupDraft && tournament.status === "registration" && !(tournament.matches?.length)}
+        <EmptyState title="还没有分组" hint="这场赛事用选人仪式分组，选人完成后这里会显示各组的对阵预览。" />
       {:else}
         {@render bracket()}
       {/if}
     {:else if activeTab === "pool"}
       <EventPoolTab bind:tournament={data.tournament} {tid} {isAdmin} template={data.bpTemplate} templates={data.vehicleTemplates} {banpickEnabled} spaded={data.bpSpaded} statshark={data.statshark} onspaded={() => (data.spadedRev += 1)} />
     {:else if activeTab === "players"}
+      {#if groupDraft && tournament.status !== "registration" && tournament.group_draft}
+        <div class="mb-4">{@render draftCard()}</div>
+      {/if}
       {@render roster()}
     {:else if activeTab === "live"}
       {#await loadLiveTab()}

@@ -13,11 +13,28 @@ import {
 import { assignGroups, groupCountFor } from '../../lib/group-stage.js';
 import { GROUP_BRACKETS, groupBracketRows } from '../../lib/group-brackets.js';
 import { inTransaction } from '../../lib/transaction.js';
+import { draftAssignment, draftComplete, draftPrune } from '@potato-cup/shared/group-draft.js';
 import { buildRounds, insertDoubleElimRows, insertSwissRound, loadSeededPlayers, saveGroups } from './rows.js';
 
 // Matches of the group stage of a two-stage event (Swiss or group brackets);
 // everything else is the playoff.
 const GROUP_STAGE_BRACKETS = [SWISS_BRACKET, ...GROUP_BRACKETS];
+
+// The groups of a two-stage event: dealt in snake order by seed, or, with
+// 选人仪式 (`group_draft_enabled`), as the seeds picked them. Until the draft
+// covers every player there is no group stage yet: returns null after
+// clearing the matches and any old groups.
+async function groupsOf(client, tournamentId, t, players, groupCount) {
+  if (!t.group_draft_enabled) return { groups: assignGroups(players, groupCount), groupCount };
+  const ids = players.map((p) => p.id);
+  if (draftComplete(t.group_draft, ids)) {
+    return { groups: draftAssignment(draftPrune(t.group_draft, ids)), groupCount: t.group_draft.captains.length };
+  }
+  await client.query('DELETE FROM axsuck.matches WHERE tournament_id = $1', [tournamentId]);
+  await client.query(`UPDATE axsuck.tournaments SET current_stage = 'group' WHERE id = $1`, [tournamentId]);
+  await client.query('UPDATE axsuck.tournament_players SET swiss_group = NULL WHERE tournament_id = $1', [tournamentId]);
+  return null;
+}
 
 export function matchGeneration(db, { getByTournament }) {
   async function generateBracket(tournamentId) {
@@ -72,12 +89,15 @@ export function matchGeneration(db, { getByTournament }) {
       const players = await loadSeededPlayers(client, tournamentId);
       if (players.length < 2) throw new Error('瑞士轮至少需要 2 名选手');
       const tRes = await client.query(
-        'SELECT playoff_format, swiss_group_size, swiss_rounds FROM axsuck.tournaments WHERE id = $1',
+        'SELECT playoff_format, swiss_group_size, swiss_rounds, group_draft_enabled, group_draft FROM axsuck.tournaments WHERE id = $1',
         [tournamentId],
       );
       const t = tRes.rows[0] || {};
-      const groupCount = t.playoff_format ? groupCountFor(players.length, t.swiss_group_size) : 1;
-      const groups = assignGroups(players, groupCount);
+      const dealt = t.playoff_format
+        ? await groupsOf(client, tournamentId, t, players, groupCountFor(players.length, t.swiss_group_size))
+        : { groups: assignGroups(players, 1), groupCount: 1 };
+      if (!dealt) return;
+      const { groups, groupCount } = dealt;
 
       await client.query('DELETE FROM axsuck.matches WHERE tournament_id = $1', [tournamentId]);
       await client.query(`UPDATE axsuck.tournaments SET current_stage = 'group' WHERE id = $1`, [tournamentId]);
@@ -137,18 +157,19 @@ export function matchGeneration(db, { getByTournament }) {
     });
   }
 
-  // Two-stage events with elimination groups: snake-seeded groups, each
+  // Two-stage events with elimination groups: snake-seeded (or drafted) groups, each
   // playing its own single- or double-elimination bracket.
   async function generateEliminationGroups(tournamentId) {
     await inTransaction(db, async (client) => {
       const players = await loadSeededPlayers(client, tournamentId);
       const tRes = await client.query(
-        'SELECT format, swiss_group_size, advance_per_group FROM axsuck.tournaments WHERE id = $1',
+        'SELECT format, swiss_group_size, advance_per_group, group_draft_enabled, group_draft FROM axsuck.tournaments WHERE id = $1',
         [tournamentId],
       );
       const t = tRes.rows[0] || {};
-      const groupCount = groupCountFor(players.length, t.swiss_group_size);
-      const groups = assignGroups(players, groupCount);
+      const dealt = await groupsOf(client, tournamentId, t, players, groupCountFor(players.length, t.swiss_group_size));
+      if (!dealt) return;
+      const { groups, groupCount } = dealt;
 
       await client.query('DELETE FROM axsuck.matches WHERE tournament_id = $1', [tournamentId]);
       await client.query(`UPDATE axsuck.tournaments SET current_stage = 'group' WHERE id = $1`, [tournamentId]);
