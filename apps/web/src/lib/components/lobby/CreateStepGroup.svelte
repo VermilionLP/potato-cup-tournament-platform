@@ -33,7 +33,7 @@
     bind:checked={form.groupDraft}
     icon={UsersIcon}
     title="选人仪式分组"
-    description="不按种子蛇形分组，固定分 4 组（每组人数 = 参赛人数 ÷ 4）：种子排名前 4 位各当一组的种子，在报名阶段按 A→D→C→B 的顺序轮流从其余选手中选人组成自己的小组。选人开始后报名关闭。"
+    description="不按种子蛇形分组，固定分 4 组（每组人数 = 参赛人数 ÷ 4）：年度积分榜排名前 4 位各当一组的种子，在报名阶段按 A→D→C→B 的顺序轮流从其余选手中选人组成自己的小组。选人开始后报名关闭。"
   />
   <div class="grid grid-cols-2 gap-3">
     <label class="space-y-1.5" for="new-group-size">

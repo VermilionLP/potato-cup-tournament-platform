@@ -1,6 +1,7 @@
 // 选人仪式 (group draft) of a two-stage event, stored in
 // tournaments.group_draft (migration 063; rules in
-// @potato-cup/shared/group-draft.js). It only forms the groups: an admin
+// @potato-cup/shared/group-draft.js). Seeds come from the season points
+// leaderboard (lib/draft-seeds.js). It only forms the groups: an admin
 // starts it during registration (sign-ups close then, lib/registration.js),
 // the captains of the four groups pick, and the event's start uses the
 // groups (it is refused while anyone is left without a group).
@@ -8,6 +9,7 @@
 import { DRAFT_GROUP_COUNT, draftAct, draftComplete, draftPrune, newDraft } from '@potato-cup/shared/group-draft.js';
 import { inTransaction } from '../lib/transaction.js';
 import { MatchRepo } from './match-repo.js';
+import { LadderRepo } from './ladder-repo.js';
 import { loadSeededPlayers } from './match/rows.js';
 
 /** Why the start must wait for the draft, or null (`playerIds`: who will play). */
@@ -31,6 +33,12 @@ export function GroupDraftRepo(db) {
    * or { error, status } (409 with the current draft when `rev` is stale).
    */
   async function act(tournamentId, { action, player = null, rev = null }, who) {
+    // Starting: automatic seeds are brought up to date first (the season
+    // points leaderboard, lib/draft-seeds.js); manual seeds stay as set.
+    if (action === 'start' && who.admin) {
+      const t = (await db.query('SELECT status, seed_mode, group_draft_enabled FROM axsuck.tournaments WHERE id = $1', [tournamentId])).rows[0];
+      if (t?.status === 'registration' && t.group_draft_enabled && t.seed_mode !== 'manual') await LadderRepo(db).autoSeeds(tournamentId);
+    }
     const out = await inTransaction(db, async (client) => {
       const t = (await client.query(
         'SELECT status, playoff_format, group_draft_enabled, group_draft FROM axsuck.tournaments WHERE id = $1 FOR UPDATE',

@@ -96,3 +96,13 @@ test('the start waits for the draft', () => {
   assert.equal(startBlockedReason('double_elim', 16, null, drafted), null);
   assert.equal(bracketSettingsProblem({ format: 'swiss', playoff_format: 'single_elim', advance_per_group: 2, group_draft_enabled: true }), '');
 });
+
+test('drafted events seed by the points leaderboard, then by the ladder', async () => {
+  const { orderByPoints } = await import('../lib/draft-seeds.js');
+  const ladder = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'e' }];
+  const board = [{ player_id: 'd', total: 30, rank: 1 }, { player_id: 'x', total: 20, rank: 2 }, { player_id: 'b', total: 20, rank: 2 }];
+  const out = orderByPoints(ladder, board);
+  assert.deepEqual(out.map((p) => p.id), ['d', 'b', 'a', 'c', 'e']);
+  assert.deepEqual([out[0].season_points, out[0].season_rank, out[2].season_points], [30, 1, undefined]);
+  assert.deepEqual(orderByPoints(ladder, []).map((p) => p.id), ['a', 'b', 'c', 'd', 'e']);
+});

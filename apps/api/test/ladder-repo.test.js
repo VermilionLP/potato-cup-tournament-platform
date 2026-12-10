@@ -17,7 +17,7 @@ function makeDb({ games, players, registrations, event = { game_mode: "rb", vehi
     if (text.startsWith("SELECT") && text.includes("FROM axsuck.tournament_players tp")) {
       return { rows: registrations };
     }
-    if (text.startsWith("SELECT game_mode, vehicle_pool FROM axsuck.tournaments")) {
+    if (text.startsWith("SELECT game_mode, vehicle_pool")) {
       return { rows: [event] };
     }
     if (text.startsWith("UPDATE axsuck.tournament_players SET seed = NULL")) {

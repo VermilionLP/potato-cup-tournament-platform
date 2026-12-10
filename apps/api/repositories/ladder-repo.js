@@ -12,6 +12,7 @@ import {
 import { getPlayerDisplayName } from './player-repo.js';
 import { TournamentRepo } from './tournament-repo.js';
 import { cached } from '../lib/ladder-cache.js';
+import { eventPointsBoard, orderByPoints } from '../lib/draft-seeds.js';
 
 const YEAR_MS = 365 * 86400000;
 
@@ -238,7 +239,7 @@ export function LadderRepo(db) {
       `,
         [tournamentId]
       ),
-      db.query('SELECT game_mode, vehicle_pool FROM axsuck.tournaments WHERE id = $1', [tournamentId]),
+      db.query('SELECT game_mode, vehicle_pool, playoff_format, group_draft_enabled, points_season FROM axsuck.tournaments WHERE id = $1', [tournamentId]),
     ]);
     const { ratingOf } = await eventRatings(event.rows[0]);
 
@@ -263,7 +264,13 @@ export function LadderRepo(db) {
       });
     });
 
-    return sortForSeeds(players).map((p, index) => ({ ...p, seed: index + 1 }));
+    const byLadder = sortForSeeds(players);
+    // 选人仪式: seeds follow the season points leaderboard (lib/draft-seeds.js).
+    const t = event.rows[0];
+    const ordered = t?.group_draft_enabled && t.playoff_format
+      ? orderByPoints(byLadder, (await eventPointsBoard(db, t)).players)
+      : byLadder;
+    return ordered.map((p, index) => ({ ...p, seed: index + 1 }));
   }
 
   async function setSeedMode(tournamentId, mode) {

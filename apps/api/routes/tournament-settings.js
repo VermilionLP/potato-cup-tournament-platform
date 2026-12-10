@@ -160,6 +160,11 @@ export default async function tournamentSettingsRoutes(fastify) {
         throw fastify.httpErrors.badRequest('赛事已开始，不能再修改赛制');
       }
       updated = await repo.setBracket(req.params.id, normalizeBracketSettings(body));
+      // 选人仪式 seeds by the points leaderboard, others by the ladder: re-seed when it changes.
+      if (Boolean(updated.group_draft_enabled) !== Boolean(t.group_draft_enabled) && t.seed_mode !== 'manual') {
+        await ladderRepo.autoSeeds(req.params.id);
+        updated = await repo.getById(req.params.id);
+      }
       await fastify.db.query('DELETE FROM axsuck.matches WHERE tournament_id = $1', [t.id]);
       fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'bracket_changed', format: updated.format });
     }

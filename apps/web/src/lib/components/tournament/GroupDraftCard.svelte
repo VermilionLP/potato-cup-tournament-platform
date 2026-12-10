@@ -92,16 +92,16 @@
     </Card.Title>
     <Card.Description class="text-small">
       {#if tournament?.format === "swiss"}
-        种子排名前 {groupCount} 位各当一组的种子，每轮按 {draftOrderText(groupCount)} 的顺序轮流从其余选手中选人，组成自己的小组；之后各组打组内瑞士轮。
+        年度积分榜排名前 {groupCount} 位各当一组的种子，每轮按 {draftOrderText(groupCount)} 的顺序轮流从其余选手中选人，组成自己的小组；之后各组打组内瑞士轮。
       {:else}
-        种子排名前 {groupCount} 位各当一组的种子，每轮按 {draftOrderText(groupCount)} 的顺序轮流从其余选手中选人，组成自己的小组；之后各组进行组内比赛。
+        年度积分榜排名前 {groupCount} 位各当一组的种子，每轮按 {draftOrderText(groupCount)} 的顺序轮流从其余选手中选人，组成自己的小组；之后各组进行组内比赛。
       {/if}
     </Card.Description>
   </Card.Header>
   <Card.Content class="space-y-4 p-5 pt-0">
     {#if !view}
       <div class="space-y-2">
-        <p class="text-small text-muted-foreground">按现在的种子排名，各组种子是：</p>
+        <p class="text-small text-muted-foreground">按年度积分榜排出的种子，各组种子是：</p>
         <div class="flex flex-wrap gap-2">
           {#each futureCaptains as p, i (p.id)}
             <span class="flex items-center gap-1.5 rounded-lg border border-border bg-background/60 px-2.5 py-1 text-xs">
@@ -117,7 +117,7 @@
             <span class="text-small text-muted-foreground">
               {players.length < groupCount * 2
                 ? `至少需要 ${groupCount * 2} 名选手才能选人（当前 ${players.length} 人）`
-                : "开始前先在概览里调整好种子；选人开始后报名关闭。"}
+                : "开始时按最新的年度积分榜重排种子（手动调整过的种子不变）；选人开始后报名关闭。"}
             </span>
           </div>
         {:else if open}
@@ -184,12 +184,10 @@
                 disabled={!canPick || busy}
                 onclick={() => pick(p)}
                 class="flex items-center gap-1.5 rounded-lg border border-border bg-background/60 px-2.5 py-1 text-xs transition-colors enabled:cursor-pointer enabled:hover:border-primary enabled:hover:bg-primary/10 disabled:cursor-default"
-                title={p?.ladder_mmr != null ? `天梯 ${p.ladder_mmr}` : "未定级"}
               >
                 <span class="num text-small text-amber-500">#{p?.seed ?? "—"}</span>
                 <Flag code={p?.flag} size={14} />
                 <span data-no-i18n>{nameOf(id)}</span>
-                {#if p?.ladder_mmr != null}<span class="num text-small text-muted-foreground">{p.ladder_mmr}</span>{/if}
               </button>
             {/each}
           </div>
