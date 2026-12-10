@@ -6,7 +6,7 @@ import { hashPlayerKey } from '../lib/player-key.js';
 // Route modules as app.js registers them. push.js loads web-push only when
 // it sends, so all load without the npm packages.
 const MODULE_FILES = [
-  'tournaments', 'tournament-settings', 'tournament-bracket', 'tournament-import', 'players',
+  'tournaments', 'tournament-settings', 'tournament-bracket', 'tournament-import', 'group-draft', 'players',
   'player-keys', 'player-stats', 'registrations', 'matches', 'votes', 'ladder', 'wiki', 'tss', 'push', 'reminders',
   'admin', 'vehicle-pools', 'points', 'client-errors', 'bot', 'missions', 'replays',
 ];
@@ -33,6 +33,8 @@ const SELF_WRITES = new Set([
   'DELETE /tournaments/:id/matches/:matchId/report',
   'POST /tournaments/:id/matches/:matchId/replays', 'DELETE /tournaments/:id/matches/:matchId/replays/:replayId',
   'POST /players/:id/qq-bind-code', 'DELETE /players/:id/qq-bindings',
+  // 选人仪式: the captain on turn picks (the draft decides whose turn it is).
+  'POST /tournaments/:id/group-draft',
 ]);
 // Reads only admins may make.
 const ADMIN_READS = [

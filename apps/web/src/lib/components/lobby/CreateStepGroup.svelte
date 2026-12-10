@@ -4,6 +4,8 @@
   import { groupPreview, groupProblem } from "#lib/create-event.js";
   import Segmented from "./Segmented.svelte";
   import SwissRoundsPicker from "./SwissRoundsPicker.svelte";
+  import ToggleCard from "./ToggleCard.svelte";
+  import UsersIcon from "@lucide/svelte/icons/users";
 
   let { form = $bindable() } = $props();
   let problem = $derived(groupProblem(form));
@@ -27,9 +29,18 @@
       {/if}
     </p>
   </div>
+  <ToggleCard
+    bind:checked={form.groupDraft}
+    icon={UsersIcon}
+    title="选人仪式分组"
+    description="不按种子蛇形分组，固定分 4 组（每组人数 = 参赛人数 ÷ 4）：种子排名前 4 位各当一组的种子，在报名阶段按 A→D→C→B 的顺序轮流从其余选手中选人组成自己的小组。选人开始后报名关闭。"
+  />
   <div class="grid grid-cols-2 gap-3">
     <label class="space-y-1.5" for="new-group-size">
       <span class="block text-xs text-foreground/80">每组人数</span>
+      {#if form.groupDraft}
+        <span class="flex h-8 items-center text-small text-muted-foreground">参赛人数 ÷ 4</span>
+      {:else}
       <input
         id="new-group-size"
         type="number"
@@ -39,6 +50,7 @@
         bind:value={form.groupSize}
         class="field w-24 text-center"
       />
+      {/if}
     </label>
     <label class="space-y-1.5" for="new-advance">
       <span class="block text-xs text-foreground/80">每组晋级</span>

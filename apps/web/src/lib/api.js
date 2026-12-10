@@ -243,6 +243,9 @@ export const API = {
     request(`/tournaments/${enc(tournamentId)}/matches/${matchId}/report/dispute`, { method: 'POST', body: JSON.stringify({}) }),
   withdrawReport: (tournamentId, matchId) =>
     request(`/tournaments/${enc(tournamentId)}/matches/${matchId}/report`, { method: 'DELETE', body: JSON.stringify({}) }),
+  // 选人仪式: { action: 'start' | 'pick' | 'undo', player, rev } → { group_draft }
+  groupDraft: (tournamentId, body) =>
+    request(`/tournaments/${enc(tournamentId)}/group-draft`, { method: 'POST', body: JSON.stringify(body) }),
   checkIn: (tournamentId, player_id) =>
     request(`/tournaments/${enc(tournamentId)}/checkin`, { method: 'POST', body: JSON.stringify({ player_id }) }),
   undoCheckIn: (tournamentId, player_id) =>

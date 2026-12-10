@@ -105,6 +105,10 @@ Ban / Pick 的载具池是 `axsuck.vehicle_pools` 里的模板（迁移 027）�
 
 赛事页的「说明」标签（`EventGuideTab.svelte`）由 `#lib/event-guide.js` 按赛事设置生成：关键信息、参赛流程（当前所在步骤标「现在」）、赛制规则、Ban / Pick 步骤、报分/异议/弃权、提醒和工具、常见问题。这里引用的规则必须和代码一致：改了报分确认时间（`apps/api/lib/match-reports.js`）、瑞士轮配对和排名（`lib/swiss.js`）、签到时间、联系方式可见范围、机器人指令等，要同步改 `event-guide.js` 和 `test/event-guide.test.js`。管理员在「设置 → 补充说明」写的本场约定（`tournaments.description`，`PATCH description`，最多 4000 字）显示在最上方。
 
+## Group draft (选人仪式)
+
+两阶段赛事（小组赛 + 淘汰赛）可以在赛制里开「选人仪式分组」（迁移 063 `tournaments.group_draft_enabled`，赛制字段，`lib/bracket-settings.js`）。固定分 4 组（`DRAFT_GROUP_COUNT`，每组人数 = 参赛人数 ÷ 4，不存 `swiss_group_size`；开赛检查用 `lib/group-stage.js` 的 `draftStartBlockedReason`，网页 `draftStartBlockedMessage`，至少 8 人）。它只是分组方式，和开赛无关：报名阶段管理员在赛事页的选人卡片（`GroupDraftCard.svelte`，懒加载；开赛后在「选手」标签里留作记录）点「开始选人」，**之后报名关闭**（`lib/registration.js`，管理员代报也不行）；按当时的种子排名前 4 位当 A–D 组的种子，每轮都按 A→D→C→B（不是蛇形）轮流从其余选手中选人。规则在共享包 `packages/shared/group-draft.js`（`draftOrder`、`draftTurn`、`draftAct`、`draftPrune`、`draftComplete`），状态存 `tournaments.group_draft`（`{ rev, captains, picks: [{ player, group, by, at }], started_at }`），接口 `POST /tournaments/:id/group-draft {action: start | pick | undo, player, rev}`（`routes/group-draft.js` + `repositories/group-draft-repo.js`）：轮到的种子本人（带设备密钥）或管理员代选；开始 / 重新开始和撤销只限管理员；只在报名阶段；`rev` 不一致返回 409。退出的人从组里去掉；种子退出要重新开始。对阵预览和开赛（`/status`、`/start`）用选好的分组（`repositories/match/generation.js` 的 `groupsOf`），选人没完成时没有小组对阵，开赛被拒（`draftStartProblem`；网页 `#lib/group-draft.js` 的 `draftStartMessage`）。改赛制时只要还开着选人仪式，已有的选人保留。
+
 ## Games per round (BO)
 
 每一轮打几局存在 `tournaments.round_best_of`（`{ "main:1": 5, "wb:2": 3, "sw:1": 1 }`，键是 bracket + 存储的 round，规则在 `packages/shared/round-format.js`）。管理员在对阵表每一轮的标题上点「+ BO」设置（`RoundBestOf.svelte`，数据经 `EventBracketCard` 的 context 传给单败、双败、瑞士轮、小组赛和手机版轮次列表），`PUT /tournaments/:id/round-best-of`。显示在：轮次标题、比分弹窗（比分不能结束这一轮时提示，但不阻止提交）、「我的比赛」、分享图、「说明」标签、Liquipedia 导出的 `bestof`。小组赛各组同一轮共用一个设置。

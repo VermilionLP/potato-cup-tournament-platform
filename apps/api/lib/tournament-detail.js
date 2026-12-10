@@ -3,6 +3,7 @@
 // awarded and votes. Pure, so it can be tested without a database.
 
 import { pointsFor } from './points.js';
+import { draftGroupSize } from '@potato-cup/shared/group-draft.js';
 import { liveChannelsView } from './live-channels.js';
 import { checkinState } from './checkin.js';
 import { eventPlacements } from './placements.js';
@@ -41,7 +42,10 @@ export function tournamentDetail(t, { players, matches: ms, votes, ladder, chann
   // Rounds actually played; an automatic count follows the field size.
   const swissRoundsEffective = t.format !== 'swiss'
     ? undefined
-    : groupStage
+    : groupStage && t.group_draft_enabled && !players.some((p) => p.swiss_group)
+      // 选人仪式 not finished yet: no groups, so go by the group size (players ÷ 4).
+      ? effectiveSwissRounds(t.swiss_rounds, draftGroupSize(players.length))
+      : groupStage
       ? Math.max(1, ...groupStage.groups.map((g) => g.rounds))
       : effectiveSwissRounds(t.swiss_rounds, players.length);
 

@@ -34,6 +34,8 @@ export async function registerPlayer(fastify, { tournamentId, playerId, admin = 
   const tourneys = TournamentRepo(fastify.db);
   const t = await eventOr404(fastify, tournamentId);
   if (t.status !== 'registration') throw fastify.httpErrors.badRequest('报名已截止');
+  // 选人仪式: sign-ups close once the draft has started (admins too).
+  if (t.group_draft_enabled && t.group_draft) throw fastify.httpErrors.badRequest('选人仪式已经开始，报名已关闭');
 
   const existing = await players.getById(playerId);
   if (!admin && !hasContact(existing?.battle_tags)) throw fastify.httpErrors.badRequest(CONTACT_REQUIRED);

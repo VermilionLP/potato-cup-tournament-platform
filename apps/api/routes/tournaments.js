@@ -125,6 +125,7 @@ export default async function tournamentsRoutes(fastify) {
       event_kind,
       checkin_enabled,
       vehicle_template,
+      group_draft_enabled,
     } = req.body;
     const ladderLimit = normalizeLadderLimit(req.body);
     if (ladderLimit.error) throw fastify.httpErrors.badRequest(ladderLimit.error);
@@ -185,6 +186,7 @@ export default async function tournamentsRoutes(fastify) {
       playoff_format,
       swiss_group_size,
       advance_per_group,
+      group_draft_enabled,
       points_table: points.table,
       points_season: normalizeSeason(points_season),
       points_kind: normalizePointsKind(points_kind),
