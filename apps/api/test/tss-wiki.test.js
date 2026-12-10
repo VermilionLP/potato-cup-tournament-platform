@@ -238,6 +238,21 @@ test('team prize pool: Liquipedia imports the teams; tied places as ranges, Gold
   assert.ok(from2.includes('|{{Slot|place=4|freetext1=1000}}\n}}'));
 });
 
+test('double elimination: a grand final with a bracket reset writes its second match as RxMBR', () => {
+  const data = load(26300);
+  const gf = data.bracket.winner.Final[0][0];
+  // JinX (from the upper bracket) loses the first final and wins the reset.
+  const first = { ...gf, winner: gf.winner === gf.teamA ? gf.teamB : gf.teamA, scoreA: gf.scoreB, scoreB: gf.scoreA };
+  const reset = { ...gf, id: 999001 };
+  data.bracket.winner.Final = [[first, reset]];
+  const { text } = buildTssWikiPage(data, settings({ rosters: false }));
+  assert.match(text, /<!-- Grand Final -->\n\|R5M1=\{\{Match[\s\S]*?\n\}\}\n\|RxMBR=\{\{Match/);
+  assert.ok(!/\|R5M2=/.test(text));
+  const ours = slots(text.replace('|RxMBR=', '|R5M2='));
+  assert.deepEqual(ours.R5M2, { a: 'JinX', b: 'AVReS', sa: '3', sb: '0' });
+  assert.deepEqual(placements(data).slice(0, 2).map((p) => p.who[0][1]), ['JinX', 'AVReS']);
+});
+
 test('double elimination from a later round drops the matching lower rounds; match times win over round times', () => {
   const data = load(26300);
   data.mtimes = { 930845: '1794167000' };

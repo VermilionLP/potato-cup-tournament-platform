@@ -350,16 +350,17 @@ function doubleBracket(data, O, settings, ctxBase, notes) {
   const colUpper = (j) => (j === 0 ? 1 : 2 * j);
   const lines = [`{{Bracket|${doubleElimTemplate(ub[0].length * 2).name}|id=${wikiId(`tss-${data.id}`, `de${r0}`)}`];
   const upperInColumn = new Map(ub.map((r, j) => [colUpper(j), r.length]));
-  const emit = (round, col, offset, title, date) => {
+  // keyOf(k): the match's key; the grand final's second match (bracket reset) is RxMBR.
+  const emit = (round, col, offset, title, date, keyOf = (k) => `R${col}M${offset + k + 1}`) => {
     lines.push('', `<!-- ${title} -->`);
     round.forEach((m, k) => {
       if (keep && !keep(m)) notes.filtered += 1;
-      else lines.push(`|R${col}M${offset + k + 1}=${matchText(m, O, { ...ctxBase, date, fmt }, notes)}`);
+      else lines.push(`|${keyOf(k)}=${matchText(m, O, { ...ctxBase, date, fmt }, notes)}`);
     });
   };
   ub.forEach((r, j) => emit(r, colUpper(j), 0, upperTitle(j, ub.length), fmt(times[j + r0])));
   lb.forEach((r, i) => emit(r, i + 1, upperInColumn.get(i + 1) || 0, lowerTitle(i, lb.length), fmt(times[i + 2 * r0 + 1])));
-  if (S.gf.length) emit(S.gf, 2 * (ub.length - 1) + 1, 0, 'Grand Final', fmt(d.dateBattle?.final));
+  if (S.gf.length) emit(S.gf, 2 * (ub.length - 1) + 1, 0, 'Grand Final', fmt(d.dateBattle?.final), (k) => (k ? 'RxMBR' : `R${2 * (ub.length - 1) + 1}M1`));
   lines.push('}}');
   notes.startRound = r0;
   return lines.join('\n');
@@ -374,8 +375,10 @@ function doubleBracket(data, O, settings, ctxBase, notes) {
  */
 export function placements(data) {
   const b = data.bracket;
-  const gf = b?.winner?.Final?.[0]?.[0];
-  if (!gf?.winner) return null;
+  // With a bracket reset the grand final has two matches; the last one played decides.
+  const finals = [].concat(...(b?.winner?.Final || [])).filter((m) => m?.winner && hasA(m) && hasB(m));
+  const gf = finals[finals.length - 1];
+  if (!gf) return null;
   const loser = (m) => (m.winner === m.teamA ? [m.idTeamB, m.realNameB] : [m.idTeamA, m.realNameA]);
   const winner = (m) => (m.winner === m.teamA ? [m.idTeamA, m.realNameA] : [m.idTeamB, m.realNameB]);
   const res = [{ stage: 1, place: '1', who: [winner(gf)] }, { stage: 2, place: '2', who: [loser(gf)] }];
