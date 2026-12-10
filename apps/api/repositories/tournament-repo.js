@@ -71,7 +71,7 @@ export function TournamentRepo(db) {
       bracketFormat === 'swiss' ? parseSwissRounds(swiss_rounds) : null,
       banpick_enabled !== false,
       playoffFormat,
-      playoffFormat && Number(swiss_group_size) ? Number(swiss_group_size) : null,
+      playoffFormat && Number(swiss_group_size) && group_draft_enabled !== true ? Number(swiss_group_size) : null,
       playoffFormat ? Number(advance_per_group) || null : null,
       points_table ? JSON.stringify(points_table) : null,
       points_table ? points_season || null : null,
@@ -84,7 +84,7 @@ export function TournamentRepo(db) {
       ladder_max_mmr,
       ladder_max_tier,
       // 选人仪式: only for two-stage events with groups.
-      Boolean(playoffFormat && Number(swiss_group_size) && group_draft_enabled === true),
+      Boolean(playoffFormat && group_draft_enabled === true),
     ]);
     return getById(id);
   }
@@ -101,9 +101,8 @@ export function TournamentRepo(db) {
       `UPDATE axsuck.tournaments
          SET format = $2, loser_advances = $3, grand_final_reset = $4, swiss_rounds = $5,
              playoff_format = $6, swiss_group_size = $7, advance_per_group = $8, group_draft_enabled = $9,
-             -- A 选人仪式 already under way stays unless the groups change.
-             group_draft = CASE WHEN $9 AND playoff_format IS NOT DISTINCT FROM $6 AND swiss_group_size IS NOT DISTINCT FROM $7
-                                THEN group_draft END,
+             -- A 选人仪式 already under way stays while it stays on (always four groups).
+             group_draft = CASE WHEN $9 AND playoff_format IS NOT DISTINCT FROM $6 THEN group_draft END,
              updated_at = NOW()
        WHERE id = $1`,
       [id, b.format, b.loser_advances, b.grand_final_reset, b.swiss_rounds, b.playoff_format, b.swiss_group_size, b.advance_per_group, Boolean(b.group_draft_enabled)],

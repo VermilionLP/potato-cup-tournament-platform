@@ -158,10 +158,8 @@ export function startBlockedMessage(format, playerCount, swissRounds = null, two
   const count = Number(playerCount) || 0;
   if (count < min) return `至少 ${min} 人才能开赛（当前 ${count} 人）`;
   if (twoStage?.playoffFormat) {
-    // 选人仪式: the top seeds captain the groups, so there must be at least two.
-    if (twoStage.groupDraft && groupCountFor(count, twoStage.groupSize) < 2) {
-      return `选人仪式至少要分成 2 组（当前 ${count} 人、每组 ${twoStage.groupSize || "不限"} 人只有 1 组）`;
-    }
+    // 选人仪式: always four groups.
+    if (twoStage.groupDraft) return draftStartBlockedMessage(count, { format, rounds: swissRounds, ...twoStage });
     if (format === "swiss") return twoStageStartMessage(count, { rounds: swissRounds, ...twoStage });
     return eliminationGroupsStartMessage(count, { format, ...twoStage });
   }
@@ -271,6 +269,36 @@ export function groupCountFor(playerCount, groupSize) {
   return Math.max(1, Math.ceil(n / size));
 }
 
+/**
+ * Why a 选人仪式 event (always four groups of players ÷ 4) cannot start yet,
+ * or null; mirrors the server's draftStartBlockedReason.
+ */
+export function draftStartBlockedMessage(playerCount, { format, rounds, perGroup, playoffFormat }) {
+  const count = Number(playerCount) || 0;
+  const groups = 4;
+  const smallest = Math.floor(count / groups);
+  const largest = Math.ceil(count / groups);
+  if (smallest < 2) return `选人仪式分 ${groups} 组，至少需要 ${groups * 2} 名选手（当前 ${count} 人）`;
+  const k = Number(perGroup) || 0;
+  if (k < 1) return "请先设置每组晋级人数";
+  if (k > smallest) return `每组晋级 ${k} 人，但最小的组只有 ${smallest} 人`;
+  if (format === "swiss") {
+    const auto = isAutoRounds(rounds);
+    if (!auto && !isValidSwissRounds(rounds)) return "请先设置瑞士轮轮数";
+    if (!auto && rounds > roundRobinRounds(smallest)) {
+      return `最小的组只有 ${smallest} 人，最多打 ${roundRobinRounds(smallest)} 轮（当前 ${rounds} 轮）`;
+    }
+  } else {
+    for (const size of new Set([smallest, largest])) {
+      const problem = groupBracketProblem(format, size, k);
+      if (problem) return `分成 ${groups} 组（每组 ${size} 人）：${problem}`;
+    }
+  }
+  const min = playoffFormat === "double_elim" ? 4 : 2;
+  if (groups * k < min) return `淘汰赛至少需要 ${min} 名晋级选手（当前 ${groups} 组 × ${k} = ${groups * k} 人）`;
+  return null;
+}
+
 /** Why a two-stage event cannot start yet, or null. */
 export function twoStageStartMessage(playerCount, { rounds, groupSize, perGroup, playoffFormat }) {
   const count = Number(playerCount) || 0;
@@ -301,7 +329,7 @@ export function eventSummary(t) {
   let format = eventFormatLabel(t);
   let detail = "";
   if (t?.playoff_format) {
-    const parts = [t?.swiss_group_size ? `每组 ${t.swiss_group_size} 人` : "不分组"];
+    const parts = [t?.group_draft_enabled ? "选人仪式分 4 组" : t?.swiss_group_size ? `每组 ${t.swiss_group_size} 人` : "不分组"];
     if (t.format === "swiss") parts.push(rounds);
     parts.push(`每组前 ${t.advance_per_group} 名晋级`);
     detail = parts.join(" · ");

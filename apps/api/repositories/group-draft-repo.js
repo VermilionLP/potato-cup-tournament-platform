@@ -1,11 +1,11 @@
 // 选人仪式 (group draft) of a two-stage event, stored in
 // tournaments.group_draft (migration 063; rules in
 // @potato-cup/shared/group-draft.js). It only forms the groups: an admin
-// starts it during registration, the captains pick, and the event's start
-// uses the groups (it is refused while anyone is left without a group).
+// starts it during registration (sign-ups close then, lib/registration.js),
+// the captains of the four groups pick, and the event's start uses the
+// groups (it is refused while anyone is left without a group).
 
-import { draftAct, draftComplete, draftPrune, newDraft } from '@potato-cup/shared/group-draft.js';
-import { groupCountFor } from '../lib/group-stage.js';
+import { DRAFT_GROUP_COUNT, draftAct, draftComplete, draftPrune, newDraft } from '@potato-cup/shared/group-draft.js';
 import { inTransaction } from '../lib/transaction.js';
 import { MatchRepo } from './match-repo.js';
 import { loadSeededPlayers } from './match/rows.js';
@@ -33,7 +33,7 @@ export function GroupDraftRepo(db) {
   async function act(tournamentId, { action, player = null, rev = null }, who) {
     const out = await inTransaction(db, async (client) => {
       const t = (await client.query(
-        'SELECT status, playoff_format, swiss_group_size, group_draft_enabled, group_draft FROM axsuck.tournaments WHERE id = $1 FOR UPDATE',
+        'SELECT status, playoff_format, group_draft_enabled, group_draft FROM axsuck.tournaments WHERE id = $1 FOR UPDATE',
         [tournamentId],
       )).rows[0];
       if (!t) return { error: 'Tournament not found', status: 404 };
@@ -47,9 +47,10 @@ export function GroupDraftRepo(db) {
       if (action === 'start') {
         if (!who.admin) return { error: '只有管理员可以开始选人', status: 403 };
         const players = await loadSeededPlayers(client, tournamentId);
-        const groupCount = groupCountFor(players.length, t.swiss_group_size);
-        if (groupCount < 2) return { error: `现在 ${players.length} 人只能分成 1 组，选人仪式至少要 2 组`, status: 400 };
-        next = { ...newDraft(players.slice(0, groupCount).map((p) => p.id)), rev: (Number(draft?.rev) || 0) + 1 };
+        if (players.length < DRAFT_GROUP_COUNT * 2) {
+          return { error: `选人仪式分 ${DRAFT_GROUP_COUNT} 组，至少需要 ${DRAFT_GROUP_COUNT * 2} 名选手（当前 ${players.length} 人）`, status: 400 };
+        }
+        next = { ...newDraft(players.slice(0, DRAFT_GROUP_COUNT).map((p) => p.id)), rev: (Number(draft?.rev) || 0) + 1 };
       } else {
         const ids = (await client.query(
           `SELECT player_id FROM axsuck.tournament_players WHERE tournament_id = $1

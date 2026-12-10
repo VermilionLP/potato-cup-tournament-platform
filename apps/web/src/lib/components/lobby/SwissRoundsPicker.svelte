@@ -49,7 +49,9 @@
       轮数少于单循环时按积分配对、不重复交手；开赛后也可以在比赛页修改。
     {/if}
     胜 1 分，同分依次比小分净胜、对手分。
-    {#if isTwoStage(form)}
+    {#if isTwoStage(form) && form.groupDraft}
+      各组按选人仪式的分组进行，打完后由管理员确认进入淘汰赛。
+    {:else if isTwoStage(form)}
       开赛时按报名人数蛇形分组，各组打完后由管理员确认进入淘汰赛。
     {/if}
   </p>

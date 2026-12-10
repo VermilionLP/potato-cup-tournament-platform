@@ -9,7 +9,6 @@
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
   import { draftGroupLabel, draftOrderText, draftView } from "#lib/group-draft.js";
-  import { groupCountFor } from "#lib/tournament.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -26,7 +25,8 @@
   let byId = $derived(new Map(players.map((p) => [p.id, p])));
   let view = $derived(draftView(tournament));
   // Before it starts: the captains the current seeds would give.
-  let groupCount = $derived(view ? view.groups.length : groupCountFor(players.length, tournament?.swiss_group_size));
+  // Always four groups (players ÷ 4); an older draft keeps its own count.
+  let groupCount = $derived(view ? view.groups.length : 4);
   let futureCaptains = $derived(
     [...players].sort((a, b) => (a.seed ?? 1e9) - (b.seed ?? 1e9)).slice(0, groupCount),
   );
@@ -52,7 +52,7 @@
   async function start() {
     const question = view
       ? "重新开始选人？已经选好的分组会清空，种子选手按现在的种子排名重新确定。"
-      : `开始选人仪式？种子排名前 ${groupCount} 位将作为 ${draftOrderText(groupCount).replaceAll(" → ", "、")} 组的种子选手。`;
+      : `开始选人仪式？种子排名前 ${groupCount} 位将作为 ${draftOrderText(groupCount).replaceAll(" → ", "、")} 组的种子选手，开始后报名关闭。`;
     if (!(await askConfirm(question, { danger: Boolean(view) }))) return;
     await send({ action: "start" }, view ? "已重新开始选人" : "选人仪式开始了");
   }
@@ -113,9 +113,11 @@
         </div>
         {#if isAdmin && open}
           <div class="flex flex-wrap items-center gap-2 pt-1">
-            <Button size="sm" onclick={start} disabled={busy || groupCount < 2}>开始选人</Button>
+            <Button size="sm" onclick={start} disabled={busy || players.length < groupCount * 2}>开始选人</Button>
             <span class="text-small text-muted-foreground">
-              {groupCount < 2 ? "至少要分成 2 组才能选人（看「设置 → 赛制」的每组人数）" : "开始前先在概览里调整好种子；之后报名的选手会进入待选名单。"}
+              {players.length < groupCount * 2
+                ? `至少需要 ${groupCount * 2} 名选手才能选人（当前 ${players.length} 人）`
+                : "开始前先在概览里调整好种子；选人开始后报名关闭。"}
             </span>
           </div>
         {:else if open}
@@ -140,7 +142,7 @@
         </div>
       {:else if view.complete && open}
         <p class="rounded-lg bg-emerald-500/10 px-3 py-2 text-small text-emerald-700 dark:text-emerald-300">
-          所有选手都已分组，开赛时按这个分组进行小组赛。之后有人报名，他会进入待选名单，选人接着进行。
+          所有选手都已分组，开赛时按这个分组进行小组赛。
         </p>
       {/if}
 

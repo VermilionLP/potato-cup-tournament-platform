@@ -26,6 +26,7 @@ import {
 } from './swiss.js';
 import { seedingOrder } from './double-elim.js';
 import { groupBracketProblem } from './group-brackets.js';
+import { DRAFT_GROUP_COUNT } from '@potato-cup/shared/group-draft.js';
 
 export const PLAYOFF_FORMATS = ['single_elim', 'double_elim'];
 export const MIN_GROUP_SIZE = 2;
@@ -189,6 +190,38 @@ export function eliminationGroupsBlockedReason(playerCount, { format, groupSize,
   if (total < minPlayoff) {
     return `${playoffFormat === 'double_elim' ? '双败' : '单败'}淘汰赛至少需要 ${minPlayoff} 名晋级选手（当前 ${groups} 组 × ${perGroup} = ${total} 人）`;
   }
+  return null;
+}
+
+/**
+ * Why a 选人仪式 event (always four groups of players ÷ 4) cannot start, or
+ * null. `format`: the group stage (swiss or a bracket per group).
+ */
+export function draftStartBlockedReason(playerCount, { format, rounds, perGroup, playoffFormat }) {
+  const count = Number(playerCount) || 0;
+  const groups = DRAFT_GROUP_COUNT;
+  const smallest = Math.floor(count / groups);
+  const largest = Math.ceil(count / groups);
+  if (smallest < MIN_GROUP_SIZE) return `选人仪式分 ${groups} 组，至少需要 ${groups * MIN_GROUP_SIZE} 名选手（当前 ${count} 人）`;
+  if (!PLAYOFF_FORMATS.includes(playoffFormat)) return '请先选择淘汰赛赛制';
+  const k = Number(perGroup) || 0;
+  if (k < 1) return '请先设置每组晋级人数';
+  if (k > smallest) return `每组晋级 ${k} 人，但最小的组只有 ${smallest} 人`;
+  if (format === 'swiss') {
+    const auto = isAutoRounds(rounds);
+    if (!auto && !parseSwissRounds(rounds)) return '请先设置瑞士轮轮数（1-15）';
+    if (!auto && rounds > roundRobinRounds(smallest)) {
+      return `最小的组只有 ${smallest} 人，最多只能打 ${roundRobinRounds(smallest)} 轮瑞士轮（当前设置 ${rounds} 轮）`;
+    }
+  } else {
+    for (const size of new Set([smallest, largest])) {
+      const problem = groupBracketProblem(format, size, k);
+      if (problem) return `分成 ${groups} 组（每组 ${size} 人）：${problem}`;
+    }
+  }
+  const total = groups * k;
+  const minPlayoff = playoffFormat === 'double_elim' ? 4 : 2;
+  if (total < minPlayoff) return playoffFormat === 'double_elim' ? '双败淘汰赛至少需要 4 名晋级选手' : '单败淘汰赛至少需要 2 名晋级选手';
   return null;
 }
 

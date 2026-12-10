@@ -503,7 +503,7 @@
     {tid}
     playerId={userState.id}
     order={matchOrder}
-    canSignUp={tournament.status === "registration" && !tournament.source_url}
+    canSignUp={tournament.status === "registration" && !tournament.source_url && !(groupDraft && tournament.group_draft)}
     {isRegistered}
     banpick={banpickEnabled && Boolean(data.bpTemplate)}
     {needsIdentity}

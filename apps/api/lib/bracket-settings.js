@@ -26,8 +26,6 @@ export function bracketSettingsProblem({ format, swiss_rounds, playoff_format, s
   const k = Number(advance_per_group);
   if (!Number.isInteger(k) || k < 1 || k > MAX_GROUP_SIZE) return '请设置每组晋级人数（至少 1 人）';
   if (size !== null && k > size) return `每组晋级人数（${k}）不能多于每组人数（${size}）`;
-  // 选人仪式 (group draft): the top seeds pick their groups, so there must be groups.
-  if (group_draft_enabled === true && size === null) return '选人仪式需要设置每组人数（至少分成 2 组）';
   if (format !== 'swiss' && size !== null) return groupBracketProblem(format, size, k) || '';
   return '';
 }
@@ -44,9 +42,10 @@ export function normalizeBracketSettings({ format, loser_advances, grand_final_r
     grand_final_reset: (playoffFormat ? playoffFormat === 'double_elim' : bracketFormat === 'double_elim') && grand_final_reset !== false,
     swiss_rounds: bracketFormat === 'swiss' ? parseSwissRounds(swiss_rounds) : null,
     playoff_format: playoffFormat,
-    swiss_group_size: playoffFormat && Number(swiss_group_size) ? Number(swiss_group_size) : null,
+    // 选人仪式 always plays four groups (size = players ÷ 4), so no size is stored.
+    swiss_group_size: playoffFormat && Number(swiss_group_size) && group_draft_enabled !== true ? Number(swiss_group_size) : null,
     advance_per_group: playoffFormat ? Number(advance_per_group) || null : null,
     // 选人仪式: only for two-stage events with groups.
-    group_draft_enabled: Boolean(playoffFormat && Number(swiss_group_size) && group_draft_enabled === true),
+    group_draft_enabled: Boolean(playoffFormat && group_draft_enabled === true),
   };
 }

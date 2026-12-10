@@ -35,7 +35,9 @@
       })
       .catch(() => {});
   });
-  let blocked = $derived(Boolean(eligibility?.problem));
+  // 选人仪式: sign-ups close once the draft has started.
+  let draftClosed = $derived(Boolean(tournament?.group_draft_enabled && tournament?.group_draft));
+  let blocked = $derived(Boolean(eligibility?.problem) || draftClosed);
 
   let regInput = $state("");
   let selected = $state([]);
@@ -118,7 +120,7 @@
             </Button>
           </div>
         {:else}
-          <Button onclick={() => onregister("")} disabled={blocked} class="w-full font-bold sm:w-auto cursor-pointer">一键快速报名</Button>
+          <Button onclick={() => onregister("")} disabled={blocked} class="w-full font-bold sm:w-auto cursor-pointer">{draftClosed ? "选人仪式已开始，报名已关闭" : "一键快速报名"}</Button>
         {/if}
       {:else}
         <div class="flex items-center gap-3">
@@ -156,7 +158,7 @@
       </p>
     {/if}
 
-    {#if isAdmin}
+    {#if isAdmin && !draftClosed}
       <div class="space-y-2.5">
         <label for="reg-id-input" class="text-small font-semibold text-muted-foreground">管理员手动为群友报名</label>
         <div class="flex gap-2">

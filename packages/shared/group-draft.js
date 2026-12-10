@@ -3,17 +3,25 @@
 // (G = number of groups) captain groups A, B, C, …; they take turns picking
 // from the remaining players in the order A, then the last group back to B
 // (four groups: A → D → C → B), the same order every round, until everyone
-// is in a group. The draft is only a way of forming the groups: an admin
-// starts it during registration (it has nothing to do with the event's
-// start), and the start uses the groups it made. Players who sign up later
-// join the pool and the turns go on; players who leave drop out of their
-// group. The server (apps/api/routes/group-draft.js) and the event page use
+// is in a group. There are always four groups (DRAFT_GROUP_COUNT; the group
+// size is the number of players ÷ 4). The draft is only a way of forming
+// the groups: an admin starts it during registration (it has nothing to do
+// with the event's start), sign-ups close when it starts, and the start
+// uses the groups it made. Players who leave drop out of their group. The server (apps/api/routes/group-draft.js) and the event page use
 // these functions, so both agree on whose turn it is.
 //
 // The record, stored in tournaments.group_draft:
 //   { rev, captains: [playerId per group, A first], picks: [{ player, group, by, at }],
 //     started_at }
 // `by` is the captain's id, or 'admin' when an admin picked for them.
+
+/** 选人仪式 events always play in four groups (group size = players ÷ 4). */
+export const DRAFT_GROUP_COUNT = 4;
+
+/** Group size of a drafted event with `playerCount` players (the larger groups). */
+export function draftGroupSize(playerCount) {
+  return Math.ceil((Number(playerCount) || 0) / DRAFT_GROUP_COUNT);
+}
 
 /** The pick order of G groups as group numbers (1 = A): [1, G, G-1, …, 2]. */
 export function draftOrder(groupCount) {

@@ -37,7 +37,7 @@ test("format points per format", () => {
   assert.ok(two.points[0].includes("每组 8 人") && two.points[0].includes("前 2 名"));
   assert.ok(two.points[0].includes("蛇形"));
   const drafted = eventGuide({ ...base, format: "swiss", playoff_format: "single_elim", swiss_group_size: 8, advance_per_group: 2, group_draft_enabled: true }).format;
-  assert.ok(drafted.points[0].includes("选人仪式分组"));
+  assert.ok(drafted.points[0].includes("选人仪式分 4 组"));
   assert.ok(drafted.points[1].includes("A→D→C→B"));
   assert.ok(eventGuide({ ...base, loser_advances: 1 }).format.points[0].includes("特殊玩法"));
 });

@@ -25,8 +25,7 @@ test("the page's view: groups, pool, turn, and the start waits for it", () => {
   const done = { ...draft, picks: [...draft.picks, { player: "p4", group: 1 }, { player: "p5", group: 2 }] };
   assert.equal(draftStartMessage(event({ group_draft: done })), null);
   assert.equal(draftView(event({ group_draft: done })).turn, null);
-  assert.match(
-    startBlockedMessage("swiss", 3, null, { groupSize: 4, perGroup: 1, playoffFormat: "single_elim", groupDraft: true }),
-    /至少要分成 2 组/,
-  );
+  const drafted = { groupSize: null, perGroup: 1, playoffFormat: "single_elim", groupDraft: true };
+  assert.match(startBlockedMessage("swiss", 7, null, drafted), /至少需要 8 名选手/);
+  assert.equal(startBlockedMessage("swiss", 8, null, drafted), null);
 });

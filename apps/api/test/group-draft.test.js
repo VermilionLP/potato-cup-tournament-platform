@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  draftAct, draftAssignment, draftComplete, draftGroups, draftOrder, draftPool, draftPrune, draftTurn, newDraft,
+  DRAFT_GROUP_COUNT, draftAct, draftAssignment, draftGroupSize, draftComplete, draftGroups, draftOrder, draftPool, draftPrune, draftTurn, newDraft,
 } from '@potato-cup/shared/group-draft.js';
 import { draftStartProblem } from '../repositories/group-draft-repo.js';
 import { bracketSettingsProblem } from '../lib/bracket-settings.js';
@@ -9,6 +9,12 @@ import { startBlockedReason } from '../lib/tournament-config.js';
 
 const ids = (n) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
 const admin = { admin: true };
+
+test('drafted events play in four groups of players ÷ 4', () => {
+  assert.equal(DRAFT_GROUP_COUNT, 4);
+  assert.equal(draftGroupSize(16), 4);
+  assert.equal(draftGroupSize(18), 5);
+});
 
 test('the pick order is A, then the last group back to B, every round', () => {
   assert.deepEqual(draftOrder(4), [1, 4, 3, 2]);
@@ -81,7 +87,12 @@ test('the start waits for the draft', () => {
   assert.equal(draftStartProblem({ ...t, group_draft: done }, ids(4)), null);
   assert.match(draftStartProblem({ ...t, group_draft: done }, ['p2', 'p3', 'p4']), /重新开始选人/);
   assert.equal(draftStartProblem({ group_draft_enabled: false }, ids(4)), null);
-  assert.match(startBlockedReason('swiss', 4, null, { groupSize: 4, perGroup: 1, playoffFormat: 'single_elim', groupDraft: true }), /至少要分成 2 组/);
-  assert.equal(startBlockedReason('swiss', 8, null, { groupSize: 4, perGroup: 1, playoffFormat: 'single_elim', groupDraft: true }), null);
-  assert.equal(bracketSettingsProblem({ format: 'swiss', playoff_format: 'single_elim', swiss_group_size: 4, advance_per_group: 2, group_draft_enabled: true }), '');
+  // Always four groups of players ÷ 4.
+  const drafted = { groupSize: null, perGroup: 2, playoffFormat: 'single_elim', groupDraft: true };
+  assert.match(startBlockedReason('swiss', 7, null, drafted), /至少需要 8 名选手/);
+  assert.equal(startBlockedReason('swiss', 8, null, drafted), null);
+  assert.match(startBlockedReason('swiss', 8, null, { ...drafted, perGroup: 3 }), /最小的组只有 2 人/);
+  assert.match(startBlockedReason('swiss', 9, 3, drafted), /最多只能打 1 轮/);
+  assert.equal(startBlockedReason('double_elim', 16, null, drafted), null);
+  assert.equal(bracketSettingsProblem({ format: 'swiss', playoff_format: 'single_elim', advance_per_group: 2, group_draft_enabled: true }), '');
 });

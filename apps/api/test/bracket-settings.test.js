@@ -26,9 +26,10 @@ test('stored values: options only where the format has them', () => {
   assert.deepEqual(normalizeBracketSettings({ format: 'swiss', playoff_format: 'double_elim', swiss_group_size: 4, advance_per_group: 2 }), {
     format: 'swiss', loser_advances: 0, grand_final_reset: true, swiss_rounds: null, playoff_format: 'double_elim', swiss_group_size: 4, advance_per_group: 2, group_draft_enabled: false,
   });
-  // 选人仪式 needs groups.
-  assert.equal(normalizeBracketSettings({ format: 'swiss', playoff_format: 'single_elim', swiss_group_size: 4, advance_per_group: 2, group_draft_enabled: true }).group_draft_enabled, true);
-  assert.equal(normalizeBracketSettings({ format: 'swiss', playoff_format: 'single_elim', advance_per_group: 2, group_draft_enabled: true }).group_draft_enabled, false);
+  // 选人仪式: two-stage only; always four groups, so no group size is stored.
+  const drafted = normalizeBracketSettings({ format: 'swiss', playoff_format: 'single_elim', swiss_group_size: 4, advance_per_group: 2, group_draft_enabled: true });
+  assert.equal(drafted.group_draft_enabled, true);
+  assert.equal(drafted.swiss_group_size, null);
   assert.equal(normalizeBracketSettings({ format: 'swiss', group_draft_enabled: true }).group_draft_enabled, false);
-  assert.match(bracketSettingsProblem({ format: 'swiss', playoff_format: 'single_elim', advance_per_group: 2, group_draft_enabled: true }), /选人仪式/);
+  assert.equal(bracketSettingsProblem({ format: 'swiss', playoff_format: 'single_elim', advance_per_group: 2, group_draft_enabled: true }), '');
 });

@@ -129,7 +129,7 @@ export const usesSwissRounds = (form) => form.format === "swiss" || (isTwoStage(
 
 /** Group size the automatic Swiss round count is based on (single stage: everyone). */
 export function autoRoundsBasis(form) {
-  return isTwoStage(form) && Number(form.groupSize) >= 2 ? Number(form.groupSize) : null;
+  return isTwoStage(form) && !form.groupDraft && Number(form.groupSize) >= 2 ? Number(form.groupSize) : null;
 }
 
 /** Event ID made from the name: lower-case letters and digits. */
@@ -173,8 +173,8 @@ export function stepSummary(form, id) {
   if (id === "group") {
     const format = { swiss: "瑞士轮", single_elim: "单败", double_elim: "双败" }[form.groupFormat] || form.groupFormat;
     const size = groupSizeValue(form);
-    const text = `${format} · ${size ? `每组 ${size} 人` : "不分组"} · 前 ${form.advancePerGroup} 晋级`;
-    return size && form.groupDraft ? `${text} · 选人仪式分组` : text;
+    if (form.groupDraft) return `${format} · 选人仪式分 4 组 · 前 ${form.advancePerGroup} 晋级`;
+    return `${format} · ${size ? `每组 ${size} 人` : "不分组"} · 前 ${form.advancePerGroup} 晋级`;
   }
   if (id === "playoff") return form.playoffFormat === "double_elim" ? "双败淘汰" : "单败淘汰";
   if (id === "rules") {
@@ -205,19 +205,23 @@ const groupSizeValue = (form) => (form.groupSize === "" || form.groupSize === nu
 
 /** Live check of an elimination group set-up (the server checks again at start). */
 export function groupProblem(form) {
-  return isTwoStage(form) && form.groupFormat !== "swiss" && Number(form.groupSize) >= 2
+  return isTwoStage(form) && !form.groupDraft && form.groupFormat !== "swiss" && Number(form.groupSize) >= 2
     ? groupBracketProblem(form.groupFormat, Number(form.groupSize), Number(form.advancePerGroup))
     : null;
 }
 
 function groupSetupError(form, emptySizeHint = "") {
   const size = groupSizeValue(form);
+  // 选人仪式: always four groups (players ÷ 4), no size to set.
+  if (form.groupDraft) {
+    const k = Number(form.advancePerGroup);
+    return !Number.isInteger(k) || k < 1 ? "请设置每组晋级人数（至少 1 人）" : "";
+  }
   if (form.groupFormat !== "swiss" && size === null) return "淘汰制小组需要设置每组人数";
   if (size !== null && (!Number.isInteger(size) || size < 2 || size > 64)) return `每组人数必须在 2 至 64 之间${emptySizeHint}`;
   const k = Number(form.advancePerGroup);
   if (!Number.isInteger(k) || k < 1) return "请设置每组晋级人数（至少 1 人）";
   if (size !== null && k > size) return "每组晋级人数不能多于每组人数";
-  if (form.groupDraft && size === null) return "选人仪式需要设置每组人数（至少分成 2 组）";
   return groupProblem(form) || "";
 }
 
@@ -250,7 +254,8 @@ export function groupPreview(form) {
   const size = Number(form.groupSize) || 0;
   const k = Number(form.advancePerGroup) || 0;
   if (n < 2 || k < 1) return null;
-  const groups = size >= 2 ? Math.max(1, Math.ceil(n / size)) : 1;
+  // 选人仪式: always four groups.
+  const groups = form.groupDraft ? 4 : size >= 2 ? Math.max(1, Math.ceil(n / size)) : 1;
   const qualifiers = groups * k;
   const bracket = 2 ** Math.ceil(Math.log2(Math.max(2, qualifiers)));
   return {
@@ -282,9 +287,9 @@ export function bracketFields(form) {
     grand_final_reset: (twoStage ? form.playoffFormat === "double_elim" : form.format === "double_elim") ? form.grandFinalReset : false,
     swiss_rounds: manualRounds ? Number(form.swissRounds) : null,
     playoff_format: twoStage ? form.playoffFormat : null,
-    swiss_group_size: twoStage ? groupSizeValue(form) : null,
+    swiss_group_size: twoStage && !form.groupDraft ? groupSizeValue(form) : null,
     advance_per_group: twoStage ? Number(form.advancePerGroup) : null,
-    group_draft_enabled: twoStage && groupSizeValue(form) !== null && Boolean(form.groupDraft),
+    group_draft_enabled: twoStage && Boolean(form.groupDraft),
   };
 }
 

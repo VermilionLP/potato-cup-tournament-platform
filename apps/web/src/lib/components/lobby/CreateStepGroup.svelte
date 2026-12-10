@@ -29,9 +29,18 @@
       {/if}
     </p>
   </div>
+  <ToggleCard
+    bind:checked={form.groupDraft}
+    icon={UsersIcon}
+    title="选人仪式分组"
+    description="不按种子蛇形分组，固定分 4 组（每组人数 = 参赛人数 ÷ 4）：种子排名前 4 位各当一组的种子，在报名阶段按 A→D→C→B 的顺序轮流从其余选手中选人组成自己的小组。选人开始后报名关闭。"
+  />
   <div class="grid grid-cols-2 gap-3">
     <label class="space-y-1.5" for="new-group-size">
       <span class="block text-xs text-foreground/80">每组人数</span>
+      {#if form.groupDraft}
+        <span class="flex h-8 items-center text-small text-muted-foreground">参赛人数 ÷ 4</span>
+      {:else}
       <input
         id="new-group-size"
         type="number"
@@ -41,6 +50,7 @@
         bind:value={form.groupSize}
         class="field w-24 text-center"
       />
+      {/if}
     </label>
     <label class="space-y-1.5" for="new-advance">
       <span class="block text-xs text-foreground/80">每组晋级</span>
@@ -61,12 +71,6 @@
       若报满 {preview.players} 人：分 {preview.groups} 组（每组 {preview.smallest === preview.largest ? preview.smallest : `${preview.smallest}–${preview.largest}`} 人），共 <b>{preview.qualifiers}</b> 人进入淘汰赛。
     </p>
   {/if}
-  <ToggleCard
-    bind:checked={form.groupDraft}
-    icon={UsersIcon}
-    title="选人仪式分组"
-    description="不按种子蛇形分组：种子排名前几位（每组一位）各当一组的种子，在报名阶段轮流从其余选手中选人组成自己的小组（每轮都是 A 先选，然后从最后一组倒回 B，4 组即 A→D→C→B）。需要设置每组人数。"
-  />
   {#if form.groupFormat === "swiss"}
     <SwissRoundsPicker bind:form />
   {:else}
