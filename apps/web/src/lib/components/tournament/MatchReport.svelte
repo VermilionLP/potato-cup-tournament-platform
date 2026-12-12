@@ -9,7 +9,7 @@
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
-  import { initialBanPick, newerRecord } from "#lib/banpick.js";
+  import { groupVehicles, initialBanPick, matchRules, newerRecord } from "#lib/banpick.js";
   import { canCorrectResult } from "#lib/tournament.js";
   import { correctionWarning, hasDependentMatchPlayed, recordedResultLabel, resultMessage } from "#lib/event-view.js";
   import { lazy } from "#lib/lazy.js";
@@ -83,12 +83,15 @@
 
   let liveRow = $derived(selectedMatch ? tournament?.matches?.find((m) => m.id === selectedMatch.id) || selectedMatch : null);
   let bpRecord = $derived(newerRecord(liveRow?.banpick, bpAnswer));
-  let bpState = $derived(bpRecord?.state || initialBanPick(bpTemplate?.rules));
   // Only the vehicles both players have spaded are kept: as the server fixed it
   // when Ban / Pick started, or (before) as it will.
   let bpExcluded = $derived(
     bpRecord?.excluded ??
       spadedExcluded(bpTemplate?.vehicles || [], bpSpaded?.[liveRow?.player1_id]?.has ?? null, bpSpaded?.[liveRow?.player2_id]?.has ?? null),
+  );
+  // Before the server has one: the start it will make (no bans when few groups are left).
+  let bpState = $derived(
+    bpRecord?.state || initialBanPick(matchRules(bpTemplate?.rules, groupVehicles(withoutExcluded(bpTemplate?.vehicles || [], bpExcluded)))),
   );
   let bpRemote = $derived({
     record: bpRecord,

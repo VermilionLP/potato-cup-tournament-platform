@@ -6,7 +6,7 @@ import { afterResult, notifyBanTurn, recordScore, recordWalkover } from '../lib/
 import {
   confirmReport, disputeReport, rejectGroupEditDuringPlayoffs as frozenGroup, requireOpenMatch as openMatch, submitReport,
 } from '../lib/player-reports.js';
-import { act, emptyRecord, groupVehicles } from '@potato-cup/shared/banpick.js';
+import { act, emptyRecord, groupVehicles, matchRules } from '@potato-cup/shared/banpick.js';
 import { withoutExcluded } from '@potato-cup/shared/spaded.js';
 import { matchExcluded } from '../lib/statshark.js';
 import { withUnits } from '../lib/wt-unit-index.js';
@@ -108,16 +108,21 @@ export default async function matchesRoutes(fastify) {
     const out = await inTransaction(fastify.db, async (client) => {
       const row = (await client.query('SELECT banpick FROM axsuck.matches WHERE id = $1 FOR UPDATE', [match.id])).rows[0];
       const fresh = !row?.banpick?.state;
-      const record = fresh ? emptyRecord(rules) : row.banpick;
-      if (rev !== null && rev !== undefined && Number(rev) !== record.rev) return { conflict: true, record };
+      if (rev !== null && rev !== undefined && Number(rev) !== (fresh ? 0 : row.banpick.rev)) {
+        return { conflict: true, record: fresh ? emptyRecord(rules) : row.banpick };
+      }
       const pool = withUnits(template).vehicles || [];
       const excluded = fresh || action === 'reset'
         ? await matchExcluded(client, req.params.id, pool, match.player1_id, match.player2_id)
-        : record.excluded || [];
+        : row.banpick.excluded || [];
+      // With unit ids, as the pages have them (copies are matched by them too).
+      const grouped = groupVehicles(withoutExcluded(pool, excluded));
+      // No bans when few groups are left (the template's skipBansAt).
+      const rulesNow = matchRules(rules, grouped);
+      const record = fresh ? emptyRecord(rulesNow) : row.banpick;
       const result = act(record, { action, group, vehicle }, {
-        // With unit ids, as the pages have them (copies are matched by them too).
-        grouped: groupVehicles(withoutExcluded(pool, excluded)),
-        rules,
+        grouped,
+        rules: rulesNow,
         who: { admin, side },
         by,
       });

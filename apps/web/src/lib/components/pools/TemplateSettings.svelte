@@ -80,6 +80,18 @@
           <span class="text-muted-foreground">组</span>
         </div>
       </div>
+      {#if current.rules.bansPerPlayer > 0}
+        <label class="flex items-center justify-between gap-3 text-xs" title="按双方 Statshark 黑桃筛选之后的大组数算；0 = 总是禁用">
+          <span>
+            <span class="block font-semibold text-foreground">大组少时跳过禁用</span>
+            <span class="text-small text-muted-foreground">黑桃筛选后可用大组 ≤ 这个数时直接抽取，0 = 不跳过</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-muted-foreground">
+            <input class="{fieldInput} w-16 text-center num" type="number" min="0" max="10" value={current.rules.skipBansAt ?? 3} oninput={(e) => onrule("skipBansAt", Math.max(0, Math.min(10, Math.round(Number(e.currentTarget.value)) || 0)))} />
+            组
+          </span>
+        </label>
+      {/if}
       <label class="flex cursor-pointer items-center justify-between gap-3 text-xs">
         <span>
           <span class="block font-semibold text-foreground">抽完大组再抽具体载具</span>

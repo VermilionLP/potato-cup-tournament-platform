@@ -3,7 +3,7 @@
   // the match panel to try bans and draws (nothing is saved), and the groups
   // with their size, BR range and nations. Starts over when the template,
   // its rules or its vehicles change.
-  import { initialBanPick } from "#lib/banpick.js";
+  import { groupVehicles, initialBanPick, matchRules } from "#lib/banpick.js";
   import { groupSummary, previewVehicles } from "#lib/vehicle-pools.js";
   import BanPickPanel from "#lib/components/BanPickPanel.svelte";
 
@@ -15,7 +15,7 @@
   let bp = $state(initialBanPick());
   $effect(() => {
     previewKey;
-    bp = initialBanPick(current?.rules);
+    bp = initialBanPick(matchRules(current?.rules, groupVehicles(preview)));
   });
   const brRange = (g) => (g.brMin === null ? "—" : g.brMin === g.brMax ? g.brMin.toFixed(1) : `${g.brMin.toFixed(1)}–${g.brMax.toFixed(1)}`);
 </script>
