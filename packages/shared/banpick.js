@@ -108,7 +108,8 @@ export function groupVehicles(vehicles = []) {
 }
 
 export function initialBanPick(rules) {
-  const r = normalizeRules(rules);
+  // matchRules' bansSkipped is kept (normalizeRules drops it).
+  const r = Number.isInteger(rules?.bansSkipped) ? { ...normalizeRules(rules), bansSkipped: rules.bansSkipped } : normalizeRules(rules);
   return {
     rules: r,
     phase: r.bansPerPlayer > 0 ? 'ban' : 'drawGroup',

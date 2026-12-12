@@ -144,6 +144,8 @@ test('few groups after the spaded filter: no bans, straight to the draw', () => 
   assert.equal(bansSkippedLabel(r), '只剩 3 个大组，跳过禁用');
   const record = emptyRecord(r);
   assert.equal(record.state.phase, 'drawGroup');
+  assert.equal(record.state.rules.bansSkipped, 3);
+  assert.equal(bansSkippedLabel(record.state.rules), '只剩 3 个大组，跳过禁用');
   assert.ok(act(record, { action: 'ban', group: 'GA' }, { grouped, rules: r, ...A }).error);
   assert.equal(act(record, { action: 'ban', group: 'GA' }, { grouped, rules: r, ...ADMIN }).error, '现在不能进行这个操作');
   let rec = act(record, { action: 'drawGroup' }, { grouped, rules: r, rand: first, ...A }).record;
@@ -152,8 +154,10 @@ test('few groups after the spaded filter: no bans, straight to the draw', () => 
   rec = act(rec, { action: 'undo' }, { grouped, rules: r, ...ADMIN }).record;
   assert.equal(rec.state.phase, 'drawGroup');
   // A reset starts from the rules it is given.
+  assert.equal(rec.state.rules.bansSkipped, 3);
   rec = act(rec, { action: 'reset' }, { grouped, rules: r, ...ADMIN }).record;
   assert.equal(rec.state.phase, 'drawGroup');
+  assert.equal(rec.state.rules.bansSkipped, 3);
 
   // More groups than the threshold, the setting off, or no bans anyway: unchanged.
   const four = groupVehicles([...grouped.flatMap((g) => g.vehicles.map((v) => ({ ...v, group: g.group }))), { group: 'GD', name: 'd1' }]);
