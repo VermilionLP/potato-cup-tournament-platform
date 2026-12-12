@@ -15,7 +15,7 @@
   import { withoutExcluded } from "@potato-cup/shared/spaded.js";
   import { untrack } from "svelte";
   import { fade } from "svelte/transition";
-  import { availableGroups, availableVehicles, bansOf, effectiveLog, groupVehicles, initialBanPick, removedNames } from "#lib/banpick.js";
+  import { availableGroups, availableVehicles, bansOf, effectiveLog, groupVehicles, initialBanPick, matchRules, removedNames } from "#lib/banpick.js";
   import { matchStageLabels, tierEnglish } from "#lib/overlay.js";
   import { slotImage, slotImageDirect, unitImage, unitImageDirect } from "#lib/wt-units.js";
   import { loadVehicleSpecs, specCards } from "#lib/vehicle-specs.js";
@@ -29,7 +29,7 @@
   let record = $derived(activeMatch?.banpick?.state ? activeMatch.banpick : null);
   // Only the vehicles both players have spaded (fixed when Ban / Pick started).
   let grouped = $derived(groupVehicles(withoutExcluded(pool?.vehicles || [], record?.excluded || [])));
-  let bp = $derived(record?.state || initialBanPick(pool?.rules));
+  let bp = $derived(record?.state || initialBanPick(matchRules(pool?.rules, grouped)));
   let removed = $derived(removedNames(bp, grouped)); // removed vehicles and copies of removed / banned ones
   let rules = $derived(bp.rules);
   let log = $derived(effectiveLog(record?.log || []));

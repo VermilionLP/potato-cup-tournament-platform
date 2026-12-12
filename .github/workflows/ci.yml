@@ -27,6 +27,9 @@ jobs:
   smoke:
     # Pinned: Playwright's browsers support only some Ubuntu releases.
     runs-on: ubuntu-24.04
+    # A browser test that fails before closing its browser keeps node waiting
+    # (the job ran for hours once); a normal run takes about 3 minutes.
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16

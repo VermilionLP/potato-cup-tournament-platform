@@ -14,7 +14,7 @@
   //   keeps the log, and the page passes the new state back in as `bp`.
   //   Buttons the viewer may not use (mayAct) are hidden or disabled, so
   //   other people can watch.
-  import { banTurn, groupVehicles, initialBanPick, localAct, mayAct, rulesSummary } from "#lib/banpick.js";
+  import { banTurn, bansSkippedLabel, groupVehicles, initialBanPick, localAct, mayAct, rulesSummary } from "#lib/banpick.js";
   import BanPickSide from "./banpick/BanPickSide.svelte";
   import BanPickDrawStrip from "./banpick/BanPickDrawStrip.svelte";
   import BanPickGuide from "./banpick/BanPickGuide.svelte";
@@ -97,7 +97,7 @@
   <!-- Vehicle groups -->
   <div class="flex items-center justify-between gap-2 text-small text-muted-foreground">
     <span>
-      {poolName ? `${poolName} · ` : ""}{grouped.length} 个大组 · {vehicleCount} 架 · {rulesSummary(rules)}
+      {poolName ? `${poolName} · ` : ""}{grouped.length} 个大组 · {vehicleCount} 架 · {bansSkippedLabel(rules) || rulesSummary(rules)}
     </span>
     <span class="flex shrink-0 items-center gap-1">
       {#if can("undo")}

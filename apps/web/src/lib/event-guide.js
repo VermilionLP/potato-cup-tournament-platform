@@ -183,12 +183,15 @@ function banpickPoints(rules) {
     r.bansPerPlayer
       ? `禁用：A、B 轮流各禁 ${r.bansPerPlayer} 个大组，A 方先禁；不想禁用可以空过。`
       : "本场不禁用，直接抽取。",
+    r.bansPerPlayer && r.skipBansAt
+      ? `只保留双方都有黑桃的载具后，如果只剩 ${r.skipBansAt} 个大组或更少，就跳过禁用，直接抽取。`
+      : "",
     `抽大组：从剩下的大组里随机抽一个。${groupRemovals(r.groupRerolls)}`,
     r.drawVehicle
       ? `抽载具：在抽到的大组里随机抽一辆。${vehicleRemovals(r.vehicleRerolls)}`
       : "抽到大组即结束：本场在该组内任选载具。",
     "最后点「确认抽取结果」锁定，直播画面会同步显示。锁定后不能再改，有问题请找管理员。",
-  ];
+  ].filter(Boolean);
 }
 
 /** Score reports, disputes and walkovers. */

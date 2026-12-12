@@ -159,6 +159,7 @@ test("rules are normalized like the server does", async () => {
   assert.deepEqual(normalizeRules(), DEFAULT_BP_RULES);
   assert.equal(normalizeRules({ groupRerolls: "" }).groupRerolls, null);
   assert.equal(normalizeRules({ groupRerolls: "2" }).groupRerolls, 2);
-  assert.equal(rulesSummary(), "每人禁 1 组 · 大组可不限次移出 · 载具可不限次移出");
-  assert.equal(rulesSummary({ bansPerPlayer: 2, groupRerolls: 1, drawVehicle: false }), "每人禁 2 组 · 大组可移出 1 次 · 抽到大组即结束");
+  assert.equal(rulesSummary(), "每人禁 1 组 · 大组 ≤ 3 个时跳过禁用 · 大组可不限次移出 · 载具可不限次移出");
+  assert.equal(rulesSummary({ bansPerPlayer: 2, groupRerolls: 1, drawVehicle: false, skipBansAt: 0 }), "每人禁 2 组 · 大组可移出 1 次 · 抽到大组即结束");
+  assert.equal(rulesSummary({ bansPerPlayer: 0 }), "不禁用 · 大组可不限次移出 · 载具可不限次移出");
 });

@@ -28,9 +28,16 @@
 //   groupRerolls    drawn groups that may be removed (null = no limit)
 //   vehicleRerolls  drawn vehicles that may be removed (null = no limit)
 //   drawVehicle     false: the drawn group is the result
+//   skipBansAt      no bans when a match has this many vehicle groups or
+//                   fewer (after the Statshark spaded filter); 0 = always ban
+//
+// A match plays by matchRules(): the template's rules, with the bans
+// dropped (bansPerPlayer 0, bansSkipped = the group count) when skipBansAt
+// applies. They are kept in the match's state, so undo and the pages follow
+// them; a reset works them out again.
 import { vehicleFamilies } from './spaded.js';
 
-export const DEFAULT_RULES = { bansPerPlayer: 1, groupRerolls: null, vehicleRerolls: null, drawVehicle: true };
+export const DEFAULT_RULES = { bansPerPlayer: 1, groupRerolls: null, vehicleRerolls: null, drawVehicle: true, skipBansAt: 3 };
 export const ACTIONS = ['ban', 'pass', 'drawGroup', 'removeGroup', 'confirmGroup', 'backToGroups', 'drawVehicle', 'removeVehicle', 'confirm', 'undo', 'reset'];
 export const MAX_LOG = 300;
 
@@ -49,7 +56,26 @@ export function normalizeRules(raw = {}) {
     groupRerolls: limit(r.groupRerolls),
     vehicleRerolls: limit(r.vehicleRerolls),
     drawVehicle: r.drawVehicle === undefined ? DEFAULT_RULES.drawVehicle : Boolean(r.drawVehicle),
+    skipBansAt: clampInt(r.skipBansAt, 0, 10) ?? DEFAULT_RULES.skipBansAt,
   };
+}
+
+/**
+ * The rules one match plays by, given its groups (groupVehicles of the pool
+ * after the spaded filter): with `skipBansAt` groups or fewer there are no
+ * bans, and `bansSkipped` says how many groups there were.
+ */
+export function matchRules(raw, grouped = []) {
+  const r = normalizeRules(raw);
+  const groups = grouped.filter((g) => g.vehicles?.length).length;
+  if (r.bansPerPlayer > 0 && r.skipBansAt > 0 && groups <= r.skipBansAt) return { ...r, bansPerPlayer: 0, bansSkipped: groups };
+  return r;
+}
+
+/** Why a match has no bans although its template has them: "只剩 3 个大组，跳过禁用", or "". */
+export function bansSkippedLabel(rules) {
+  const n = rules?.bansSkipped;
+  return Number.isInteger(n) ? `只剩 ${n} 个大组，跳过禁用` : '';
 }
 
 /** Rules as a short line: "每人禁 1 组 · 大组可移出 2 次 · 载具可不限次移出". */
@@ -58,9 +84,10 @@ export function rulesSummary(raw) {
   const removals = (what, n) => (n === null ? `${what}可不限次移出` : n === 0 ? `${what}不可移出` : `${what}可移出 ${n} 次`);
   return [
     r.bansPerPlayer ? `每人禁 ${r.bansPerPlayer} 组` : '不禁用',
+    r.bansPerPlayer && r.skipBansAt ? `大组 ≤ ${r.skipBansAt} 个时跳过禁用` : '',
     removals('大组', r.groupRerolls),
     r.drawVehicle ? removals('载具', r.vehicleRerolls) : '抽到大组即结束',
-  ].join(' · ');
+  ].filter(Boolean).join(' · ');
 }
 
 /**
@@ -81,7 +108,8 @@ export function groupVehicles(vehicles = []) {
 }
 
 export function initialBanPick(rules) {
-  const r = normalizeRules(rules);
+  // matchRules' bansSkipped is kept (normalizeRules drops it).
+  const r = Number.isInteger(rules?.bansSkipped) ? { ...normalizeRules(rules), bansSkipped: rules.bansSkipped } : normalizeRules(rules);
   return {
     rules: r,
     phase: r.bansPerPlayer > 0 ? 'ban' : 'drawGroup',

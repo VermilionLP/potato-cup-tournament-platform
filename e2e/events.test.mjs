@@ -803,7 +803,7 @@ test('a live score during the match: shown on the bracket, cleared by the result
 test('Ban / Pick runs on the server: turns, undo, a draw seen by the other player, the overlay scene', async () => {
   const vehicles = [];
   for (const g of ['GA', 'GB', 'GC']) for (let i = 1; i <= 2; i += 1) vehicles.push({ name: `${g}-${i}`, group: g, nation: 'USA', br: 5, type: 'fighter' });
-  const pool = await api('POST', '/vehicle-pools', { name: 'E2E BP', event_type: 'prop', game_modes: [], rules: { bansPerPlayer: 1 }, sort_order: 900, vehicles });
+  const pool = await api('POST', '/vehicle-pools', { name: 'E2E BP', event_type: 'prop', game_modes: [], rules: { bansPerPlayer: 1, skipBansAt: 0 }, sort_order: 900, vehicles });
   const players = [];
   for (let i = 0; i < 4; i += 1) players.push(await makePlayer('bp'));
   const id = await makeEvent({ players, start: true, template: pool.id });
@@ -868,6 +868,30 @@ test('Ban / Pick runs on the server: turns, undo, a draw seen by the other playe
     throw e;
   } finally {
     await browser.close();
+    await api('DELETE', `/vehicle-pools/${pool.id}`).catch(() => {});
+  }
+});
+
+test('Ban / Pick skips the bans when the match has few vehicle groups', async () => {
+  const vehicles = [];
+  for (const g of ['GA', 'GB', 'GC']) vehicles.push({ name: `${g}-skip`, group: g, nation: 'USA', br: 5, type: 'fighter' });
+  const pool = await api('POST', '/vehicle-pools', { name: 'E2E BP skip', event_type: 'prop', game_modes: [], rules: { bansPerPlayer: 1, skipBansAt: 3 }, sort_order: 901, vehicles });
+  try {
+    const players = [];
+    for (let i = 0; i < 2; i += 1) players.push(await makePlayer('bs'));
+    const id = await makeEvent({ players, start: true, template: pool.id });
+    const match = (await api('GET', `/tournaments/${id}`)).matches.find((m) => m.player1_id && m.player2_id && m.status === 'pending');
+    const res = await fetch(`${BASE}/api/tournaments/${id}/matches/${match.id}/banpick`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-player-id': match.player1_id },
+      body: JSON.stringify({ action: 'drawGroup' }),
+    });
+    const body = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(body));
+    assert.equal(body.banpick.state.rules.bansPerPlayer, 0);
+    assert.equal(body.banpick.state.rules.bansSkipped, 3);
+    assert.ok(['GA', 'GB', 'GC'].includes(body.banpick.state.group));
+  } finally {
     await api('DELETE', `/vehicle-pools/${pool.id}`).catch(() => {});
   }
 });
