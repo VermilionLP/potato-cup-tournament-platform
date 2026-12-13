@@ -159,13 +159,22 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
 
   onMount(() => {
     if (userState.id) {
-      // Ask who this device is before anything else uses the stored id: a rename
-      // changes the id but not the key.
-      userState.whoami().catch(() => {});
-      API.touchPlayer(userState.id).catch((e) => {
-        console.warn("touch player failed:", e);
-      });
-      checkProfileCompleteness(userState.id);
+      // Order matters: a rename changes the id but not the key, and a session that
+      // predates the key has neither. Resolve the server's id first, then adopt the
+      // key it answers with, and only then let anything else use the stored name.
+      (async () => {
+        await userState.whoami().catch(() => {});
+        const current = userState.id;
+        if (!current) return;
+        try {
+          const player = await API.touchPlayer(current);
+          if (player?.player_key) userState.setPlayerKey(player.player_key);
+          if (player?.id && player.id !== current) userState.setId(player.id);
+        } catch (e) {
+          console.warn("touch player failed:", e);
+        }
+        checkProfileCompleteness(userState.id);
+      })();
     }
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker

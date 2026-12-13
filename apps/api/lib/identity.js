@@ -1,22 +1,47 @@
 /**
  * Resolve which player a write should act on.
  *
- * A device stores its player_key and a display name. Once an organizer renames
- * that player, the stored name is stale: a write that trusted it would create a
- * second player under the old name (that is exactly what happened when Buqun was
- * renamed while another browser still held the old name). The key is the identity,
- * so when the header resolves to a player, that player wins.
+ * Two things can be stale on a device: the display name (an organizer renamed the
+ * player) and the player_key (sessions that predate it, or whose key never got
+ * stored). A write that trusted either would create a second player under the old
+ * name - exactly what happened when Buqun was renamed while another browser still
+ * held the old name.
+ *
+ * Order of authority: the key if it resolves; then the rename history of the given
+ * name; then the given name itself.
  */
 export async function resolvePlayerId(fastify, req, rawId) {
+  const given = String(rawId || '').trim();
   const header = req.headers['x-player-key'];
-  if (!header) return String(rawId || '').trim();
-  try {
-    const repo = fastify.playerRepo;
-    if (!repo?.byKey) return String(rawId || '').trim();
-    const player = await repo.byKey(decodeURIComponent(String(header)));
-    if (player?.id) return player.id;
-  } catch (_) {
-    // A malformed key must not block the request; fall through to the given id.
+  if (header) {
+    try {
+      const player = await fastify.playerRepo?.byKey?.(decodeURIComponent(String(header)));
+      if (player?.id) return player.id;
+    } catch (_) {
+      // A malformed key must not block the request.
+    }
   }
-  return String(rawId || '').trim();
+  return followRenames(fastify, given);
+}
+
+/** Walk the rename history so an old name lands on the current one. */
+export async function followRenames(fastify, id) {
+  let current = String(id || '').trim();
+  for (let hop = 0; hop < 10 && current; hop += 1) {
+    const res = await fastify.db.query('SELECT new_id FROM axsuck.player_renames WHERE old_id = $1', [current]);
+    const next = res.rows[0]?.new_id;
+    if (!next || next === current) break;
+    current = next;
+  }
+  return current;
+}
+
+/** Record a rename and keep existing chains flat (A→B, then B→C makes A→C). */
+export async function rememberRename(client, oldId, newId) {
+  await client.query('UPDATE axsuck.player_renames SET new_id = $2 WHERE new_id = $1', [oldId, newId]);
+  await client.query(
+    `INSERT INTO axsuck.player_renames (old_id, new_id) VALUES ($1, $2)
+     ON CONFLICT (old_id) DO UPDATE SET new_id = EXCLUDED.new_id, renamed_at = NOW()`,
+    [oldId, newId],
+  );
 }

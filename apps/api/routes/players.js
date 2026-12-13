@@ -10,7 +10,7 @@ import {
 } from '../lib/podium.js';
 import { normalizeMainRace } from '../lib/main-races.js';
 import { withTransaction } from '../lib/transaction.js';
-import { resolvePlayerId } from '../lib/identity.js';
+import { resolvePlayerId, followRenames, rememberRename } from '../lib/identity.js';
 import { statisticsResponseSchema } from '../lib/schemas/statistics.js';
 import { ResponseCache } from '../lib/response-cache.js';
 
@@ -79,6 +79,9 @@ export default async function playersRoutes(fastify) {
     if (!(await repo.getById(oldId))) throw fastify.httpErrors.notFound('Player not found');
 
     await withTransaction(fastify.db, async (client) => {
+      // Remember where the old name went: a device that stored it (and no key)
+      // must land on this player instead of creating a new one.
+      await rememberRename(client, oldId, newId);
       await client.query('UPDATE axsuck.matches SET player1_id = $2 WHERE player1_id = $1', [oldId, newId]);
       await client.query('UPDATE axsuck.matches SET player2_id = $2 WHERE player2_id = $1', [oldId, newId]);
       await client.query('UPDATE axsuck.matches SET winner_id = $2 WHERE winner_id = $1', [oldId, newId]);
