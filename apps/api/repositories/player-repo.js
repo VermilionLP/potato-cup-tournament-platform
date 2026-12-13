@@ -63,10 +63,58 @@ export function PlayerRepo(db) {
     await db.query('UPDATE axsuck.players SET bnet_ids = $1 WHERE id = $2', [bnetIdsJson, id]);
   }
 
-  async function setMainRace(id, race) {
-    await db.query('UPDATE axsuck.players SET main_race = $1 WHERE id = $2', [race, id]);
+  /**
+   * The cache: declared order first (the player's own words win), then the inferred
+   * main race, then inferred off races that are not already listed.
+   */
+  function mergeRaceOrder(declared = [], inferredMain = null, inferredAlternates = []) {
+    const order = [];
+    for (const race of [...declared, inferredMain, ...(inferredAlternates || [])]) {
+      if (!['T', 'P', 'Z', 'R'].includes(race)) continue;
+      if (!order.includes(race)) order.push(race);
+    }
+    return order;
   }
 
+  async function readRaces(id) {
+    const res = await db.query('SELECT declared_races, race_order FROM axsuck.players WHERE id = $1', [id]);
+    return res.rows[0] || { declared_races: [], race_order: [] };
+  }
+
+  /** Save the player's own list and refresh the cache from it. */
+  async function setDeclaredRaces(id, races) {
+    const order = mergeRaceOrder(races || []);
+    await db.query(
+      'UPDATE axsuck.players SET declared_races = $1, race_order = $2, main_race = $3 WHERE id = $4',
+      [order, order, order[0] || null, id],
+    );
+    return order;
+  }
+
+  /** A single main race, kept for callers that only know one value. */
+  async function setMainRace(id, race) {
+    await setDeclaredRaces(id, ['T', 'P', 'Z'].includes(race) ? [race] : []);
+  }
+
+  /** The lab's inference: fills the cache but never touches declared_races. */
+  async function persistInferredRaces(entries) {
+    // A Map has .size, not .length - checking the wrong one returned 0 without
+    // writing anything, which is why race_order stayed empty after the sync.
+    const list = entries instanceof Map ? [...entries] : Array.isArray(entries) ? entries : [];
+    if (!list.length) return 0;
+    let written = 0;
+    for (const [id, info] of list) {
+      const current = await readRaces(id);
+      const order = mergeRaceOrder(current.declared_races || [], info?.main || null, info?.alternates || []);
+      if (!order.length) continue;
+      const res = await db.query(
+        'UPDATE axsuck.players SET race_order = $1, main_race = $2 WHERE id = $3',
+        [order, order[0], id],
+      );
+      written += res.rowCount || 0;
+    }
+    return written;
+  }
   async function setLastIp(id, ip) {
     await db.query('UPDATE axsuck.players SET last_ip = $1, last_seen_at = NOW() WHERE id = $2', [ip, id]);
   }
@@ -84,35 +132,12 @@ export function PlayerRepo(db) {
   }
 
   /** The session lookup: internal identity in, public row out. */
-  /** Record where a merged or deleted player's key should now point. */
-  async function rememberKey(client, playerKey, playerId) {
-    await client.query(
-      `INSERT INTO axsuck.player_key_aliases (player_key, player_id) VALUES ($1, $2)
-       ON CONFLICT (player_key) DO UPDATE SET player_id = EXCLUDED.player_id`,
-      [playerKey, playerId],
-    );
-  }
-
   async function byKey(playerKey) {
     const res = await db.query(
       'SELECT id, player_key, flag, team, main_race FROM axsuck.players WHERE player_key::text = $1',
       [playerKey]
     );
-    if (res.rows[0]) return res.rows[0];
-
-    // The key may belong to a player that was merged away or deleted. An empty
-    // player_id means deleted: answer nothing rather than resurrecting the name.
-    const alias = await db.query(
-      'SELECT player_id FROM axsuck.player_key_aliases WHERE player_key = $1',
-      [playerKey]
-    );
-    const target = alias.rows[0]?.player_id;
-    if (!target) return null;
-    const moved = await db.query(
-      'SELECT id, player_key, flag, team, main_race FROM axsuck.players WHERE id = $1',
-      [target]
-    );
-    return moved.rows[0] || null;
+    return res.rows[0] || null;
   }
 
   async function matchAppearances(id) {
@@ -146,7 +171,6 @@ export function PlayerRepo(db) {
 
   return {
     getById,
-    rememberKey,
     upsert,
     touch,
     getTournaments,
@@ -158,6 +182,8 @@ export function PlayerRepo(db) {
     setBnetIds,
     setBnetIdsRaw,
     setMainRace,
+    setDeclaredRaces,
+    persistInferredRaces,
     setLastIp,
     bnetIdsFor,
     activeTournamentIds,

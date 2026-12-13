@@ -259,6 +259,16 @@ async function refreshRatingsSnapshot() {
     }));
     if (entries.length) {
       await fastify.ratingsSnapshot.write(entries);
+      // Persist the main race so the API serves it directly instead of every screen
+      // asking the lab. The inference lives in LadderRepo.mainRaces(), not in the
+      // lab object itself.
+      const inferred = await fastify.ladderRepo.mainRaces();
+      const races = new Map();
+      for (const [id, info] of inferred || []) {
+        if (info?.main) races.set(id, info.main);
+      }
+      const written = await fastify.playerRepo.persistInferredRaces(races).catch(() => 0);
+      if (written) fastify.log.info({ written }, 'main races persisted');
       snapshotDirty = false;
     }
   } catch (error) {

@@ -1,5 +1,8 @@
-/** The races the app tracks; anything else (random, unknown) is not a main race. */
+/** The races the app tracks; anything else (unknown) is not a main race. */
 export const MAIN_RACES = Object.freeze(['T', 'P', 'Z']);
+
+/** What a badge may show: the three real races plus Random, which has its own icon. */
+export const DISPLAY_RACES = Object.freeze(['T', 'P', 'Z', 'R']);
 
 /** Self-reported main race as it may arrive from the client. */
 export function normalizeMainRace(value) {

@@ -10,7 +10,7 @@ import {
 } from '../lib/podium.js';
 import { normalizeMainRace } from '../lib/main-races.js';
 import { withTransaction } from '../lib/transaction.js';
-import { resolvePlayerId, resolveRequester, followRenames, rememberRename, bumpIdentityVersion } from '../lib/identity.js';
+import { resolvePlayerId, resolveRequester, bumpIdentityVersion } from '../lib/identity.js';
 import { statisticsResponseSchema } from '../lib/schemas/statistics.js';
 import { ResponseCache } from '../lib/response-cache.js';
 
@@ -30,9 +30,8 @@ export default async function playersRoutes(fastify) {
     }));
   });
 
-  // Reads follow renames too: an OBS link or a bookmark can still hold the old name.
   fastify.get('/players/:id', async (req) => {
-    const id = await followRenames(fastify, req.params.id);
+    const id = req.params.id;
     const p = await repo.getById(id);
     if (!p) throw fastify.httpErrors.notFound('Player not found');
     return {
@@ -43,9 +42,14 @@ export default async function playersRoutes(fastify) {
 
   // "touch" is what a device calls on load. It must follow a rename: the id in the
   // URL may be the name the device learned before an organizer changed it.
+  // "touch" only records that a known player was seen. Creating a player here was
+  // how a stale device minted a second one under an old name; registration is the
+  // only place that may create a player now.
   fastify.post('/players/:id/touch', async (req) => {
     const id = await resolvePlayerId(fastify, req, req.params.id);
     if (!id) throw fastify.httpErrors.badRequest('id is required');
+    const existing = await repo.getById(id);
+    if (!existing) throw fastify.httpErrors.notFound('Player not found');
     return await repo.touch(id);
   });
 
@@ -81,9 +85,6 @@ export default async function playersRoutes(fastify) {
     if (!(await repo.getById(oldId))) throw fastify.httpErrors.notFound('Player not found');
 
     await withTransaction(fastify.db, async (client) => {
-      // Remember where the old name went: a device that stored it (and no key)
-      // must land on this player instead of creating a new one.
-      await rememberRename(client, oldId, newId);
       await client.query('UPDATE axsuck.matches SET player1_id = $2 WHERE player1_id = $1', [oldId, newId]);
       await client.query('UPDATE axsuck.matches SET player2_id = $2 WHERE player2_id = $1', [oldId, newId]);
       await client.query('UPDATE axsuck.matches SET winner_id = $2 WHERE winner_id = $1', [oldId, newId]);
@@ -116,10 +117,6 @@ export default async function playersRoutes(fastify) {
     }
 
     await withTransaction(fastify.db, async (client) => {
-      // The device that logged in as this player still holds its key; record that
-      // the key is dead so the next whoami answers nothing instead of resurrecting
-      // the name through a touch.
-      if (p.player_key) await repo.rememberKey(client, p.player_key, null);
       await client.query('DELETE FROM axsuck.tournament_players WHERE player_id = $1', [id]);
       await client.query('DELETE FROM axsuck.time_votes WHERE player_id = $1', [id]);
       await client.query('DELETE FROM axsuck.custom_votes WHERE player_id = $1', [id]);
@@ -147,10 +144,6 @@ export default async function playersRoutes(fastify) {
     if (oldId === targetId) throw fastify.httpErrors.badRequest('Cannot merge a player into themselves');
 
     await withTransaction(fastify.db, async (client) => {
-      // A device logged in as the source keeps that key after the row is gone; it
-      // must resolve to the target, and the old name must never mint a new player.
-      if (oldPlayer.player_key) await repo.rememberKey(client, oldPlayer.player_key, targetId);
-      await rememberRename(client, oldId, targetId);
 
       // 1. Merge tournament_players
       const oldRegistrations = (await client.query('SELECT tournament_id, seed, registered_at FROM axsuck.tournament_players WHERE player_id = $1', [oldId])).rows;
@@ -230,7 +223,7 @@ export default async function playersRoutes(fastify) {
     // Profile save upserts, so a device holding a pre-rename name would create a
     // second player here. Same resolver as touch and register.
     const id = await resolvePlayerId(fastify, req, body.id);
-    const { flag, team, link, battle_tags, bnet_ids, tournament_id, main_race } = body;
+    const { flag, team, link, battle_tags, bnet_ids, tournament_id, main_race, races } = body;
 
     let battleTagsStr = '{}';
     if (battle_tags) {
@@ -239,14 +232,18 @@ export default async function playersRoutes(fastify) {
 
     const requesterId = await resolveRequester(fastify, req);
     const lastIp = (requesterId === id) ? req.ip : null;
+    if (!(await repo.getById(id))) throw fastify.httpErrors.notFound('Player not found');
     const updatedPlayer = await repo.upsert(id, flag, team, link, battleTagsStr, lastIp);
 
-    if (main_race !== undefined) {
-      // Only T/P/Z are main races; an empty value clears the self-report and
-      // hands the player back to the inference.
-      const race = normalizeMainRace(main_race);
-      await repo.setMainRace(id, race);
-      updatedPlayer.main_race = race;
+    if (races !== undefined || main_race !== undefined) {
+      // races is the player's own order (first = main). The legacy single value is
+      // accepted as a one-element list.
+      const declared = Array.isArray(races)
+        ? races.map((race) => normalizeMainRace(race)).filter(Boolean)
+        : [normalizeMainRace(main_race)].filter(Boolean);
+      const order = await repo.setDeclaredRaces(id, declared);
+      updatedPlayer.race_order = order;
+      updatedPlayer.main_race = order[0] || null;
     }
 
     if (bnet_ids !== undefined) {
@@ -304,6 +301,17 @@ export default async function playersRoutes(fastify) {
       fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'seeds_updated' });
     }
 
+    // The bracket is server state, not something the browser that happened to
+    // register is responsible for: an OBS source or a second tab watching the page
+    // never regenerates it. Before the start this is safe - there are no results to
+    // lose - and it is what keeps the preview and the overlay in step.
+    if (t.status === 'registration') {
+      await fastify.matchRepo.generateBracket(req.params.id).catch((err) => {
+        fastify.log.warn({ err, tournament: req.params.id }, 'bracket regeneration after registration failed');
+      });
+      fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'bracket_updated' });
+    }
+
     // Trigger real-time broadcast
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'player_registered', player_id });
 
@@ -323,6 +331,13 @@ export default async function playersRoutes(fastify) {
     if (t.seed_mode !== 'manual') {
       await ladderRepo.drawSeeds(req.params.id);
       fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'seeds_updated' });
+    }
+
+    if (t.status === 'registration') {
+      await fastify.matchRepo.generateBracket(req.params.id).catch((err) => {
+        fastify.log.warn({ err, tournament: req.params.id }, 'bracket regeneration after unregister failed');
+      });
+      fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'bracket_updated' });
     }
 
     // Trigger real-time broadcast

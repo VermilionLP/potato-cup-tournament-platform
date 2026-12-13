@@ -30,7 +30,11 @@ const only = [...args].find((a) => a.startsWith("--only="))?.slice(7) || null;
 
 /** Tables the write flows touch; small enough to snapshot as JSON rows. */
 // Delete order: children first. The insert order is the reverse, so foreign keys hold.
+// match_replays cascades from matches: deleting the matches to rebuild a bracket
+// silently took all 340 replays with it the first time this ran. Snapshot it first
+// and restore it before the matches it points at.
 const DELETE_ORDER = [
+  "axsuck.match_replays",
   "axsuck.broadcasts",
   "axsuck.draw_versions",
   "axsuck.custom_votes",
@@ -42,6 +46,7 @@ const DELETE_ORDER = [
 ];
 const INSERT_ORDER = [...DELETE_ORDER].reverse();
 const TABLES = [
+  "axsuck.match_replays",
   "axsuck.players",
   "axsuck.tournament_players",
   "axsuck.matches",
@@ -116,8 +121,8 @@ async function restore(data) {
 }
 
 const flows = [];
-function flow(name, fn) {
-  flows.push({ name, fn });
+function flow(name, fn, options = {}) {
+  flows.push({ name, fn, options });
 }
 
 function instrument(page) {
@@ -166,7 +171,7 @@ function flowPages() {
   return pages;
 }
 function flowWrites(getPlayerId) {
-  flow("identity-dialog", async ({ page, state }) => {
+  flow("identity-dialog", async ({ page, state }, playerName) => {
     await page.goto(process.env.WEB_BASE + "/tournament/suck55", { waitUntil: "domcontentloaded", timeout: 90_000 });
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -175,8 +180,11 @@ function flowWrites(getPlayerId) {
     await page.waitForTimeout(1_200);
     const dialog = page.locator("[role=dialog]");
     if (!(await dialog.count())) throw new Error("身份弹窗没有打开");
+    // Only registration may create a player, so the dialog is exercised with somebody
+    // who already exists - touch answers 404 for an unknown name now.
+    const existing = playerName || "wayne19980";
     await page.locator("[role=dialog] input[placeholder*=\"群号\"]").first().fill("460309159");
-    await page.locator("[role=dialog] input[placeholder*=\"Bnet\"]").last().fill("E2E测试选手");
+    await page.locator("[role=dialog] input[placeholder*=\"Bnet\"]").last().fill(existing);
     await page.locator("[role=dialog] button", { hasText: "保存" }).last().click();
     await page.waitForTimeout(3_500);
     const key = await page.evaluate(() => localStorage.getItem("suck_player_key"));
@@ -185,9 +193,8 @@ function flowWrites(getPlayerId) {
     return { key: key.slice(0, 8) + "…", dialogClosed: open === 0 };
   });
 
-  flow("draw-dialog", async ({ page }) => {
-    // The draw controls only exist for a verified organizer, so seed the two headers
-    // the API checks before the page loads.
+  flow("seed-menus", async ({ page }) => {
+    // The draw dialog is gone: the two menus are the only seed controls left.
     await page.goto(process.env.WEB_BASE + "/tournament/suck55", { waitUntil: "domcontentloaded", timeout: 90_000 });
     await page.evaluate(() => {
       localStorage.setItem("suck_qq_group", "460309159");
@@ -195,15 +202,95 @@ function flowWrites(getPlayerId) {
     });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForTimeout(3_500);
-    const openDraw = page.locator("button", { hasText: /抽签|种子/ }).first();
-    if (!(await openDraw.count())) throw new Error("找不到打开抽签的按钮");
-    await openDraw.click();
-    await page.waitForTimeout(4_000);
-    const body = await page.locator("body").innerText();
-    if (!/随机|候选|采纳/.test(body)) throw new Error("抽签弹窗没有出现预期内容");
-    return { opened: true };
+    await page.locator("button", { hasText: "随机打乱" }).first().click();
+    await page.waitForTimeout(500);
+    const shuffleItems = await page.getByRole("menuitem").allInnerTexts();
+    if (!shuffleItems.some((text) => /随机/.test(text))) throw new Error("随机打乱菜单缺少条目：" + shuffleItems.join(","));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    await page.locator("button", { hasText: "排序" }).first().click();
+    await page.waitForTimeout(500);
+    const sortItems = await page.getByRole("menuitem").allInnerTexts();
+    if (sortItems.length < 3) throw new Error("排序菜单条目不足：" + sortItems.join(","));
+    await page.keyboard.press("Escape");
+    return { shuffle: shuffleItems.length, sort: sortItems.length };
   });
 
+  // --- 种子卡片：排序菜单、手柄拖动、快速滑动不误拖 ---
+  flow("seed-sort-menu", async ({ page }) => {
+    await page.goto(process.env.WEB_BASE + "/tournament/suck55", { waitUntil: "domcontentloaded", timeout: 90_000 });
+    await page.evaluate(() => {
+      localStorage.setItem("suck_qq_group", "460309159");
+      localStorage.setItem("suck_player_id", "wayne19980");
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(4_000);
+    const rows = page.locator("div.max-h-75").first();
+    const order = async () => rows.locator("[data-seed-pid]").evaluateAll((els) => els.map((e) => e.getAttribute("data-seed-pid")));
+    const before = await order();
+    await page.locator("button", { hasText: "排序" }).first().click();
+    await page.waitForTimeout(400);
+    await page.getByRole("menuitem", { name: /MMR/ }).first().click();
+    await page.waitForTimeout(2_500);
+    const after = await order();
+    if (!after.length) throw new Error("排序后名单为空");
+    return { before: before[0], after: after[0], changed: before.join("|") !== after.join("|") };
+  });
+
+  flow("seed-drag-grip", async ({ page }) => {
+    await page.goto(process.env.WEB_BASE + "/tournament/suck55", { waitUntil: "domcontentloaded", timeout: 90_000 });
+    await page.evaluate(() => {
+      localStorage.setItem("suck_qq_group", "460309159");
+      localStorage.setItem("suck_player_id", "wayne19980");
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(4_000);
+    const rows = page.locator("div.max-h-75").first();
+    await rows.scrollIntoViewIfNeeded();
+    const order = async () => rows.locator("[data-seed-pid]").evaluateAll((els) => els.map((e) => e.getAttribute("data-seed-pid")));
+    const before = await order();
+    const grip = await rows.locator("[data-drag-grip]").first().boundingBox();
+    const client = await page.context().newCDPSession(page);
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: grip.x + 6, y: grip.y + 6 }] });
+    await page.waitForTimeout(150);
+    let y = grip.y + 6;
+    for (let step = 1; step <= 5; step += 1) {
+      y += 26;
+      await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: grip.x + 6, y }] });
+      await page.waitForTimeout(50);
+    }
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(1_500);
+    const after = await order();
+    if (after.join("|") === before.join("|")) throw new Error("拖动手柄后顺序没有变化");
+    return { moved: before[0] + " → " + after.indexOf(before[0]) };
+  }, { mobile: true });
+
+  flow("seed-swipe-does-not-drag", async ({ page }) => {
+    await page.goto(process.env.WEB_BASE + "/tournament/suck55", { waitUntil: "domcontentloaded", timeout: 90_000 });
+    await page.evaluate(() => {
+      localStorage.setItem("suck_qq_group", "460309159");
+      localStorage.setItem("suck_player_id", "wayne19980");
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(4_000);
+    const rows = page.locator("div.max-h-75").first();
+    await rows.scrollIntoViewIfNeeded();
+    const order = async () => rows.locator("[data-seed-pid]").evaluateAll((els) => els.map((e) => e.getAttribute("data-seed-pid")));
+    const before = await order();
+    const box = await rows.locator("[data-seed-pid]").first().boundingBox();
+    const client = await page.context().newCDPSession(page);
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 200, y: box.y + 20 }] });
+    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: box.x + 200, y: box.y - 30 }] });
+    await page.waitForTimeout(150);
+    const locked = await page.evaluate(() => document.body.style.overflow);
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(800);
+    const after = await order();
+    if (locked) throw new Error("快速滑动锁住了页面滚动");
+    if (before.join("|") !== after.join("|")) throw new Error("快速滑动把顺序改了");
+    return { scrollLocked: false };
+  }, { mobile: true });
   flow("player-detail", async ({ page }) => {
     const id = await getPlayerId();
     await page.goto(process.env.WEB_BASE + "/players", { waitUntil: "domcontentloaded", timeout: 90_000 });
@@ -239,9 +326,14 @@ async function main() {
   const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
 
   const results = [];
-  for (const { name, fn } of flows) {
+  for (const { name, fn, options } of flows) {
     if (only && !name.includes(only)) continue;
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    // Touch flows need a phone context; the rest run at desktop width.
+    const context = await browser.newContext(
+      options.mobile
+        ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+        : { viewport: { width: 1440, height: 900 } },
+    );
     const page = await context.newPage();
     const state = instrument(page);
     const started = Date.now();

@@ -81,7 +81,12 @@ export function MatchRepo(db) {
     const client = await db.connect();
     try {
       await client.query('BEGIN');
-
+      // One bracket per tournament at a time. The rebuild deletes every match of
+      // the tournament and reinserts them, so two of them running concurrently
+      // erase each other's rows and can read a player list that is already stale -
+      // fourteen people registering at once produced a bracket missing players.
+      // The lock is per tournament and released with the transaction.
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['bracket:' + tournamentId]);
       const playersRes = await client.query(`
         SELECT p.id, tp.seed FROM axsuck.tournament_players tp
         JOIN axsuck.players p ON p.id = tp.player_id

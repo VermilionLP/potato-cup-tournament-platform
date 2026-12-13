@@ -670,9 +670,18 @@ export function LadderRepo(db) {
 
   async function randomizeSeeds(
     tournamentId,
-    { band = 80, keepTop = 2, keepBottom = 2 } = {}
+    { band = 80, keepTop = 2, keepBottom = 2, pure = false } = {}
   ) {
     const { players, descending } = await seedCandidates(tournamentId);
+    if (pure) {
+      // 完全随机: no rating band, no protected top/bottom. Fisher-Yates on a copy.
+      const order = [...players];
+      for (let i = order.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      return applySeeds(tournamentId, order, 'manual');
+    }
     const randomized = randomizeSeedOrder(players, {
       band,
       keepTop,

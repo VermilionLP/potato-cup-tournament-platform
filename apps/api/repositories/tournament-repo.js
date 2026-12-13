@@ -88,6 +88,8 @@ export function TournamentRepo(db) {
         COALESCE(NULLIF(tp.link, ''), p.link, '') AS link, 
         p.bnet_ids,
         p.main_race,
+        p.race_order,
+        p.declared_races,
         tp.seed, 
         tp.registered_at
       FROM axsuck.tournament_players tp

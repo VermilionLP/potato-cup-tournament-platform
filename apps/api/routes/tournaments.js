@@ -359,6 +359,10 @@ export default async function tournamentsRoutes(fastify) {
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     await repo.setSeeds(req.params.id, player_ids);
     await ladderRepo.setSeedMode(req.params.id, 'manual');
+    await rebuildBracketIfRegistration(req.params.id);
+    // drawContext is what makes the stored bracket comparable to the live one; it
+    // was referenced here without being fetched, so adopting a seed order threw.
+    const context = await ladderRepo.drawContext(req.params.id);
     // Only adopted draws are kept: the history is what the group actually chose,
     // including two different ones adopted in the same round.
     await drawVersions.record(req.params.id, {
@@ -379,11 +383,27 @@ export default async function tournamentsRoutes(fastify) {
     return await repo.getPlayers(req.params.id);
   });
 
+  /**
+   * Seeds and matches are two views of one decision: whenever the order changes,
+   * the bracket has to be rebuilt, or the preview shows the old slots with new
+   * seed numbers (1v8 quietly becoming 8v7). Registration only - after the start
+   * there are results to lose.
+   */
+  async function rebuildBracketIfRegistration(tournamentId) {
+    const current = await repo.getById(tournamentId);
+    if (current?.status !== 'registration') return;
+    await fastify.matchRepo.generateBracket(tournamentId).catch((err) => {
+      fastify.log.warn({ err, tournament: tournamentId }, 'bracket rebuild after seed change failed');
+    });
+    fastify.tournamentEvents.emit(`update:${tournamentId}`, { type: 'bracket_updated' });
+  }
+
   fastify.post('/tournaments/:id/seeds/auto', async (req) => {
     requireOrganizer(fastify, req);
     const t = await repo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     const seeded = await ladderRepo.autoSeeds(req.params.id);
+    await rebuildBracketIfRegistration(req.params.id);
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'seeds_updated' });
     return seeded;
   });
@@ -430,7 +450,9 @@ export default async function tournamentsRoutes(fastify) {
     if (body.keep_bottom != null && Number.isFinite(Number(body.keep_bottom))) {
       options.keepBottom = Math.max(0, Math.min(8, Number(body.keep_bottom)));
     }
+    if (body.pure === true) options.pure = true;
     const seeded = await ladderRepo.randomizeSeeds(req.params.id, options);
+    await rebuildBracketIfRegistration(req.params.id);
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'seeds_updated' });
     return seeded;
   });
@@ -577,6 +599,7 @@ export default async function tournamentsRoutes(fastify) {
     requireOrganizer(fastify, req);
     const adopted = await drawVersions.adopt(req.params.id, req.params.versionId);
     if (!adopted) throw fastify.httpErrors.notFound('Draw version not found');
+    await rebuildBracketIfRegistration(req.params.id);
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'seeds_adopted', versionId: adopted.id });
     return { adopted: adopted.id, seedOrder: adopted.seed_order };
   });

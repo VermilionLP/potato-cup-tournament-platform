@@ -113,6 +113,9 @@ export default async function ratingLabRoutes(fastify) {
     const lab = computeRatingLab(data);
     const payload = withProfiles(lab, data);
     await fastify.ratingsSnapshot?.writeLab?.(lab).catch(() => {});
+    // Same as the background pass: the races belong next to the rating they came from.
+    const inferred = await fastify.ladderRepo.mainRaces().catch(() => null);
+    if (inferred?.size) await fastify.playerRepo.persistInferredRaces(inferred).catch(() => 0);
     cache = payload;
     cachedAt = Date.now();
     return payload;
