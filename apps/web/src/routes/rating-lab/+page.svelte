@@ -51,7 +51,7 @@
 <div class="mx-auto w-full max-w-7xl px-4 py-6 sm:py-8 space-y-6">
   <div class="flex flex-col gap-2">
     <div class="flex items-center gap-2">
-      <h1 class="text-2xl font-black tracking-tight">评分实验室</h1>
+      <h1 class="text-2xl font-bold tracking-tight">评分实验室</h1>
       <Badge variant="outline" class="text-[11px] text-amber-500 border-amber-500/30">只读实验</Badge>
     </div>
     <p class="text-sm text-muted-foreground max-w-3xl">

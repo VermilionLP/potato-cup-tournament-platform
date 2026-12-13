@@ -166,7 +166,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
 
   const avatarColors = [
     "from-amber-500 to-orange-500",
-    "from-purple-500 to-indigo-500",
+    "from-primary to-indigo-500",
     "from-blue-500 to-cyan-500",
     "from-emerald-500 to-teal-500",
     "from-rose-500 to-pink-500",
@@ -308,8 +308,8 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
     return (
       {
         registration: "bg-sky-500/10 text-sky-400 border-sky-500/30",
-        voting: "bg-purple-500/10 text-purple-400 border-purple-500/30",
-        in_progress: "bg-amber-500/10 text-primary border-primary/30",
+        voting: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/30",
+        in_progress: "bg-amber-500/10 text-amber-600 dark:text-amber-300 border-amber-500/30",
         completed: "bg-zinc-500/10 text-zinc-400 border-zinc-500/30",
       }[status] || "bg-zinc-500/10 text-zinc-400"
     );
@@ -332,7 +332,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
   <div class="flex items-center justify-between border-b border-border/60 pb-5">
     <div>
       <h1
-        class="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-foreground via-foreground/90 to-primary bg-clip-text text-transparent"
+        class="text-3xl font-bold tracking-tight bg-gradient-to-r from-foreground via-foreground/90 to-primary bg-clip-text text-transparent"
       >
         赛事大厅
       </h1>
@@ -366,7 +366,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
     <!-- ── Active Tournaments ──────────────────────────────── -->
     {#if activeTournaments.length === 0}
       <div
-        class="py-5 px-4 border border-dashed border-border rounded-2xl bg-card/20 flex flex-col sm:flex-row items-center justify-center gap-4 text-center sm:text-left"
+        class="py-5 px-4 border border-dashed border-border rounded-2xl bg-card flex flex-col sm:flex-row items-center justify-center gap-4 text-center sm:text-left"
       >
         <div class="w-9 h-9 rounded-full bg-muted/60 border border-border/70 flex items-center justify-center shrink-0">
           <TrophyIcon class="w-4.5 h-4.5 text-muted-foreground/50" />
@@ -394,7 +394,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
         {/if}
       </div>
     {:else}
-      <div class="divide-y divide-border border border-border bg-card/30 rounded-2xl overflow-hidden shadow-sm">
+      <div class="divide-y divide-border border border-border bg-card rounded-2xl overflow-hidden shadow-sm">
         {#each activeTournaments as t (t.id)}
           <div
             role="button"
@@ -448,7 +448,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
                     >
                   </div>
                 {:else if t.status === "voting"}
-                  <div class="flex items-center gap-1.5 text-purple-400 text-xs font-semibold italic">
+                  <div class="flex items-center gap-1.5 text-primary text-xs font-semibold italic">
                     <ClockIcon class="w-4 h-4 shrink-0" />
                     <span>时间投票进行中...</span>
                   </div>
@@ -481,7 +481,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
                   {/if}
                 </div>
                 <div class="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                  <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-500"
+                  <div class="h-full bg-primary rounded-full transition-all duration-500"
                     style="width: {Math.min(100, ((t.status === 'voting' ? (t.voter_count || 0) : (t.player_count || 0)) / displayCapacity(t)) * 100)}%"></div>
                 </div>
               </div>
@@ -552,7 +552,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
           <h2 class="text-sm font-bold text-muted-foreground uppercase tracking-wider">历史记录</h2>
           <div class="flex-1 h-px bg-border/60"></div>
         </div>
-        <div class="divide-y divide-border border border-border bg-card/15 rounded-2xl overflow-hidden shadow-sm">
+        <div class="divide-y divide-border border border-border bg-card rounded-2xl overflow-hidden shadow-sm">
           {#each historyTournaments as t (t.id)}
             <div
               role="button"

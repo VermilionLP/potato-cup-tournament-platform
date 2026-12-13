@@ -11,6 +11,7 @@ import { qualityResponseSchema } from '../lib/schemas/draw.js';
 import { tournamentResponseSchema } from '../lib/schemas/tournament.js';
 import { withTransaction } from '../lib/transaction.js';
 import { resolveRequester } from '../lib/identity.js';
+import { sendToAll } from '../lib/push-scheduler.js';
 import { DrawVersionRepo } from '../repositories/draw-version-repo.js';
 import {
   DEFAULT_REPEAT_PENALTY,
@@ -297,6 +298,18 @@ export default async function tournamentsRoutes(fastify) {
     });
 
     await repo.updateStatus(req.params.id, status, nextScheduledTime, created_at, updated_at);
+
+    // Voting and a confirmed time are the two moments people asked to hear about.
+    // Neither is time based, so they are sent here rather than by the scheduler.
+    const current = await repo.getById(req.params.id);
+    if (status === 'voting' && !wasVoting) {
+      sendToAll(fastify, 'voting_open', current).catch((err) => fastify.log?.warn?.({ err }, 'push voting_open failed'));
+    }
+    if (nextScheduledTime && nextScheduledTime !== (t.scheduled_time || '')) {
+      // A changed time deserves a fresh reminder, so the dedupe rows are cleared.
+      fastify.pushRepo?.resetReminders?.(req.params.id);
+      sendToAll(fastify, 'time_confirmed', current).catch((err) => fastify.log?.warn?.({ err }, 'push time_confirmed failed'));
+    }
 
     let autoRegistered = [];
     if (wasVoting && status === 'registration') {

@@ -25,7 +25,7 @@ export function bracketSpecsFor(matchCount, { compact = false, dense = false } =
   }
   if (compact) {
     return {
-      H: 64,
+      H: 50,
       g: 10,
       G: 20,
       cardWidth: "w-32",
@@ -38,7 +38,7 @@ export function bracketSpecsFor(matchCount, { compact = false, dense = false } =
   }
   if (matchCount >= 8) {
     return {
-      H: 64,
+      H: 50,
       g: 12,
       G: 24,
       cardWidth: "w-40",
@@ -50,7 +50,7 @@ export function bracketSpecsFor(matchCount, { compact = false, dense = false } =
     };
   }
   return {
-    H: 64,
+    H: 50,
     g: 20,
     G: 40,
     cardWidth: "w-40",

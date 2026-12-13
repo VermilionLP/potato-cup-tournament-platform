@@ -14,7 +14,8 @@ function rounds(sizes) {
 test("bracketSpecsFor widens the gaps on small brackets only", () => {
   assert.equal(bracketSpecsFor(8).G, 24);
   assert.equal(bracketSpecsFor(4).G, 40);
-  assert.equal(bracketSpecsFor(8).H, 64);
+  // Two 24px rows plus their borders: the card lost its 12px header strip.
+  assert.equal(bracketSpecsFor(8).H, 50);
 });
 
 test("bracketPositions stacks the first round in pairs and centres later rounds", () => {

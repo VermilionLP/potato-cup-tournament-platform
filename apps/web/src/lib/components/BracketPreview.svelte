@@ -3,7 +3,8 @@
   import { roundLabel } from "$lib/bracket.js";
   import { cn } from "$lib/utils.js";
   import { bracketPositions, bracketSpecsFor } from "$lib/bracket-layout.js";
-  import RaceIcon from "$lib/components/RaceIcon.svelte";
+  import Flag from "$lib/components/Flag.svelte";
+import RaceIcon from "$lib/components/RaceIcon.svelte";
 
   // Predicted bracket of one draw candidate, drawn with the same geometry and
   // the same card chrome as the live bracket on the page (both read
@@ -32,14 +33,6 @@
   }
 
   /** Country code to flag emoji; unknown codes render nothing. */
-  function flagOf(code) {
-    const value = String(code || "").trim().toLowerCase();
-    if (!/^[a-z]{2}$/.test(value)) return "";
-    return String.fromCodePoint(
-      ...[...value].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 97),
-    );
-  }
-
   const columns = $derived(bracket || []);
   const totalRounds = $derived(
     columns.reduce((max, column) => Math.max(max, column.round), 0),
@@ -128,7 +121,7 @@
                     >{matchNumbers.get(key)}</span
                   >
                   <div
-                    class="flex h-full w-full flex-col justify-between overflow-hidden rounded-none border border-neutral-300 bg-white text-left text-xs shadow-sm dark:border-neutral-800 dark:bg-[#1c1c1c]"
+                    class="flex h-full w-full flex-col justify-between overflow-hidden rounded-none border border-neutral-300 bg-white text-left text-xs shadow-sm dark:border-neutral-800 dark:bg-card"
                   >
                     {#if !dense}
                       <div
@@ -190,11 +183,7 @@
                                   >?</span
                                 >
                               {/if}
-                              {#if flagOf(playerOf(side.pid)?.flag)}
-                                <span class="shrink-0 text-[10px] leading-none"
-                                  >{flagOf(playerOf(side.pid)?.flag)}</span
-                                >
-                              {/if}
+                              <Flag code={playerOf(side.pid)?.flag} size={12} />
                             {/if}
                             <span class="truncate">{nameOf(side.pid)}</span>
                           </span>
@@ -203,7 +192,7 @@
                           class={cn(
                             "flex h-full w-8 shrink-0 items-center justify-center border-l border-neutral-200 bg-neutral-100/60 text-center font-mono text-[11px] dark:border-neutral-900/60 dark:bg-black/40",
                             side.ahead
-                              ? "font-black text-primary"
+                              ? "font-bold text-primary"
                               : "text-neutral-400 dark:text-neutral-500",
                           )}
                         >

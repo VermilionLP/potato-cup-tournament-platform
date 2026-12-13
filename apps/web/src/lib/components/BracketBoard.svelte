@@ -159,7 +159,7 @@
 
   function rowBgClass(playerId, race) {
     if (!playerId) {
-      return "bg-[#f8f9fa] dark:bg-neutral-900/30 text-neutral-400 dark:text-neutral-500";
+      return "bg-muted dark:bg-neutral-900/30 text-neutral-400 dark:text-neutral-500";
     }
     const r = race ? race.toUpperCase() : "U";
     if (r === "T") {
@@ -174,7 +174,7 @@
     if (r === "R") {
       return "bg-[#fff7d8] dark:bg-[#3d331a]/30 text-amber-900 dark:text-amber-200 border-l border-amber-500/50";
     }
-    return "bg-[#f8f9fa] dark:bg-neutral-900/60 text-neutral-800 dark:text-neutral-200 border-l border-neutral-400 dark:border-l-neutral-500";
+    return "bg-muted dark:bg-neutral-900/60 text-neutral-800 dark:text-neutral-200 border-l border-neutral-400 dark:border-l-neutral-500";
   }
 
   function emptyLabel() {
@@ -211,7 +211,7 @@
                   <span class="absolute -left-2.5 top-1/2 z-10 -translate-y-1/2 rounded border border-neutral-300 bg-white px-1 py-0.5 font-mono text-[11px] font-bold text-neutral-500 shadow-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
                     {matchOrder.get(match.id)}
                   </span>
-                  <div class="w-full h-full text-left bg-white dark:bg-[#1c1c1c] border border-neutral-300 dark:border-neutral-800 rounded-md flex flex-col justify-between shadow-md text-xs overflow-hidden">
+                  <div class="w-full h-full text-left bg-white dark:bg-card border border-neutral-300 dark:border-neutral-800 rounded-md flex flex-col justify-between shadow-md text-xs overflow-hidden">
                     <div class="px-2 py-1 bg-neutral-100 dark:bg-neutral-900 text-[8px] font-mono text-neutral-500 dark:text-neutral-400 flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800/80 shrink-0">
                       <span>场次 {match.position}</span>
                       <span>{statusLabel(match)}</span>
@@ -221,7 +221,7 @@
                       <div class="flex items-center gap-1.5 pl-1.5 truncate flex-1 min-w-0 h-full py-0">
                         <span class="w-4 shrink-0 text-right font-mono text-[11px] text-neutral-400 dark:text-neutral-500">{p1?.seed ?? ""}</span>
                         <span class="truncate font-semibold flex items-center gap-0.5 text-[10.5px]
-                          {match.winner_id === match.player1_id ? 'text-black dark:text-white font-black' : 'text-neutral-700 dark:text-neutral-300'}
+                          {match.winner_id === match.player1_id ? 'text-black dark:text-white font-bold' : 'text-neutral-700 dark:text-neutral-300'}
                           {!match.player1_id ? 'text-neutral-400 dark:text-neutral-500/80' : ''}">
                           {#if match.player1_id}
                             <RaceIcon race={pickRaceOf(match, 1)} size={11} />
@@ -237,7 +237,7 @@
                       </div>
                       {#if match.status !== "pending"}
                         <div class="w-6 h-full flex items-center justify-center font-mono font-bold text-[11px] bg-neutral-100/60 dark:bg-black/40 text-center shrink-0 border-l border-neutral-200 dark:border-neutral-900/60
-                          {match.winner_id === match.player1_id ? 'text-primary font-black' : 'text-neutral-400 dark:text-neutral-500'}">
+                          {match.winner_id === match.player1_id ? 'text-primary font-bold' : 'text-neutral-400 dark:text-neutral-500'}">
                           {scoreOf(match, 1)}
                         </div>
                       {/if}
@@ -247,7 +247,7 @@
                       <div class="flex items-center gap-1.5 pl-1.5 truncate flex-1 min-w-0 h-full py-0">
                         <span class="w-4 shrink-0 text-right font-mono text-[11px] text-neutral-400 dark:text-neutral-500">{p2?.seed ?? ""}</span>
                         <span class="truncate font-semibold flex items-center gap-0.5 text-[10.5px]
-                          {match.winner_id === match.player2_id ? 'text-black dark:text-white font-black' : 'text-neutral-700 dark:text-neutral-300'}
+                          {match.winner_id === match.player2_id ? 'text-black dark:text-white font-bold' : 'text-neutral-700 dark:text-neutral-300'}
                           {!match.player2_id ? 'text-neutral-400 dark:text-neutral-500/80' : ''}">
                           {#if match.player2_id}
                             <RaceIcon race={pickRaceOf(match, 2)} size={11} />
@@ -263,7 +263,7 @@
                       </div>
                       {#if match.status !== "pending"}
                         <div class="w-6 h-full flex items-center justify-center font-mono font-bold text-[11px] bg-neutral-100/60 dark:bg-black/40 text-center shrink-0 border-l border-neutral-200 dark:border-neutral-900/60
-                          {match.winner_id === match.player2_id ? 'text-primary font-black' : 'text-neutral-400 dark:text-neutral-500'}">
+                          {match.winner_id === match.player2_id ? 'text-primary font-bold' : 'text-neutral-400 dark:text-neutral-500'}">
                           {scoreOf(match, 2)}
                         </div>
                       {/if}

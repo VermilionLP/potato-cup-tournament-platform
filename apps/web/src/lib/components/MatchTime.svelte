@@ -59,7 +59,7 @@
       {#if clock.phase === "before"}
         <div class="flex items-baseline gap-1 rounded-lg bg-background/60 px-2 py-1">
           <span class="text-[11px] text-muted-foreground">距开赛</span>
-          <span class="font-mono text-sm font-black tabular-nums text-foreground"
+          <span class="font-mono text-sm font-bold tabular-nums text-foreground"
             >{clock.text}</span
           >
         </div>

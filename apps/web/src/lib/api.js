@@ -113,8 +113,13 @@ export const API = {
   getPlayerStatistics: () => request('/players/statistics'),
   getPlayTimes: () => request('/stats/play-times'),
   getPushPublicKey: () => request('/push/public-key'),
-  subscribePush: (subscription) =>
-    request('/push/subscribe', { method: 'POST', body: JSON.stringify(subscription) }),
+  pushPrefs: (endpoint) => request(`/push/prefs?endpoint=${encodeURIComponent(endpoint)}`),
+  testPush: (endpoint) =>
+    request('/push/test', { method: 'POST', body: JSON.stringify({ endpoint }) }),
+  patchPushPrefs: (endpoint, prefs) =>
+    request('/push/prefs', { method: 'PATCH', body: JSON.stringify({ endpoint, prefs }) }),
+  subscribePush: (subscription, prefs) =>
+    request('/push/subscribe', { method: 'POST', body: JSON.stringify({ ...subscription, prefs }) }),
   unsubscribePush: (endpoint) =>
     request('/push/unsubscribe', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),
   getPlayer: (id) => request(`/players/${enc(id)}`),

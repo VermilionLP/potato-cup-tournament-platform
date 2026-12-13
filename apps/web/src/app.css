@@ -1,52 +1,100 @@
 @import "tailwindcss";
 
+/* Digits only: the same HarmonyOS slice, limited to the ASCII digits and the
+   separators that sit between them. Listing this family before the system fonts
+   means numbers come from HarmonyOS while Latin letters still fall through to
+   Segoe UI / SF, which is what the app asks for. */
+@font-face {
+  font-family: "Suck Digits";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../node_modules/@luzixu/harmonyos-sans/files/font-text-33466a5f5968b53f.woff2") format("woff2");
+  unicode-range: U+0030-0039, U+0025, U+002B-002D, U+002E, U+002F, U+003A, U+00B7;
+}
+
+/* Self-hosted, unicode-range split: only the slices a page actually uses are
+   fetched. Variable weight 40-900, so the 800/900 weights are real now. */
+@import "flag-icons/css/flag-icons.min.css";
+@import "@luzixu/mi-sans";
+@import "@luzixu/harmonyos-sans";
+@import "tw-animate-css";
+
 @custom-variant dark (&:is(.dark *));
 
 /* ── Light mode (default) ── */
 :root {
-  --radius: 0.75rem;
-  --background: oklch(0.98 0.005 256);
-  --foreground: oklch(0.13 0.02 256);
+  --radius: 0.625rem;
+  /* Slightly darker than the card: shadcn presets that look layered never set
+     background and card to the same value. */
+  --background: oklch(0.97 0 0);
+  --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.13 0.02 256);
+  --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.13 0.02 256);
-  --primary: oklch(0.72 0.17 76);        /* SC2 Amber Gold */
-  --primary-foreground: oklch(0.1 0.02 256);
-  --secondary: oklch(0.42 0.19 285);     /* Psionic Purple */
-  --secondary-foreground: oklch(0.97 0.01 256);
-  --muted: oklch(0.94 0.005 256);
-  --muted-foreground: oklch(0.5 0.015 256);
-  --accent: oklch(0.93 0.008 256);
-  --accent-foreground: oklch(0.13 0.02 256);
-  --destructive: oklch(0.55 0.22 27);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.52 0.105 223.128);        /* SC2 Amber Gold */
+  --primary-foreground: oklch(0.984 0.019 200.873);
+  --secondary: oklch(0.967 0.001 286.375);     /* Psionic Purple */
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.97 0.01 256);
-  --border: oklch(0.88 0.008 256);
-  --input: oklch(0.92 0.005 256);
-  --ring: oklch(0.72 0.17 76);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.865 0.127 207.078);
+  --chart-2: oklch(0.715 0.143 215.221);
+  --chart-3: oklch(0.609 0.126 221.723);
+  --chart-4: oklch(0.52 0.105 223.128);
+  --chart-5: oklch(0.45 0.085 224.283);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.609 0.126 221.723);
+  --sidebar-primary-foreground: oklch(0.984 0.019 200.873);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
 }
 
 /* ── Dark mode ── */
 .dark {
-  --background: oklch(0.12 0.015 256);   /* Deep Charcoal */
-  --foreground: oklch(0.97 0.01 256);
-  --card: oklch(0.15 0.02 256);          /* Frosted Dark */
-  --card-foreground: oklch(0.97 0.01 256);
-  --popover: oklch(0.16 0.02 256);
-  --popover-foreground: oklch(0.97 0.01 256);
-  --primary: oklch(0.79 0.17 76);        /* Classic SC2 Amber Gold */
-  --primary-foreground: oklch(0.1 0.02 256);
-  --secondary: oklch(0.42 0.19 285);     /* Psionic Purple */
-  --secondary-foreground: oklch(0.97 0.01 256);
-  --muted: oklch(0.2 0.02 256);
-  --muted-foreground: oklch(0.65 0.02 256);
-  --accent: oklch(0.22 0.03 256);
-  --accent-foreground: oklch(0.97 0.01 256);
-  --destructive: oklch(0.55 0.22 27);
+  --background: oklch(0.145 0 0);   /* Deep Charcoal */
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);          /* Frosted Dark */
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.45 0.085 224.283);        /* Classic SC2 Amber Gold */
+  --primary-foreground: oklch(0.984 0.019 200.873);
+  --secondary: oklch(0.274 0.006 286.033);     /* Psionic Purple */
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.97 0.01 256);
-  --border: oklch(0.24 0.02 256);
-  --input: oklch(0.22 0.02 256);
-  --ring: oklch(0.79 0.17 76);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.865 0.127 207.078);
+  --chart-2: oklch(0.715 0.143 215.221);
+  --chart-3: oklch(0.609 0.126 221.723);
+  --chart-4: oklch(0.52 0.105 223.128);
+  --chart-5: oklch(0.45 0.085 224.283);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.715 0.143 215.221);
+  --sidebar-primary-foreground: oklch(0.302 0.056 229.695);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @theme inline {
@@ -73,17 +121,52 @@
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
+  /* Chinese first: the site is mostly Chinese, so the stack must name the system
+     Chinese faces; Latin and digits fall through to Roboto Variable. HarmonyOS is
+     absent on most machines but costs nothing to ask for. */
+  --font-sans: 'Suck Digits', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+             'MiSans VF', 'HarmonyOS Sans', 'PingFang SC', 'Microsoft YaHei',
+             'Noto Sans JP', sans-serif;
+  --font-heading: 'Suck Digits', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+             'MiSans VF', 'HarmonyOS Sans', 'PingFang SC', 'Microsoft YaHei',
+             'Noto Sans JP', sans-serif;
+  --font-num: 'HarmonyOS Sans', ui-sans-serif, system-ui, sans-serif;
+  /* No third family: identifiers, scores and code share the same face as the
+     numbers. tabular-nums gives the alignment font-mono was there for. */
+  --font-mono: 'HarmonyOS Sans', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 @layer base {
   html {
     font-size: 108%;
+    /* System Chinese faces ship Regular and Bold only; a 800/900 request is
+       therefore faked by smearing the Regular. Ask for what exists. */
+    font-synthesis-weight: none;
+  	@apply font-sans;
   }
   * {
-    @apply border-border;
+    @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground antialiased;
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    @apply antialiased bg-background text-foreground;
+    font-family: var(--font-sans);
+    /* Equal-width digits, so counts and MMR line up without a monospaced face. */
+    font-variant-numeric: tabular-nums;
   }
 }

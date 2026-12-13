@@ -85,7 +85,7 @@
         </span>
       </div>
       <div class="text-center space-y-2">
-        <p class="text-3xl font-extrabold tracking-tight">
+        <p class="text-3xl font-bold tracking-tight">
           {phase === "error" ? "暂时连不上赛事服务" : "暂未开播"}
         </p>
         <p class="text-sm text-white/50">
@@ -113,7 +113,7 @@
   >
     <div class="flex flex-col items-center gap-5 select-none text-center">
       <img src="/favicon.svg" alt="SUCK" class="w-16 h-16 opacity-90" />
-      <p class="text-2xl font-extrabold tracking-tight">缺少 user 参数</p>
+      <p class="text-2xl font-bold tracking-tight">缺少 user 参数</p>
       <p class="text-sm text-white/50 leading-relaxed">
         这是绑定到主播的固定直播大屏地址。<br />
         把 <span class="font-mono text-white/80">&lt;选手ID&gt;</span> 换成你的选手 ID 后放进 OBS 浏览器源。

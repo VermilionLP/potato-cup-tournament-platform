@@ -262,7 +262,7 @@
         g: 32,
         G: 96,
         cardWidth: "w-96",
-        textClass: "text-2xl md:text-3xl lg:text-[2.1rem] font-black",
+        textClass: "text-2xl md:text-3xl lg:text-[2.1rem] font-bold",
         scoreClass:
           "text-2xl md:text-3xl lg:text-[2.1rem] px-3 py-1 min-w-[3.5rem]",
         gapClass: "gap-2.5",
@@ -512,7 +512,7 @@
                 StarCraft Ultra Chicken King • MATCHES OVERVIEW
               </span>
               <h1
-                class="text-4xl md:text-5xl font-extrabold tracking-tight leading-none bg-linear-to-r from-white via-slate-100 to-cyan-400 bg-clip-text text-transparent uppercase font-orbitron"
+                class="text-4xl md:text-5xl font-bold tracking-tight leading-none bg-linear-to-r from-white via-slate-100 to-cyan-400 bg-clip-text text-transparent uppercase font-orbitron"
               >
                 {tournament.name}
               </h1>
@@ -522,7 +522,7 @@
                 class="text-slate-400 text-xs tracking-wider block font-sans"
                 >CURRENT STAGE</span
               >
-              <span class="text-2xl font-black text-cyan-400 tracking-wider">
+              <span class="text-2xl font-bold text-cyan-400 tracking-wider">
                 {roundLabel(selectedRound, maxRound).toUpperCase()}
               </span>
               {#if introPageCount > 1}
@@ -599,13 +599,13 @@
                       <div class="flex items-center justify-between gap-3">
                         <div class="flex items-center gap-2 overflow-hidden">
                           <span
-                            class="font-extrabold text-lg sm:text-xl tracking-tight leading-tight text-white font-sans"
+                            class="font-bold text-lg sm:text-xl tracking-tight leading-tight text-white font-sans"
                           >
                             {getPlayerName(m.player1_id)}
                           </span>
                         </div>
                         <div
-                          class="font-orbitron font-extrabold text-xl sm:text-2xl px-2 py-0.5 rounded bg-slate-950/80 border-2 border-slate-800/80 min-w-10 text-center
+                          class="font-orbitron font-bold text-xl sm:text-2xl px-2 py-0.5 rounded bg-slate-950/80 border-2 border-slate-800/80 min-w-10 text-center
                         {(m.status === 'completed' ||
                             m.status === 'walkover') &&
                           m.winner_id === m.player1_id
@@ -634,13 +634,13 @@
                       <div class="flex items-center justify-between gap-3">
                         <div class="flex items-center gap-2 overflow-hidden">
                           <span
-                            class="font-extrabold text-lg sm:text-xl tracking-tight leading-tight text-white font-sans"
+                            class="font-bold text-lg sm:text-xl tracking-tight leading-tight text-white font-sans"
                           >
                             {getPlayerName(m.player2_id)}
                           </span>
                         </div>
                         <div
-                          class="font-orbitron font-extrabold text-xl sm:text-2xl px-2 py-0.5 rounded bg-slate-950/80 border-2 border-slate-800/80 min-w-10 text-center
+                          class="font-orbitron font-bold text-xl sm:text-2xl px-2 py-0.5 rounded bg-slate-950/80 border-2 border-slate-800/80 min-w-10 text-center
                         {(m.status === 'completed' ||
                             m.status === 'walkover') &&
                           m.winner_id === m.player2_id
@@ -679,7 +679,7 @@
                 StarCraft Ultra Chicken King • INTERMISSION
               </span>
               <h1
-                class="text-4xl md:text-5xl font-extrabold tracking-wider leading-none bg-linear-to-r from-white via-slate-200 to-cyan-400 bg-clip-text text-transparent uppercase"
+                class="text-4xl md:text-5xl font-bold tracking-wider leading-none bg-linear-to-r from-white via-slate-200 to-cyan-400 bg-clip-text text-transparent uppercase"
               >
                 COMING UP NEXT
               </h1>
@@ -689,7 +689,7 @@
                 class="text-slate-400 text-xs tracking-wider block font-sans"
                 >STATUS</span
               >
-              <span class="text-2xl font-black text-cyan-400 tracking-wider">
+              <span class="text-2xl font-bold text-cyan-400 tracking-wider">
                 {playableMatches.length} PLAYABLE MATCHES
               </span>
             </div>
@@ -729,7 +729,7 @@
                         class="flex-1 flex flex-col items-center text-center overflow-hidden"
                       >
                         <span
-                          class="font-extrabold text-lg sm:text-xl text-white tracking-tight leading-tight truncate w-full font-sans"
+                          class="font-bold text-lg sm:text-xl text-white tracking-tight leading-tight truncate w-full font-sans"
                         >
                           {getPlayerName(m.player1_id)}
                         </span>
@@ -749,7 +749,7 @@
                         class="flex-1 flex flex-col items-center text-center overflow-hidden"
                       >
                         <span
-                          class="font-extrabold text-lg sm:text-xl text-white tracking-tight leading-tight truncate w-full font-sans"
+                          class="font-bold text-lg sm:text-xl text-white tracking-tight leading-tight truncate w-full font-sans"
                         >
                           {getPlayerName(m.player2_id)}
                         </span>
@@ -776,7 +776,7 @@
             >
               <!-- Label Indicator Badge -->
               <div
-                class="shrink-0 font-orbitron font-extrabold text-[13px] bg-cyan-500 text-black px-2.5 py-0.5 rounded uppercase tracking-wider mr-3 shadow flex items-center gap-1"
+                class="shrink-0 font-orbitron font-bold text-[13px] bg-cyan-500 text-black px-2.5 py-0.5 rounded uppercase tracking-wider mr-3 shadow flex items-center gap-1"
               >
                 <span class="w-1.5 h-1.5 rounded-full bg-black animate-pulse"
                 ></span>
@@ -799,11 +799,11 @@
                     {#each Array(3) as _}
                       {#each tickerRounds as tr}
                         <span
-                          class="ticker-item text-sm sm:text-base font-extrabold tracking-wide font-sans inline-flex items-center gap-2 mr-6"
+                          class="ticker-item text-sm sm:text-base font-bold tracking-wide font-sans inline-flex items-center gap-2 mr-6"
                         >
                           <!-- Round Badge -->
                           <span
-                            class="font-orbitron font-black text-[11px] bg-cyan-950/80 border border-cyan-500/30 text-cyan-400 px-2 py-0.5 rounded uppercase tracking-wider"
+                            class="font-orbitron font-bold text-[11px] bg-cyan-950/80 border border-cyan-500/30 text-cyan-400 px-2 py-0.5 rounded uppercase tracking-wider"
                           >
                             {roundShortLabel(tr.round, maxRound)}
                           </span>
@@ -816,7 +816,7 @@
                                   >{getPlayerName(m.player1_id)}</span
                                 >
                                 <span
-                                  class="font-orbitron font-black text-cyan-400 bg-slate-900 border border-slate-800 rounded px-1.5 mx-1.5 py-0.2 text-xs sm:text-sm"
+                                  class="font-orbitron font-bold text-cyan-400 bg-slate-900 border border-slate-800 rounded px-1.5 mx-1.5 py-0.2 text-xs sm:text-sm"
                                 >
                                   {m.status === "walkover"
                                     ? m.winner_id === m.player1_id
@@ -884,7 +884,7 @@
                   <!-- P1 Info -->
                   <div class="flex items-center justify-center py-0.5">
                     <span
-                      class="text-slate-100 font-black text-center text-xl sm:text-2xl leading-tight tracking-tight truncate w-full"
+                      class="text-slate-100 font-bold text-center text-xl sm:text-2xl leading-tight tracking-tight truncate w-full"
                       title={getPlayerName(activeMatch.player1_id)}
                     >
                       {getPlayerName(activeMatch.player1_id)}
@@ -896,7 +896,7 @@
                     class="h-px bg-cyan-500/20 flex items-center justify-center relative my-0.5"
                   >
                     <span
-                      class="absolute bg-slate-950 px-2 text-[9px] text-cyan-400 font-black font-mono tracking-widest"
+                      class="absolute bg-slate-950 px-2 text-[9px] text-cyan-400 font-bold font-mono tracking-widest"
                       >VS</span
                     >
                   </div>
@@ -904,7 +904,7 @@
                   <!-- P2 Info -->
                   <div class="flex items-center justify-center py-0.5">
                     <span
-                      class="text-slate-100 font-black text-center text-xl sm:text-2xl leading-tight tracking-tight truncate w-full"
+                      class="text-slate-100 font-bold text-center text-xl sm:text-2xl leading-tight tracking-tight truncate w-full"
                       title={getPlayerName(activeMatch.player2_id)}
                     >
                       {getPlayerName(activeMatch.player2_id)}
@@ -934,7 +934,7 @@
                 SUCK • SINGLE ELIMINATION
               </div>
               <h1
-                class="text-3xl md:text-5xl font-black bg-linear-to-r from-white to-cyan-400 bg-clip-text text-transparent uppercase font-orbitron leading-none tracking-wider mt-1"
+                class="text-3xl md:text-5xl font-bold bg-linear-to-r from-white to-cyan-400 bg-clip-text text-transparent uppercase font-orbitron leading-none tracking-wider mt-1"
               >
                 {tournament.name}
               </h1>
@@ -972,7 +972,7 @@
                 >STATUS</span
               >
               <span
-                class="text-lg md:text-xl font-black text-cyan-400 tracking-wider uppercase"
+                class="text-lg md:text-xl font-bold text-cyan-400 tracking-wider uppercase"
               >
                 {#if tournament.status === "in_progress"}
                   IN PROGRESS (进行中)
@@ -1018,7 +1018,7 @@
                 >
                   <!-- Round Header (Large bold neon label) -->
                   <div
-                    class="text-base md:text-lg text-cyan-400 font-extrabold text-center border-b-2 border-cyan-500/20 pb-2 mb-4 font-orbitron tracking-widest shrink-0 uppercase"
+                    class="text-base md:text-lg text-cyan-400 font-bold text-center border-b-2 border-cyan-500/20 pb-2 mb-4 font-orbitron tracking-widest shrink-0 uppercase"
                   >
                     {roundLabel(r.round, maxRound).toUpperCase()}
                   </div>
@@ -1076,7 +1076,7 @@
                                 class="truncate flex-1 font-sans
                               {bracketSpecs.textClass}
                               {isAlive(m.player1_id)
-                                  ? 'text-slate-100 font-black'
+                                  ? 'text-slate-100 font-bold'
                                   : 'text-slate-500 font-normal opacity-50'}"
                               >
                                 {getPlayerName(m.player1_id)}
@@ -1086,7 +1086,7 @@
                                   class="font-orbitron rounded bg-slate-900/90 shrink-0 text-center
                                 {bracketSpecs.scoreClass}
                                 {isAlive(m.player1_id)
-                                    ? 'text-cyan-400 font-black'
+                                    ? 'text-cyan-400 font-bold'
                                     : 'text-slate-600 font-normal opacity-40'}"
                                 >
                                   {m.status === "walkover"
@@ -1102,7 +1102,7 @@
                             <div class="w-full flex items-center gap-2 shrink-0">
                               <div class="h-px flex-1 bg-slate-800"></div>
                               <span
-                                class="text-[8px] font-black tracking-[0.2em] text-slate-600 font-orbitron"
+                                class="text-[8px] font-bold tracking-[0.2em] text-slate-600 font-orbitron"
                                 >VS</span
                               >
                               <div class="h-px flex-1 bg-slate-800"></div>
@@ -1120,7 +1120,7 @@
                                 class="truncate flex-1 font-sans
                               {bracketSpecs.textClass}
                               {isAlive(m.player2_id)
-                                  ? 'text-slate-100 font-black'
+                                  ? 'text-slate-100 font-bold'
                                   : 'text-slate-500 font-normal opacity-50'}"
                               >
                                 {getPlayerName(m.player2_id)}
@@ -1130,7 +1130,7 @@
                                   class="font-orbitron rounded bg-slate-900/90 shrink-0 text-center
                                 {bracketSpecs.scoreClass}
                                 {isAlive(m.player2_id)
-                                    ? 'text-cyan-400 font-black'
+                                    ? 'text-cyan-400 font-bold'
                                     : 'text-slate-600 font-normal opacity-40'}"
                                 >
                                   {m.status === "walkover"
@@ -1283,7 +1283,7 @@
                       <span class="text-[9px] font-mono text-slate-500 shrink-0"
                         >#{getPlayerSeed(nextMatch.player1_id) ?? "-"}</span
                       >
-                      <span class="text-sm font-black text-white truncate"
+                      <span class="text-sm font-bold text-white truncate"
                         >{getPlayerName(nextMatch.player1_id)}</span
                       >
                     </div>
@@ -1291,7 +1291,7 @@
                   <div class="flex items-center gap-2">
                     <div class="h-px flex-1 bg-slate-800"></div>
                     <span
-                      class="text-[8px] font-black tracking-[0.2em] text-slate-600 font-orbitron"
+                      class="text-[8px] font-bold tracking-[0.2em] text-slate-600 font-orbitron"
                       >VS</span
                     >
                     <div class="h-px flex-1 bg-slate-800"></div>
@@ -1301,7 +1301,7 @@
                       <span class="text-[9px] font-mono text-slate-500 shrink-0"
                         >#{getPlayerSeed(nextMatch.player2_id) ?? "-"}</span
                       >
-                      <span class="text-sm font-black text-white truncate"
+                      <span class="text-sm font-bold text-white truncate"
                         >{getPlayerName(nextMatch.player2_id)}</span
                       >
                     </div>
@@ -1314,7 +1314,7 @@
                   <span>#{matchOrder.get(nextMatch.id)}</span>
                 </div>
               {:else if activeMatch}
-                <div class="text-sm font-black text-amber-400">LIVE</div>
+                <div class="text-sm font-bold text-amber-400">LIVE</div>
                 <div class="text-xs text-slate-400 mt-1">
                   {getPlayerName(activeMatch.player1_id)} vs
                   {getPlayerName(activeMatch.player2_id)}
@@ -1338,7 +1338,7 @@
                     ? "FINAL STAGE"
                     : "SECTION PROGRESS"}
               </div>
-              <div class="text-3xl font-black text-white font-orbitron mt-1">
+              <div class="text-3xl font-bold text-white font-orbitron mt-1">
                 {!isLargeBracket
                   ? `${completedRealMatches.length} / ${realMatches.length}`
                   : showFinalStage

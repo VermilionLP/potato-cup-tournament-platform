@@ -29,6 +29,7 @@
   } from "$lib/bracket.js";
   import { bracketPositions, bracketSpecsFor } from "$lib/bracket-layout.js";
   import TierBadge from "$lib/components/TierBadge.svelte";
+import Flag from "$lib/components/Flag.svelte";
 import RaceIcon from "$lib/components/RaceIcon.svelte";
   import PlayerDetail from "$lib/components/PlayerDetail.svelte";
   import BracketPreview from "$lib/components/BracketPreview.svelte";
@@ -874,12 +875,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   }
 
   /** Country code to flag emoji; unknown codes render nothing. */
-  function flagOf(code) {
-    const value = String(code || "").trim().toLowerCase();
-    if (!/^[a-z]{2}$/.test(value)) return "";
-    return String.fromCodePoint(...[...value].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 97));
-  }
-
   /** The races to draw for a player: the cached order, or the single value as a fallback. */
   function racesOfPlayer(player) {
     const order = Array.isArray(player?.race_order) ? player.race_order : [];
@@ -2850,7 +2845,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     if (!race) return 'text-muted-foreground';
     const r = race.toUpperCase();
     if (r === 'T') return 'text-blue-400 font-bold';
-    if (r === 'Z') return 'text-purple-400 font-bold';
+    if (r === 'Z') return 'text-primary font-bold';
     if (r === 'P') return 'text-amber-400 font-bold';
     if (r === 'R') return 'text-emerald-400 font-bold';
     return 'text-muted-foreground';
@@ -2874,7 +2869,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
   function getPlayerRowBgClass(playerId, race) {
     if (!playerId) {
-      return 'bg-[#f8f9fa] dark:bg-neutral-900/30 text-neutral-400 dark:text-neutral-500';
+      return 'bg-muted dark:bg-neutral-900/30 text-neutral-400 dark:text-neutral-500';
     }
     const r = race ? race.toUpperCase() : 'U';
 
@@ -2890,7 +2885,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     if (r === 'R') {
       return 'bg-[#fff7d8] dark:bg-[#3d331a]/30 hover:bg-[#ffefa8] dark:hover:bg-[#3d331a]/50 text-amber-900 dark:text-amber-200 border-l border-amber-500/50';
     }
-    return 'bg-[#f8f9fa] dark:bg-neutral-900/60 hover:bg-neutral-200/50 dark:hover:bg-neutral-900/80 text-neutral-800 dark:text-neutral-200 border-l border-neutral-400 dark:border-l-neutral-500';
+    return 'bg-muted dark:bg-neutral-900/60 hover:bg-neutral-200/50 dark:hover:bg-neutral-900/80 text-neutral-800 dark:text-neutral-200 border-l border-neutral-400 dark:border-l-neutral-500';
   }
 </script>
 
@@ -2900,7 +2895,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       <path d="M12 2L2 9h4v6H2l10 7 10-7h-4V9h4L12 2zm0 3.8l5 3.5h-2.5v6h-5v-6H7l5-3.5z"/>
     </svg>
   {:else if race === 'Z'}
-    <svg class="w-3.5 h-3.5 text-purple-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+    <svg class="w-3.5 h-3.5 text-primary shrink-0" viewBox="0 0 24 24" fill="currentColor">
       <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15.5c-3.03 0-5.5-2.47-5.5-5.5s2.47-5.5 5.5-5.5 5.5 2.47 5.5 5.5-2.47 5.5-5.5 5.5zm0-8.5c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
     </svg>
   {:else if race === 'P'}
@@ -2928,7 +2923,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   </div>
 {:else if !tournament}
   <div
-    class="text-center py-16 border border-border bg-card/30 rounded-2xl max-w-xl mx-auto space-y-4"
+    class="text-center py-16 border border-border bg-card rounded-2xl max-w-xl mx-auto space-y-4"
   >
     <TrophyIcon class="w-12 h-12 text-muted-foreground mx-auto" />
     <div>
@@ -2972,7 +2967,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   the same actions. Showing both would list the field twice. -->
   {#snippet rosterSidebar()}
     {#if !(tournament.status === "registration" && canManage)}
-    <Card.Root class="border-border bg-card/40">
+    <Card.Root class="border-border bg-card">
       <Card.Header class="p-5 pb-3">
         <Card.Title class="text-sm font-bold flex items-center justify-between">
           <span>选手名册</span>
@@ -3091,7 +3086,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   {/snippet}
 
   {#snippet obsControl()}
-    <Card.Root class="border-border bg-card/40">
+    <Card.Root class="border-border bg-card">
       <Card.Header class="p-5 pb-3">
         <Card.Title class="text-sm font-bold flex items-center gap-2">
           <SettingsIcon class="w-4 h-4 text-primary" />
@@ -3416,7 +3411,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   {/snippet}
 
   {#snippet bracketView()}
-    <Card.Root class="border-border bg-card/40">
+    <Card.Root class="border-border bg-card">
       <Card.Header
         class="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/40 pb-4"
       >
@@ -3571,7 +3566,13 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                         <div class="w-full h-full border border-transparent bg-transparent select-none pointer-events-none opacity-0"></div>
                       {:else}
                         <!-- Recommended order (Challonge style) -->
-                        <span class="absolute -left-2.5 top-1/2 z-10 -translate-y-1/2 rounded border border-neutral-300 bg-white px-1 py-0.5 font-mono text-[11px] font-bold text-neutral-500 shadow-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400">
+                        <span
+                          class="absolute -left-2.5 top-1/2 z-30 -translate-y-1/2 rounded border px-1 py-0.5 font-mono text-[11px] font-bold shadow-sm {tournament.active_match_id === m.id
+                            ? 'border-amber-500 bg-amber-500 text-black'
+                            : isPlayable
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'border-neutral-300 bg-white text-neutral-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-400'}"
+                        >
                           {matchOrder.get(m.id)}
                         </span>
                         <!-- Normal Match Card -->
@@ -3581,45 +3582,18 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                           tabindex="0"
                           onclick={() => { if (isClickable) openMatchDetails(m); }}
                           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { if (isClickable) openMatchDetails(m); } }}
-                          class="w-full h-full text-left bg-white dark:bg-[#1c1c1c] border border-neutral-300 dark:border-neutral-800 rounded-md transition-all flex flex-col justify-between group/match shadow-md text-xs cursor-default overflow-hidden
+                          class="relative w-full h-full text-left bg-white dark:bg-card border border-neutral-300 dark:border-neutral-800 rounded-md overflow-hidden transition-all flex flex-col justify-between group/match shadow-md text-xs cursor-default overflow-hidden
                           {isClickable ? 'hover:border-neutral-400 dark:hover:border-neutral-700 hover:shadow-lg cursor-pointer' : ''}
+                          hover:z-10 hover:shadow-md
                           {isPlayable ? 'ring-2 ring-primary/45 border-primary/20' : ''}"
                         >
-                          <!-- Tiny Header Bar -->
-                          <div class="px-2 py-1 bg-neutral-100 dark:bg-neutral-900 text-[8px] font-mono text-neutral-500 dark:text-neutral-400 flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800/80 shrink-0">
-                            <span>场次 {m.position}</span>
-                            <div class="flex items-center gap-1.5">
-                              {#if isPlayable}
-                                {@const isActive = tournament.active_match_id === m.id}
-                                <button
-                                  onclick={async (e) => {
-                                    e.stopPropagation();
-                                    try {
-                                      await API.setActiveMatch(tid, isActive ? null : m.id);
-                                      toast.success(isActive ? "已取消直播该场次" : "已开启该场次直播！");
-                                    } catch (err) {
-                                      toast.error("更新直播状态失败: " + err.message);
-                                    }
-                                  }}
-                                  class="px-1 py-0.5 rounded font-bold text-[7px] flex items-center gap-0.5 cursor-pointer transition-all
-                                    {isActive ? 'bg-amber-500 text-black hover:bg-amber-400' : 'bg-primary text-primary-foreground hover:bg-primary/85'}"
-                                >
-                                  {isActive ? "直播中" : "推流直播"}
-                                </button>
-                              {/if}
-                              {#if userInMatch && isPending}
-                                <span class="text-primary font-bold animate-pulse">我的比赛</span>
-                              {/if}
-                            </div>
-                          </div>
-
                           <!-- Player 1 Row -->
                           <div class="flex items-center justify-between w-full h-6 border-b border-neutral-200/50 dark:border-neutral-900/40 transition-colors
                             {getPlayerRowBgClass(m.player1_id, p1Pick)}">
-                            <div class="flex items-center gap-1.5 pl-1.5 truncate flex-1 min-w-0 h-full py-0">
-                              <span class="w-4 shrink-0 text-right font-mono text-[11px] text-neutral-400 dark:text-neutral-500">{p1?.seed ?? ""}</span>
+                            <div class="flex items-center gap-1.5 pr-1.5 truncate flex-1 min-w-0 h-full py-0">
+                              <span class="flex h-full w-6 shrink-0 items-center justify-center bg-neutral-200/70 font-mono text-[10px] font-bold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">{p1?.seed ?? ""}</span>
                               <span class="truncate font-semibold flex items-center gap-0.5 text-[10.5px]
-                                {m.winner_id === m.player1_id ? 'text-black dark:text-white font-black' : 'text-neutral-700 dark:text-neutral-300'}
+                                {m.winner_id === m.player1_id ? 'text-black dark:text-white font-bold' : 'text-neutral-700 dark:text-neutral-300'}
                                 {!m.player1_id ? 'text-neutral-400 dark:text-neutral-500/80' : ''}"
                               >
                                 {#if m.player1_id}
@@ -3650,8 +3624,8 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                             </div>
                             <!-- Score -->
                             {#if m.status !== "pending"}
-                              <div class="w-6 h-full flex items-center justify-center font-mono font-bold text-[11px] bg-neutral-100/60 dark:bg-black/40 text-center shrink-0 border-l border-neutral-200 dark:border-neutral-900/60
-                                {m.winner_id === m.player1_id ? 'text-primary font-black' : 'text-neutral-400 dark:text-neutral-500'}">
+                              <div class="w-6 h-full flex shrink-0 items-center justify-center border-l border-neutral-300/60 font-mono text-[11px] font-bold dark:border-neutral-800/60
+                                {m.winner_id === m.player1_id ? 'bg-amber-500 text-black' : 'text-neutral-500'}">
                                 {m.status === 'walkover' ? (m.winner_id === m.player1_id ? 'W' : 'FF') : m.score1}
                               </div>
                             {/if}
@@ -3660,10 +3634,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                           <!-- Player 2 Row -->
                           <div class="flex items-center justify-between w-full h-6 transition-colors
                             {getPlayerRowBgClass(m.player2_id, p2Pick)}">
-                            <div class="flex items-center gap-1.5 pl-1.5 truncate flex-1 min-w-0 h-full py-0">
-                              <span class="w-4 shrink-0 text-right font-mono text-[11px] text-neutral-400 dark:text-neutral-500">{p2?.seed ?? ""}</span>
+                            <div class="flex items-center gap-1.5 pr-1.5 truncate flex-1 min-w-0 h-full py-0">
+                              <span class="flex h-full w-6 shrink-0 items-center justify-center bg-neutral-200/70 font-mono text-[10px] font-bold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">{p2?.seed ?? ""}</span>
                               <span class="truncate font-semibold flex items-center gap-0.5 text-[10.5px]
-                                {m.winner_id === m.player2_id ? 'text-black dark:text-white font-black' : 'text-neutral-700 dark:text-neutral-300'}
+                                {m.winner_id === m.player2_id ? 'text-black dark:text-white font-bold' : 'text-neutral-700 dark:text-neutral-300'}
                                 {!m.player2_id ? 'text-neutral-400 dark:text-neutral-500/80' : ''}"
                               >
                                 {#if m.player2_id}
@@ -3694,8 +3668,8 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                             </div>
                             <!-- Score -->
                             {#if m.status !== "pending"}
-                              <div class="w-6 h-full flex items-center justify-center font-mono font-bold text-[11px] bg-neutral-100/60 dark:bg-black/40 text-center shrink-0 border-l border-neutral-200 dark:border-neutral-900/60
-                                {m.winner_id === m.player2_id ? 'text-primary font-black' : 'text-neutral-400 dark:text-neutral-500'}">
+                              <div class="w-6 h-full flex shrink-0 items-center justify-center border-l border-neutral-300/60 font-mono text-[11px] font-bold dark:border-neutral-800/60
+                                {m.winner_id === m.player2_id ? 'bg-amber-500 text-black' : 'text-neutral-500'}">
                                 {m.status === 'walkover' ? (m.winner_id === m.player2_id ? 'W' : 'FF') : m.score2}
                               </div>
                             {/if}
@@ -3797,20 +3771,16 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                           <button
                             type="button"
                             onclick={() => { if (thirdPlaceMatch.player1_id && thirdPlaceMatch.player2_id) openMatchDetails(thirdPlaceMatch); }}
-                            class="w-full h-full text-left bg-white dark:bg-[#1c1c1c] border border-neutral-300 dark:border-neutral-800 rounded-md transition-all flex flex-col justify-between group/match shadow-md text-xs cursor-default overflow-hidden
+                            class="w-full h-full text-left bg-white dark:bg-card border border-neutral-300 dark:border-neutral-800 rounded-md transition-all flex flex-col justify-between group/match shadow-md text-xs cursor-default overflow-hidden
                             {thirdPlaceMatch.player1_id && thirdPlaceMatch.player2_id ? 'hover:border-neutral-400 dark:hover:border-neutral-700 hover:shadow-lg cursor-pointer' : ''}"
                           >
-                            <!-- Tiny Header Bar -->
-                            <div class="px-2 py-0.5 bg-neutral-100 dark:bg-neutral-900 text-[8px] font-mono text-neutral-500 dark:text-neutral-400 flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800/80 shrink-0 h-4">
-                              <span>场次 {thirdPlaceMatch.position}</span>
-                            </div>
-
                             <!-- Player 1 Row -->
                             <div class="flex items-center justify-between w-full h-6 border-b border-neutral-200/50 dark:border-neutral-900/40 transition-colors
                               {getPlayerRowBgClass(thirdPlaceMatch.player1_id, tp1Pick)}">
-                              <div class="flex items-center gap-1.5 pl-1.5 truncate flex-1 min-w-0 h-full py-0">
+                              <div class="flex items-center gap-1.5 pr-1.5 truncate flex-1 min-w-0 h-full py-0">
+                                <span class="flex h-full w-6 shrink-0 items-center justify-center bg-neutral-200/70 font-mono text-[10px] font-bold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">{tp1?.seed ?? ""}</span>
                                 <span class="truncate font-semibold flex items-center gap-0.5 text-[10.5px]
-                                  {thirdPlaceMatch.winner_id === thirdPlaceMatch.player1_id ? 'text-black dark:text-white font-black' : 'text-neutral-700 dark:text-neutral-300'}
+                                  {thirdPlaceMatch.winner_id === thirdPlaceMatch.player1_id ? 'text-black dark:text-white font-bold' : 'text-neutral-700 dark:text-neutral-300'}
                                   {!thirdPlaceMatch.player1_id ? 'text-neutral-400 dark:text-neutral-500/80' : ''}"
                                 >
                                   {#if thirdPlaceMatch.player1_id}
@@ -3826,8 +3796,8 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                                 </span>
                               </div>
                               {#if thirdPlaceMatch.status !== "pending"}
-                                <div class="w-6 h-full flex items-center justify-center font-mono font-bold text-[11px] bg-neutral-100/60 dark:bg-black/40 text-center shrink-0 border-l border-neutral-200 dark:border-neutral-900/60
-                                  {thirdPlaceMatch.winner_id === thirdPlaceMatch.player1_id ? 'text-primary font-black' : 'text-neutral-400 dark:text-neutral-500'}">
+                                <div class="w-6 h-full flex shrink-0 items-center justify-center border-l border-neutral-300/60 font-mono text-[11px] font-bold dark:border-neutral-800/60
+                                  {thirdPlaceMatch.winner_id === thirdPlaceMatch.player1_id ? 'bg-amber-500 text-black' : 'text-neutral-500'}">
                                   {thirdPlaceMatch.status === 'walkover' ? (thirdPlaceMatch.winner_id === thirdPlaceMatch.player1_id ? 'W' : 'FF') : thirdPlaceMatch.score1}
                                 </div>
                               {/if}
@@ -3836,9 +3806,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                             <!-- Player 2 Row -->
                             <div class="flex items-center justify-between w-full h-6 transition-colors
                               {getPlayerRowBgClass(thirdPlaceMatch.player2_id, tp2Pick)}">
-                              <div class="flex items-center gap-1.5 pl-1.5 truncate flex-1 min-w-0 h-full py-0">
+                              <div class="flex items-center gap-1.5 pr-1.5 truncate flex-1 min-w-0 h-full py-0">
+                                <span class="flex h-full w-6 shrink-0 items-center justify-center bg-neutral-200/70 font-mono text-[10px] font-bold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">{tp2?.seed ?? ""}</span>
                                 <span class="truncate font-semibold flex items-center gap-0.5 text-[10.5px]
-                                  {thirdPlaceMatch.winner_id === thirdPlaceMatch.player2_id ? 'text-black dark:text-white font-black' : 'text-neutral-700 dark:text-neutral-300'}
+                                  {thirdPlaceMatch.winner_id === thirdPlaceMatch.player2_id ? 'text-black dark:text-white font-bold' : 'text-neutral-700 dark:text-neutral-300'}
                                   {!thirdPlaceMatch.player2_id ? 'text-neutral-400 dark:text-neutral-500/80' : ''}"
                                 >
                                   {#if thirdPlaceMatch.player2_id}
@@ -3854,8 +3825,8 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                                 </span>
                               </div>
                               {#if thirdPlaceMatch.status !== "pending"}
-                                <div class="w-6 h-full flex items-center justify-center font-mono font-bold text-[11px] bg-neutral-100/60 dark:bg-black/40 text-center shrink-0 border-l border-neutral-200 dark:border-neutral-900/60
-                                  {thirdPlaceMatch.winner_id === thirdPlaceMatch.player2_id ? 'text-primary font-black' : 'text-neutral-400 dark:text-neutral-500'}">
+                                <div class="w-6 h-full flex shrink-0 items-center justify-center border-l border-neutral-300/60 font-mono text-[11px] font-bold dark:border-neutral-800/60
+                                  {thirdPlaceMatch.winner_id === thirdPlaceMatch.player2_id ? 'bg-amber-500 text-black' : 'text-neutral-500'}">
                                   {thirdPlaceMatch.status === 'walkover' ? (thirdPlaceMatch.winner_id === thirdPlaceMatch.player2_id ? 'W' : 'FF') : thirdPlaceMatch.score2}
                                 </div>
                               {/if}
@@ -3919,7 +3890,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             </div>
           {:else}
             <h1
-              class="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground"
+              class="text-2xl sm:text-3xl font-bold tracking-tight text-foreground"
             >
               {tournament.name}
             </h1>
@@ -4008,7 +3979,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             variant="outline"
             size="sm"
             onclick={() => changeStatus("voting")}
-            class="text-xs border-purple-500/30 text-purple-400 hover:bg-purple-500 hover:text-white cursor-pointer"
+            class="text-xs border-primary/30 text-primary hover:bg-primary hover:text-white cursor-pointer"
           >
             返回时间投票
           </Button>
@@ -4051,17 +4022,17 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
     <!-- Phase Stepper Graphic -->
     <div
-      class="grid grid-cols-4 gap-2 border border-border bg-card/25 p-3 rounded-2xl text-center text-xs"
+      class="grid grid-cols-4 gap-2 border border-border bg-muted p-3 rounded-2xl text-center text-xs"
     >
       <div
         class="space-y-1.5 {tournament.status === 'voting'
-          ? 'text-purple-400 font-bold'
+          ? 'text-primary font-bold'
           : 'text-muted-foreground'}"
       >
         <div
           class="w-6 h-6 rounded-full mx-auto flex items-center justify-center text-[11px] border {tournament.status ===
           'voting'
-            ? 'bg-purple-500 text-white border-purple-500'
+            ? 'bg-primary text-white border-primary'
             : 'bg-muted/40 border-border'}"
         >
           1
@@ -4121,7 +4092,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Join / Seeding Panel -->
         <div class="lg:col-span-2 space-y-6">
-          <Card.Root class="border-border bg-card/40">
+          <Card.Root class="border-border bg-card">
             <Card.Header class="p-6">
               <Card.Title class="text-base font-bold flex items-center gap-2">
                 <UsersIcon class="w-5 h-5 text-primary" />
@@ -4349,7 +4320,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
           <!-- Seeding Panel -->
           {#if canManage && (tournament.players?.length || 0) >= 2}
-            <Card.Root class="border-border bg-card/40">
+            <Card.Root class="border-border bg-card">
               <Card.Header class="p-6">
                 <div>
                   <Card.Title
@@ -4448,9 +4419,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                       <span class="w-5 shrink-0 font-bold text-primary sm:w-6">#{idx + 1}</span>
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-1 sm:pr-0 sm:gap-1.5">
-                          {#if flagOf(p?.flag)}
-                            <span class="shrink-0 text-[11px] leading-none" title={p?.flag}>{flagOf(p?.flag)}</span>
-                          {/if}
+                          <Flag code={p?.flag} size={14} />
                           {#if racesOfPlayer(p).length}
                             <span class="flex shrink-0 items-center gap-0.5">
                               {#each racesOfPlayer(p) as race, index (race)}
@@ -4534,10 +4503,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Voting Slot List -->
         <div class="lg:col-span-2 space-y-6">
-          <Card.Root class="border-border bg-card/40">
+          <Card.Root class="border-border bg-card">
             <Card.Header class="p-6">
               <Card.Title class="text-base font-bold flex items-center gap-2">
-                <ClockIcon class="w-5 h-5 text-purple-400" />
+                <ClockIcon class="w-5 h-5 text-primary" />
                 时间偏好点选（可多选）
               </Card.Title>
               <Card.Description class="text-xs">
@@ -4601,19 +4570,19 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                           <button
                             onclick={() => toggleVoteOption(opt.proposed_time, voted)}
                             class="w-full flex flex-col text-left p-3.5 rounded-xl border transition-all text-xs cursor-pointer group/opt {voted
-                              ? 'bg-purple-950/20 border-purple-500 shadow-md shadow-purple-500/5'
-                              : 'bg-background/40 border-border/60 hover:border-purple-500/40 hover:bg-background/80'}"
+                              ? 'bg-muted border-primary shadow-md shadow-primary/5'
+                              : 'bg-background/40 border-border/60 hover:border-primary/40 hover:bg-background/80'}"
                           >
                             <div class="flex items-center justify-between w-full">
-                              <span class="font-bold font-mono text-sm text-foreground group-hover/opt:text-purple-400 transition-colors">
+                              <span class="font-bold font-mono text-sm text-foreground group-hover/opt:text-primary transition-colors">
                                 {opt.timeOnly}
                               </span>
                               <div class="flex items-center gap-1.5">
                                 {#if opt.suggested}
-                                  <Badge variant="outline" class="text-[11px] px-1 py-0 text-purple-400 border-purple-500/30">推荐</Badge>
+                                  <Badge variant="outline" class="text-[11px] px-1 py-0 text-primary border-primary/30">推荐</Badge>
                                 {/if}
                                 {#if voted}
-                                  <Badge class="bg-purple-500 text-white font-bold hover:bg-purple-500 text-[11px] px-1 py-0 shadow">已投</Badge>
+                                  <Badge class="bg-primary text-white font-bold hover:bg-primary text-[11px] px-1 py-0 shadow">已投</Badge>
                                 {/if}
                                 <span class="bg-primary text-primary-foreground text-[11px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow">
                                   {opt.count}
@@ -4648,10 +4617,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           </Card.Root>
 
           {#each customVoteTopics as topicData}
-            <Card.Root class="border-border bg-card/40">
+            <Card.Root class="border-border bg-card">
               <Card.Header class="p-6">
                 <Card.Title class="text-base font-bold flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-purple-500 shadow shadow-purple-500/50"></span>
+                  <span class="w-2.5 h-2.5 rounded-full bg-primary shadow shadow-primary/50"></span>
                   {topicData.topic} 投票偏好
                 </Card.Title>
                 <Card.Description class="text-xs">
@@ -4670,16 +4639,16 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                     <button
                       onclick={() => toggleCustomVote(topicData.topic, opt.value, voted)}
                       class="flex flex-col text-left p-4 rounded-xl border transition-all text-xs cursor-pointer group/opt {voted
-                        ? 'bg-purple-950/20 border-purple-500 shadow-md shadow-purple-500/5'
-                        : 'bg-background/40 border-border hover:border-purple-500/40 hover:bg-background/80'}"
+                        ? 'bg-muted border-primary shadow-md shadow-primary/5'
+                        : 'bg-background/40 border-border hover:border-primary/40 hover:bg-background/80'}"
                     >
                       <div class="flex items-center justify-between w-full">
-                        <span class="font-bold text-foreground group-hover/opt:text-purple-400 transition-colors">
+                        <span class="font-bold text-foreground group-hover/opt:text-primary transition-colors">
                           {opt.value}
                         </span>
                         <div class="flex items-center gap-1.5">
                           {#if voted}
-                            <Badge class="bg-purple-500 text-white font-bold hover:bg-purple-500 text-[11px] px-1 py-0 shadow">
+                            <Badge class="bg-primary text-white font-bold hover:bg-primary text-[11px] px-1 py-0 shadow">
                               已投票
                             </Badge>
                           {/if}
@@ -4705,10 +4674,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
         <!-- Add Option Sidebar -->
         <div class="space-y-6">
-          <Card.Root class="border-border bg-card/40">
+          <Card.Root class="border-border bg-card">
             <Card.Header class="p-5 pb-3">
               <Card.Title class="text-sm font-bold flex items-center gap-2">
-                <CalendarIcon class="w-4 h-4 text-purple-400" />
+                <CalendarIcon class="w-4 h-4 text-primary" />
                 提案一个新的时间
               </Card.Title>
             </Card.Header>
@@ -4802,10 +4771,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             </Card.Content>
           </Card.Root>
 
-          <Card.Root class="border-border bg-card/40">
+          <Card.Root class="border-border bg-card">
             <Card.Header class="p-5 pb-3">
               <Card.Title class="text-sm font-bold flex items-center gap-2">
-                <PlusIcon class="w-4 h-4 text-purple-400" />
+                <PlusIcon class="w-4 h-4 text-primary" />
                 提案自定义选项投票
               </Card.Title>
             </Card.Header>
@@ -4893,7 +4862,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               />
               <div>
                 <h2
-                  class="text-xl font-extrabold tracking-tight bg-linear-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent"
+                  class="text-xl font-bold tracking-tight bg-linear-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent"
                 >
                   冠军诞生！恭喜 {playerName(podium.champion)}
                 </h2>
@@ -4903,7 +4872,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               </div>
 
               <div class="grid grid-cols-2 gap-4 max-w-md mx-auto pt-2">
-                <div class="p-3 bg-card/60 border border-primary/20 rounded-xl">
+                <div class="p-3 bg-card border border-primary/20 rounded-xl">
                   <CrownIcon class="w-5 h-5 text-amber-400 mx-auto mb-1" />
                   <p
                     class="text-[11px] text-muted-foreground uppercase tracking-widest font-semibold"
@@ -4914,7 +4883,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                     {playerName(podium.champion)}
                   </p>
                 </div>
-                <div class="p-3 bg-card/60 border border-border rounded-xl">
+                <div class="p-3 bg-card border border-border rounded-xl">
                   <div
                     class="w-5 h-5 rounded-full bg-zinc-400 text-black text-[11px] font-bold mx-auto mb-1 flex items-center justify-center"
                   >
@@ -4966,7 +4935,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
           <!-- Standings / Rankings Table for Completed stage -->
           {#if tournament.status === "completed" && standings.length > 0}
-            <Card.Root class="border-border bg-card/40 max-w-2xl mx-auto mt-6">
+            <Card.Root class="border-border bg-card max-w-2xl mx-auto mt-6">
               <Card.Header class="p-6 pb-3">
                 <Card.Title class="text-base font-bold flex items-center gap-2">
                   <ListOrderedIcon class="w-5 h-5 text-primary" />
@@ -5115,7 +5084,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                         bestOfTarget,
                         Math.max(0, Math.round(Number(resultScore1) || 0)),
                       ))}
-                    class="h-10 w-14 rounded-md border border-border bg-background text-center font-mono text-2xl font-black text-foreground"
+                    class="h-10 w-14 rounded-md border border-border bg-background text-center font-mono text-2xl font-bold text-foreground"
                   />
                   <button
                     type="button"
@@ -5147,7 +5116,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                         bestOfTarget,
                         Math.max(0, Math.round(Number(resultScore2) || 0)),
                       ))}
-                    class="h-10 w-14 rounded-md border border-border bg-background text-center font-mono text-2xl font-black text-foreground"
+                    class="h-10 w-14 rounded-md border border-border bg-background text-center font-mono text-2xl font-bold text-foreground"
                   />
                   <button
                     type="button"

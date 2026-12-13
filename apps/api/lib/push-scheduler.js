@@ -1,6 +1,11 @@
 import { sendNotification, setVapidDetails } from 'web-push';
-import { reminderPayload, reminderWindow, REMINDER_KIND } from './push.js';
+import { DEFAULT_PREFS, pushPayload, reminderDue } from './push.js';
 
+/**
+ * Sends the two timed reminders (one hour and five minutes before the start) and
+ * cleans up subscriptions the push service has dropped. State-driven notifications
+ * (voting opened, time confirmed) are sent by the routes that cause them.
+ */
 export function startPushScheduler(fastify) {
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
@@ -21,43 +26,19 @@ export function startPushScheduler(fastify) {
         FROM axsuck.tournaments
         WHERE status <> 'completed' AND scheduled_time <> ''
       `)).rows;
-      const due = tournaments.filter((tournament) => {
-        const window = reminderWindow(tournament.scheduled_time);
-        return window?.due;
-      });
-      if (due.length === 0) return;
+      if (!tournaments.length) return;
 
-      const subscriptions = (await fastify.db.query(
-        'SELECT endpoint, p256dh, auth FROM axsuck.push_subscriptions',
-      )).rows;
-      if (subscriptions.length === 0) return;
-
-      for (const tournament of due) {
-        const claimed = await fastify.db.query(`
-          INSERT INTO axsuck.push_reminders (tournament_id, kind)
-          VALUES ($1, $2)
-          ON CONFLICT DO NOTHING
-          RETURNING tournament_id
-        `, [tournament.id, REMINDER_KIND]);
-        if (claimed.rowCount === 0) continue;
-
-        const payload = JSON.stringify(reminderPayload(tournament));
-        for (const subscription of subscriptions) {
-          try {
-            await sendNotification({
-              endpoint: subscription.endpoint,
-              keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-            }, payload);
-          } catch (error) {
-            if (error.statusCode === 404 || error.statusCode === 410) {
-              await fastify.db.query(
-                'DELETE FROM axsuck.push_subscriptions WHERE endpoint = $1',
-                [subscription.endpoint],
-              );
-            } else {
-              fastify.log.error({ err: error, endpoint: subscription.endpoint }, 'push send failed');
-            }
-          }
+      for (const kind of ['start_1h', 'start_5m']) {
+        const due = tournaments.filter((tournament) => reminderDue(kind, tournament.scheduled_time));
+        for (const tournament of due) {
+          const claimed = await fastify.db.query(`
+            INSERT INTO axsuck.push_reminders (tournament_id, kind)
+            VALUES ($1, $2)
+            ON CONFLICT DO NOTHING
+            RETURNING tournament_id
+          `, [tournament.id, kind]);
+          if (claimed.rowCount === 0) continue;
+          await sendToRegistered(fastify, kind, tournament);
         }
       }
     } catch (error) {
@@ -71,4 +52,67 @@ export function startPushScheduler(fastify) {
   timer.unref?.();
   tick();
   fastify.addHook('onClose', async () => clearInterval(timer));
+}
+
+/** The timed reminders only concern the people registered for that tournament. */
+export async function sendToRegistered(fastify, kind, tournament) {
+  const subscriptions = await fastify.pushRepo.registeredIn(tournament.id);
+  return deliver(fastify, kind, tournament, subscriptions);
+}
+/** State notifications concern everyone: they are about the tournament, not a seat. */
+export async function sendToAll(fastify, kind, tournament) {
+  const subscriptions = await fastify.pushRepo.all();
+  return deliver(fastify, kind, tournament, subscriptions);
+}
+
+async function deliver(fastify, kind, tournament, subscriptions) {
+  const payload = JSON.stringify(pushPayload(kind, tournament));
+  let sent = 0;
+  for (const subscription of subscriptions) {
+    const prefs = { ...DEFAULT_PREFS, ...(subscription.prefs || {}) };
+    if (prefs[kind] === false) continue;
+    try {
+      await sendNotification({
+        endpoint: subscription.endpoint,
+        keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+      }, payload);
+      sent += 1;
+    } catch (error) {
+      if (error.statusCode === 404 || error.statusCode === 410) {
+        await fastify.db.query('DELETE FROM axsuck.push_subscriptions WHERE endpoint = $1', [subscription.endpoint]);
+      } else {
+        fastify.log.error({ err: error, endpoint: subscription.endpoint }, 'push send failed');
+      }
+    }
+  }
+  return sent;
+}
+/**
+ * Send one notification to one subscription, used by the 'send me a test' button.
+ * Returns { sent, reason }: the caller turns that into an honest answer instead of
+ * claiming success when the push service refused.
+ */
+export async function sendTest(fastify, endpoint) {
+  const subscription = await fastify.pushRepo.find(endpoint);
+  if (!subscription) return { sent: false, reason: 'not_subscribed' };
+  const payload = JSON.stringify({
+    title: '测试通知',
+    body: '推送已就绪',
+    url: '/',
+    tag: 'suck-test',
+  });
+  try {
+    await sendNotification({
+      endpoint: subscription.endpoint,
+      keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+    }, payload);
+    return { sent: true };
+  } catch (error) {
+    if (error.statusCode === 404 || error.statusCode === 410) {
+      await fastify.db.query('DELETE FROM axsuck.push_subscriptions WHERE endpoint = $1', [endpoint]);
+      return { sent: false, reason: 'gone' };
+    }
+    fastify.log.warn({ err: error }, 'test push failed');
+    return { sent: false, reason: error.message || 'send_failed' };
+  }
 }

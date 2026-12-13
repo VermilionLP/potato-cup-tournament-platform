@@ -1,6 +1,6 @@
 const TIER_CLASSES = {
   grandmaster: "border-red-500/30 bg-red-500/10 text-red-400",
-  master: "border-purple-500/30 bg-purple-500/10 text-purple-400",
+  master: "border-primary/30 bg-primary/10 text-primary",
   diamond: "border-sky-500/30 bg-sky-500/10 text-sky-400",
   platinum: "border-teal-500/30 bg-teal-500/10 text-teal-400",
   gold: "border-yellow-500/30 bg-yellow-500/10 text-yellow-500",

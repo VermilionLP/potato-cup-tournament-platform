@@ -257,7 +257,7 @@
 
   const avatarColors = [
     "from-amber-500 to-orange-500",
-    "from-purple-500 to-indigo-500",
+    "from-primary to-indigo-500",
     "from-blue-500 to-cyan-500",
     "from-emerald-500 to-teal-500",
     "from-rose-500 to-pink-500",
@@ -276,7 +276,7 @@
   <div class="flex items-center justify-between border-b border-border/60 pb-5">
     <div>
       <h1
-        class="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-foreground via-foreground/90 to-primary bg-clip-text text-transparent"
+        class="text-3xl font-bold tracking-tight bg-gradient-to-r from-foreground via-foreground/90 to-primary bg-clip-text text-transparent"
       >
         选手列表
       </h1>
@@ -646,7 +646,7 @@
 
       {#if filteredPlayers.length === 0}
         <div
-          class="text-center py-12 border border-dashed border-border rounded-xl bg-card/20 flex flex-col items-center justify-center gap-2"
+          class="text-center py-12 border border-dashed border-border rounded-xl bg-card flex flex-col items-center justify-center gap-2"
         >
           <UsersIcon class="w-8 h-8 text-muted-foreground/30" />
           <p class="text-xs text-muted-foreground">

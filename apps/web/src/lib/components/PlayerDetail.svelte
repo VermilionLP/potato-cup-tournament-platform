@@ -53,7 +53,7 @@
       P: "bg-emerald-500/10 text-emerald-400 border-emerald-500/25",
       T: "bg-blue-500/10 text-blue-400 border-blue-500/25",
       Z: "bg-rose-500/10 text-rose-400 border-rose-500/25",
-      R: "bg-purple-500/10 text-purple-400 border-purple-500/25",
+      R: "bg-primary/10 text-primary border-primary/25",
       U: "bg-zinc-500/10 text-zinc-400 border-zinc-500/25",
     };
     return map[r] ?? "bg-zinc-500/10 text-zinc-400 border-zinc-500/25";
@@ -73,7 +73,7 @@
 
   const avatarColors = [
     "from-amber-500 to-orange-500",
-    "from-purple-500 to-indigo-500",
+    "from-primary to-indigo-500",
     "from-blue-500 to-cyan-500",
     "from-emerald-500 to-teal-500",
     "from-rose-500 to-pink-500",
@@ -105,12 +105,12 @@
         
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/50 pb-4">
           <div class="flex items-center gap-3">
-            <div class="w-12 h-12 rounded-xl bg-linear-to-br {getGradient(player.id)} flex items-center justify-center text-base font-black text-white uppercase shadow-inner shadow-black/10">
+            <div class="w-12 h-12 rounded-xl bg-linear-to-br {getGradient(player.id)} flex items-center justify-center text-base font-bold text-white uppercase shadow-inner shadow-black/10">
               {player.display_name.slice(0, 2)}
             </div>
             <div>
               <div class="flex items-center gap-2">
-                <h3 class="text-base font-extrabold text-foreground">{player.display_name}</h3>
+                <h3 class="text-base font-bold text-foreground">{player.display_name}</h3>
                 <span class="text-sm shrink-0">{flagEmoji(player.flag)}</span>
                 <Badge variant="outline" class="gap-1 text-[11px] px-1.5 py-0 uppercase tracking-wider {getRaceColorClass(player.main_race)}">
                   <RaceIcon race={player.main_race} size={14} />
@@ -127,15 +127,15 @@
           <div class="flex items-center gap-6">
             <div class="text-center sm:text-right">
               <span class="text-[11px] text-muted-foreground uppercase tracking-wider block font-bold">赛事胜率</span>
-              <span class="text-xl font-black text-primary font-mono">{Math.round(player.match_win_rate * 100)}%</span>
+              <span class="text-xl font-bold text-primary font-mono">{Math.round(player.match_win_rate * 100)}%</span>
             </div>
             <div class="text-center sm:text-right border-l border-border/60 pl-6">
               <span class="text-[11px] text-muted-foreground uppercase tracking-wider block font-bold">单局胜率</span>
-              <span class="text-xl font-black text-foreground font-mono">{Math.round(player.map_win_rate * 100)}%</span>
+              <span class="text-xl font-bold text-foreground font-mono">{Math.round(player.map_win_rate * 100)}%</span>
             </div>
             <div class="text-center sm:text-right border-l border-border/60 pl-6">
               <span class="text-[11px] text-muted-foreground uppercase tracking-wider block font-bold">MMR</span>
-              <span class="text-xl font-black text-foreground font-mono">{player.mmr ?? "--"}</span>
+              <span class="text-xl font-bold text-foreground font-mono">{player.mmr ?? "--"}</span>
               {#if player.ladder_rank}
                 <span class="block text-[11px] text-muted-foreground font-mono">#{player.ladder_rank}</span>
               {/if}
@@ -147,7 +147,7 @@
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <!-- Column 1: Matchups (Z, T, P) -->
           <div class="space-y-3 bg-muted/5 border border-border/40 p-3.5 rounded-xl">
-            <h4 class="text-[11px] font-extrabold text-foreground uppercase tracking-wider flex items-center gap-1">
+            <h4 class="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1">
               <TrendingUpIcon class="w-3.5 h-3.5 text-primary" />
               种族对抗战绩 (单局)
             </h4>
@@ -183,7 +183,7 @@
 
           <!-- Column 2: Social/Rivals -->
           <div class="space-y-3 bg-muted/5 border border-border/40 p-3.5 rounded-xl">
-            <h4 class="text-[11px] font-extrabold text-foreground uppercase tracking-wider flex items-center gap-1">
+            <h4 class="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1">
               <UsersIcon class="w-3.5 h-3.5 text-primary" />
               宿命对抗关系
             </h4>
@@ -225,7 +225,7 @@
 
           <!-- Column 3: Fun Facts / Playtime -->
           <div class="space-y-3 bg-muted/5 border border-border/40 p-3.5 rounded-xl">
-            <h4 class="text-[11px] font-extrabold text-foreground uppercase tracking-wider flex items-center gap-1">
+            <h4 class="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1">
               <ClockIcon class="w-3.5 h-3.5 text-primary" />
               选手趣味花边
             </h4>
@@ -250,7 +250,7 @@
 
         <!-- Podium honours, split by bracket format -->
         <div class="border-t border-border/50 pt-4 space-y-2">
-          <h4 class="text-[11px] font-extrabold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+          <h4 class="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
             <TrophyIcon class="w-3.5 h-3.5 text-amber-500" />
             冠亚军战绩
           </h4>
@@ -276,7 +276,7 @@
         <!-- Participated Tournaments -->
         {#if player.tournaments?.length > 0}
           <div class="border-t border-border/50 pt-4 space-y-2">
-            <h4 class="text-[11px] font-extrabold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h4 class="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
               <TrophyIcon class="w-3.5 h-3.5 text-amber-500" />
               参加过的赛事
             </h4>
@@ -300,7 +300,7 @@
         <!-- Ladder MMR trend -->
         <div class="border-t border-border/50 pt-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h4 class="text-[11px] font-extrabold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h4 class="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
               <TrendingUpIcon class="w-3.5 h-3.5 text-sky-400" />
               MMR 走势
             </h4>
@@ -345,7 +345,7 @@
                       {/if}
                       <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-[11px]">
                         <span class="text-muted-foreground">匹配等级(MMR):</span>
-                        <span class="font-mono text-base font-black text-foreground">{h.mmr_after}</span>
+                        <span class="font-mono text-base font-bold text-foreground">{h.mmr_after}</span>
                         <span class="font-mono font-bold {h.mmr_delta >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
                           {h.mmr_delta >= 0 ? "+" : ""}{h.mmr_delta}
                         </span>
@@ -359,7 +359,7 @@
                       {/if}
                       <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-[11px]">
                         <span class="text-muted-foreground">匹配等级(MMR):</span>
-                        <span class="font-mono text-base font-black text-foreground">{h.opponent_mmr_after ?? h.opponent_mmr}</span>
+                        <span class="font-mono text-base font-bold text-foreground">{h.opponent_mmr_after ?? h.opponent_mmr}</span>
                         <span class="font-mono font-bold {oppDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
                           {oppDelta >= 0 ? "+" : ""}{oppDelta}
                         </span>

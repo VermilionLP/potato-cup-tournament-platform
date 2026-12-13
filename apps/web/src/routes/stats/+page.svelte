@@ -169,7 +169,7 @@
       P: "bg-emerald-500/10 text-emerald-400 border-emerald-500/25",
       T: "bg-blue-500/10 text-blue-400 border-blue-500/25",
       Z: "bg-rose-500/10 text-rose-400 border-rose-500/25",
-      R: "bg-purple-500/10 text-purple-400 border-purple-500/25",
+      R: "bg-primary/10 text-primary border-primary/25",
       U: "bg-zinc-500/10 text-zinc-400 border-zinc-500/25"
     };
     return map[r] ?? "bg-zinc-500/10 text-zinc-400 border-zinc-500/25";
@@ -194,7 +194,7 @@
   };
   const avatarColors = [
     "from-amber-500 to-orange-500",
-    "from-purple-500 to-indigo-500",
+    "from-primary to-indigo-500",
     "from-blue-500 to-cyan-500",
     "from-emerald-500 to-teal-500",
     "from-rose-500 to-pink-500",
@@ -210,7 +210,7 @@
   <!-- Page header -->
   <div class="flex items-center justify-between border-b border-border/60 pb-5">
     <div>
-      <h1 class="text-3xl font-extrabold tracking-tight bg-linear-to-r from-foreground via-foreground/90 to-primary bg-clip-text text-transparent">
+      <h1 class="text-3xl font-bold tracking-tight bg-linear-to-r from-foreground via-foreground/90 to-primary bg-clip-text text-transparent">
         数据统计
       </h1>
       <p class="text-xs text-muted-foreground mt-1">
@@ -219,7 +219,7 @@
     </div>
   </div>
   {#if statsLoading}
-    <div class="flex flex-col items-center justify-center py-20 gap-3 text-muted-foreground bg-card/20 border border-border border-dashed rounded-xl">
+    <div class="flex flex-col items-center justify-center py-20 gap-3 text-muted-foreground bg-card border border-border border-dashed rounded-xl">
       <div class="w-7 h-7 rounded-full border-2 border-primary border-t-transparent animate-spin"></div>
       <p class="text-sm font-semibold">正在整理选手生涯战绩与趣味榜单...</p>
     </div>
@@ -233,7 +233,7 @@
           </div>
           <div>
             <span class="text-[11px] text-muted-foreground uppercase tracking-wider block font-bold">参赛选手</span>
-            <span class="text-lg font-black text-foreground">{statsData.global.total_players} <span class="text-xs font-normal text-muted-foreground">人</span></span>
+            <span class="text-lg font-bold text-foreground">{statsData.global.total_players} <span class="text-xs font-normal text-muted-foreground">人</span></span>
           </div>
         </div>
         <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-primary/20 transition-colors">
@@ -242,7 +242,7 @@
           </div>
           <div>
             <span class="text-[11px] text-muted-foreground uppercase tracking-wider block font-bold">举办赛事</span>
-            <span class="text-lg font-black text-foreground">{statsData.global.total_tournaments} <span class="text-xs font-normal text-muted-foreground">届</span></span>
+            <span class="text-lg font-bold text-foreground">{statsData.global.total_tournaments} <span class="text-xs font-normal text-muted-foreground">届</span></span>
           </div>
         </div>
         <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-primary/20 transition-colors">
@@ -251,7 +251,7 @@
           </div>
           <div>
             <span class="text-[11px] text-muted-foreground uppercase tracking-wider block font-bold">完成对局</span>
-            <span class="text-lg font-black text-foreground">{statsData.global.total_matches} <span class="text-xs font-normal text-muted-foreground">场</span></span>
+            <span class="text-lg font-bold text-foreground">{statsData.global.total_matches} <span class="text-xs font-normal text-muted-foreground">场</span></span>
           </div>
         </div>
         <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-primary/20 transition-colors">
@@ -260,16 +260,16 @@
           </div>
           <div>
             <span class="text-[11px] text-muted-foreground uppercase tracking-wider block font-bold">录像备份</span>
-            <span class="text-lg font-black text-foreground">{statsData.global.total_replays} <span class="text-xs font-normal text-muted-foreground">局</span></span>
+            <span class="text-lg font-bold text-foreground">{statsData.global.total_replays} <span class="text-xs font-normal text-muted-foreground">局</span></span>
           </div>
         </div>
         <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-primary/20 transition-colors col-span-2 md:col-span-1">
-          <div class="w-9 h-9 rounded-lg bg-purple-500/10 flex items-center justify-center text-purple-400 shrink-0">
+          <div class="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
             <ClockIcon class="w-4 h-4" />
           </div>
           <div class="min-w-0">
             <span class="text-[11px] text-muted-foreground uppercase tracking-wider block font-bold truncate">局均耗时</span>
-            <span class="text-sm font-black text-foreground block truncate mt-0.5">{formatSeconds(statsData.global.avg_game_length)}</span>
+            <span class="text-sm font-bold text-foreground block truncate mt-0.5">{formatSeconds(statsData.global.avg_game_length)}</span>
           </div>
         </div>
       </div>
@@ -283,8 +283,8 @@
             <span class="text-[11px] text-muted-foreground uppercase tracking-wider block font-bold">MMR 第一</span>
             {#if ladderTop}
               <div class="flex items-center gap-2 min-w-0 mt-0.5">
-                <span class="text-base font-black text-foreground truncate">{ladderTop.display_name}</span>
-                <span class="text-sm font-mono font-black text-primary shrink-0">{ladderTop.mmr}</span>
+                <span class="text-base font-bold text-foreground truncate">{ladderTop.display_name}</span>
+                <span class="text-sm font-mono font-bold text-primary shrink-0">{ladderTop.mmr}</span>
                 <TierBadge tier={ladderTop.tier} className="shrink-0" />
               </div>
             {:else}
@@ -300,7 +300,7 @@
             <span class="text-[11px] text-muted-foreground uppercase tracking-wider block font-bold">我的排名</span>
             {#if myLadderRank}
               <div class="flex items-center gap-2 min-w-0 mt-0.5">
-                <span class="text-base font-black text-foreground font-mono">#{myLadderRank}</span>
+                <span class="text-base font-bold text-foreground font-mono">#{myLadderRank}</span>
                 <span class="text-sm font-mono text-foreground">{myLadder?.mmr}</span>
                 {#if myLadder?.tier}
                   <TierBadge tier={myLadder.tier} className="shrink-0" />
@@ -317,7 +317,7 @@
           <div class="flex items-center justify-between gap-3 flex-wrap">
             <div>
               <h3 class="text-sm font-bold text-foreground flex items-center gap-2">
-                <ClockIcon class="w-4 h-4 text-purple-400" />
+                <ClockIcon class="w-4 h-4 text-primary" />
                 大家一般什么时候打
               </h3>
               <p class="text-[11px] text-muted-foreground mt-0.5">
@@ -337,7 +337,7 @@
                   <span class="w-8 text-muted-foreground shrink-0">{label}</span>
                   <div class="flex-1 h-2 bg-muted rounded-full overflow-hidden">
                     <div
-                      class="h-full bg-gradient-to-r from-purple-500 to-cyan-400 rounded-full"
+                      class="h-full bg-gradient-to-r from-primary to-cyan-400 rounded-full"
                       style="width: {Math.round(((playTimes.weekdays[idx] || 0) / playTimeMax) * 100)}%"
                     ></div>
                   </div>
@@ -528,7 +528,7 @@
                       <td class="py-2 px-1.5 text-center">
                         <TierBadge tier={p.tier} />
                       </td>
-                      <td class="py-2 px-1.5 text-center font-mono font-black">
+                      <td class="py-2 px-1.5 text-center font-mono font-bold">
                         {#if p.mmr != null}
                           {p.mmr}
                           <span class="block text-[11px] font-normal text-muted-foreground">#{p.ladder_rank}</span>
@@ -561,7 +561,7 @@
                       </td>
                       <td class="py-2 px-1.5 text-center font-mono whitespace-nowrap" title="败者晋级赛事 / 胜者晋级赛事">
                         {#if p.champion_total > 0}
-                          <span class="font-black text-amber-500">{p.champion.loser_advances}</span>
+                          <span class="font-bold text-amber-500">{p.champion.loser_advances}</span>
                           <span class="text-muted-foreground/40">/</span>
                           <span class="font-bold text-amber-500/60">{p.champion.winner_advances}</span>
                         {:else}
@@ -570,7 +570,7 @@
                       </td>
                       <td class="py-2 px-1.5 text-center font-mono whitespace-nowrap" title="败者晋级赛事 / 胜者晋级赛事">
                         {#if p.runner_up_total > 0}
-                          <span class="font-black text-foreground/80">{p.runner_up.loser_advances}</span>
+                          <span class="font-bold text-foreground/80">{p.runner_up.loser_advances}</span>
                           <span class="text-muted-foreground/40">/</span>
                           <span class="font-bold text-muted-foreground">{p.runner_up.winner_advances}</span>
                         {:else}
@@ -584,7 +584,7 @@
                     {#if selectedStatPlayer?.id === p.id}
                       <tr class="bg-muted/5">
                         <td colspan="12" class="p-0">
-                          <div class="border-t border-border/60 bg-card/40 p-4 sm:p-5">
+                          <div class="border-t border-border/60 bg-card p-4 sm:p-5">
                             <PlayerDetail player={p} />
                           </div>
                         </td>
@@ -632,7 +632,7 @@
                   </div>
                   <div class="text-right shrink-0">
                     <TierBadge tier={p.tier} />
-                    <div class="font-mono font-black text-sm mt-1
+                    <div class="font-mono font-bold text-sm mt-1
                       {p.match_win_rate >= 0.6 ? 'text-emerald-500' : p.match_win_rate <= 0.4 ? 'text-rose-500/80' : 'text-foreground'}">
                       {Math.round(p.match_win_rate * 100)}%
                     </div>
@@ -655,7 +655,7 @@
         <div class="space-y-6">
           <!-- Board 0: Podiums, split by bracket format -->
           <div class="bg-card border border-border rounded-xl p-4.5 shadow-sm space-y-4">
-            <h3 class="text-xs font-black text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h3 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
               <TrophyIcon class="w-4 h-4 text-amber-500" />
               冠亚军榜 (按赛制)
             </h3>
@@ -673,7 +673,7 @@
                       <span class="font-bold truncate max-w-24">{p.display_name}</span>
                     </div>
                     <span class="font-mono shrink-0">
-                      <span class="font-black text-amber-500">{p.format_champion}</span>
+                      <span class="font-bold text-amber-500">{p.format_champion}</span>
                       <span class="text-muted-foreground/40"> / </span>
                       <span class="font-bold text-muted-foreground">{p.format_runner_up}</span>
                     </span>
@@ -687,7 +687,7 @@
           </div>
           <!-- Board 1: Win Rate Ranking -->
           <div class="bg-card border border-border rounded-xl p-4.5 shadow-sm space-y-4">
-            <h3 class="text-xs font-black text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h3 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
               <TrophyIcon class="w-4 h-4 text-amber-500" />
               最强战力榜 (胜率)
             </h3>
@@ -699,7 +699,7 @@
                     <span class="text-sm shrink-0">{flagEmoji(p.flag)}</span>
                     <span class="font-bold truncate max-w-28">{p.display_name}</span>
                   </div>
-                  <span class="font-mono font-black text-amber-500">{Math.round(p.match_win_rate * 100)}% <span class="text-[11px] font-normal text-muted-foreground">({p.matches_won}/{p.matches_played})</span></span>
+                  <span class="font-mono font-bold text-amber-500">{Math.round(p.match_win_rate * 100)}% <span class="text-[11px] font-normal text-muted-foreground">({p.matches_won}/{p.matches_played})</span></span>
                 </div>
               {/each}
               {#if statsData.rankings.by_win_rate.length === 0}
@@ -709,7 +709,7 @@
           </div>
           <!-- Board 2: Matches Played Ranking -->
           <div class="bg-card border border-border rounded-xl p-4.5 shadow-sm space-y-4">
-            <h3 class="text-xs font-black text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h3 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
               <ActivityIcon class="w-4 h-4 text-blue-500" />
               劳模战士榜 (局数)
             </h3>
@@ -721,7 +721,7 @@
                     <span class="text-sm shrink-0">{flagEmoji(p.flag)}</span>
                     <span class="font-bold truncate max-w-28">{p.display_name}</span>
                   </div>
-                  <span class="font-mono font-black text-blue-400">{p.matches_played} <span class="text-[11px] font-normal text-muted-foreground">场</span></span>
+                  <span class="font-mono font-bold text-blue-400">{p.matches_played} <span class="text-[11px] font-normal text-muted-foreground">场</span></span>
                 </div>
               {/each}
               {#if statsData.rankings.by_played.length === 0}
@@ -731,19 +731,19 @@
           </div>
           <!-- Board 3: Walkovers Ranking -->
           <div class="bg-card border border-border rounded-xl p-4.5 shadow-sm space-y-4">
-            <h3 class="text-xs font-black text-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <ShieldAlertIcon class="w-4 h-4 text-purple-500" />
+            <h3 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+              <ShieldAlertIcon class="w-4 h-4 text-primary" />
               和平鸽子王 (弃权)
             </h3>
             <div class="space-y-3">
               {#each statsData.rankings.by_walkover as p, idx}
                 <div class="flex items-center justify-between p-2 rounded-lg bg-muted/10 border border-border/40 text-xs">
                   <div class="flex items-center gap-2">
-                    <span class="w-5 h-5 rounded-full bg-purple-500/10 text-purple-400 flex items-center justify-center font-mono font-bold text-[11px]">{idx + 1}</span>
+                    <span class="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center font-mono font-bold text-[11px]">{idx + 1}</span>
                     <span class="text-sm shrink-0">{flagEmoji(p.flag)}</span>
                     <span class="font-bold truncate max-w-28">{p.display_name}</span>
                   </div>
-                  <span class="font-mono font-black text-purple-400">{p.walkover_losses} <span class="text-[11px] font-normal text-muted-foreground">次</span></span>
+                  <span class="font-mono font-bold text-primary">{p.walkover_losses} <span class="text-[11px] font-normal text-muted-foreground">次</span></span>
                 </div>
               {/each}
               {#if statsData.rankings.by_walkover.length === 0}
@@ -753,7 +753,7 @@
           </div>
           <!-- Board 4: Game Lengths -->
           <div class="bg-card border border-border rounded-xl p-4.5 shadow-sm space-y-4">
-            <h3 class="text-xs font-black text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h3 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
               <ClockIcon class="w-4 h-4 text-emerald-500" />
               对局时间两极榜
             </h3>
@@ -766,7 +766,7 @@
                       <span class="text-sm shrink-0">{flagEmoji(statsData.rankings.longest_player.flag)}</span>
                       <span class="font-bold">{statsData.rankings.longest_player.display_name}</span>
                     </div>
-                    <span class="font-mono font-black text-foreground">{formatSeconds(statsData.rankings.longest_player.avg_game_length)}</span>
+                    <span class="font-mono font-bold text-foreground">{formatSeconds(statsData.rankings.longest_player.avg_game_length)}</span>
                   </div>
                 </div>
               {/if}
@@ -778,7 +778,7 @@
                       <span class="text-sm shrink-0">{flagEmoji(statsData.rankings.shortest_player.flag)}</span>
                       <span class="font-bold">{statsData.rankings.shortest_player.display_name}</span>
                     </div>
-                    <span class="font-mono font-black text-foreground">{formatSeconds(statsData.rankings.shortest_player.avg_game_length)}</span>
+                    <span class="font-mono font-bold text-foreground">{formatSeconds(statsData.rankings.shortest_player.avg_game_length)}</span>
                   </div>
                 </div>
               {/if}
@@ -789,7 +789,7 @@
           </div>
           <!-- Board 5: Top Maps -->
           <div class="bg-card border border-border rounded-xl p-4.5 shadow-sm space-y-4">
-            <h3 class="text-xs font-black text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <h3 class="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
               <MapIcon class="w-4 h-4 text-primary" />
               热门地图排行
             </h3>

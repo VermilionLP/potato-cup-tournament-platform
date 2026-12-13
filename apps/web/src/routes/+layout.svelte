@@ -22,6 +22,8 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
   import TrendingUpIcon from "@lucide/svelte/icons/trending-up";
   import FlaskConicalIcon from "@lucide/svelte/icons/flask-conical";
   import BellIcon from "@lucide/svelte/icons/bell";
+  import { Checkbox } from "$lib/components/ui/checkbox/index.js";
+  import { Switch } from "$lib/components/ui/switch/index.js";
   import BellOffIcon from "@lucide/svelte/icons/bell-off";
 
   let { children } = $props();
@@ -87,6 +89,75 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
     }
   }
 
+  // Notification settings: what this device receives is stored per subscription.
+  let pushDialogOpen = $state(false);
+  let pushKinds = $state([]);
+  let pushPrefs = $state({ voting_open: true, time_confirmed: true, start_1h: true, start_5m: true });
+
+  const allKindsOn = $derived(pushKinds.length > 0 && pushKinds.every((kind) => pushPrefs[kind.key] !== false));
+  const someKindsOn = $derived(pushKinds.some((kind) => pushPrefs[kind.key] !== false));
+
+  /** Select all / none applies to every kind at once. */
+  async function setAllKinds(value) {
+    if (!pushKinds.length) return;
+    const next = {};
+    for (const kind of pushKinds) next[kind.key] = value;
+    pushPrefs = { ...pushPrefs, ...next };
+    if (!pushEnabled) {
+      toast.info("先打开本机推送开关，这个选择会在开启时生效");
+      return;
+    }
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (!subscription) return;
+      await API.patchPushPrefs(subscription.endpoint, pushPrefs);
+      toast.success(value ? "已全选" : "已全部关闭", { id: "push-prefs" });
+    } catch (e) {
+      toast.error("保存通知设置失败: " + e.message);
+    }
+  }
+
+  async function openPushSettings() {
+    pushDialogOpen = true;
+    try {
+      const { kinds } = await API.getPushPublicKey();
+      pushKinds = Object.entries(kinds || {}).map(([key, value]) => ({ key, ...value }));
+    } catch (e) {
+      pushKinds = [];
+    }
+    if (!pushEnabled) return;
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (!subscription) return;
+      const state = await API.pushPrefs(subscription.endpoint);
+      if (state?.prefs) pushPrefs = { ...pushPrefs, ...state.prefs };
+    } catch (e) {
+      console.warn('读取通知偏好失败', e);
+    }
+  }
+
+  async function savePushPrefs(nextPrefs) {
+    pushPrefs = { ...pushPrefs, ...nextPrefs };
+    if (!pushEnabled) {
+      toast.info("先打开上面的开关，这个选择会在开启时生效");
+      return;
+    }
+    const [kind, value] = Object.entries(nextPrefs)[0] || [];
+    const label = pushKinds.find((item) => item.key === kind)?.label || kind;
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (!subscription) return;
+      await API.patchPushPrefs(subscription.endpoint, pushPrefs);
+      // The checkbox flips instantly; say that the server actually took it.
+      toast.success(`${label} 已${value ? "开启" : "关闭"}`, { id: "push-prefs" });
+    } catch (e) {
+      toast.error("保存通知设置失败: " + e.message);
+    }
+  }
+
   async function togglePush() {
     if (pushBusy) return;
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
@@ -121,9 +192,23 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
           applicationServerKey: urlBase64ToUint8Array(publicKey),
         });
       }
-      await API.subscribePush(subscription.toJSON());
+      await API.subscribePush(subscription.toJSON(), pushPrefs);
       pushEnabled = true;
-      toast.success("比赛提醒已开启，开赛前 1 小时会通知你");
+      // Prove the whole chain (keys, subscription, push service) instead of telling
+      // the user it works and letting them find out when a match is missed.
+      let testSent = false;
+      try {
+        const result = await API.testPush(subscription.endpoint);
+        testSent = Boolean(result?.sent);
+      } catch (e) {
+        console.warn("测试推送失败", e);
+      }
+      toast.success(
+        testSent
+          ? "通知已开启，测试通知已发送"
+          : "通知已保存，但测试推送没有送达（检查系统通知权限或勿扰模式）",
+        { duration: testSent ? 4000 : 8000 },
+      );
     } catch (e) {
       toast.error("开启比赛提醒失败: " + e.message);
     } finally {
@@ -141,7 +226,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
   // Avatar gradient derived from player ID
   const avatarColors = [
     "from-amber-500 to-orange-600",
-    "from-purple-500 to-indigo-600",
+    "from-primary to-indigo-600",
     "from-blue-500 to-cyan-600",
     "from-emerald-500 to-teal-600",
     "from-rose-500 to-pink-600",
@@ -519,7 +604,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
           <!-- Match reminder toggle -->
           <button
             id="header-push-toggle"
-            onclick={togglePush}
+            onclick={openPushSettings}
             disabled={pushBusy}
             title={pushEnabled ? "关闭比赛提醒" : "开启比赛提醒（开赛前 1 小时）"}
             aria-label={pushEnabled ? "关闭比赛提醒" : "开启比赛提醒"}
@@ -1046,5 +1131,75 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
         {#if verifying}正在保存...{:else}保存{/if}
       </Button>
     </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>
+<Dialog.Root bind:open={pushDialogOpen}>
+  <Dialog.Content class="sm:max-w-md p-0 overflow-hidden">
+    <div class="px-5 pt-5">
+      <Dialog.Header class="p-0">
+        <Dialog.Title class="text-base">通知设置</Dialog.Title>
+        <Dialog.Description class="text-xs text-muted-foreground">
+          选择这台设备要收到哪些提醒。设置保存在服务器上，换浏览器需要重新勾选。
+        </Dialog.Description>
+      </Dialog.Header>
+
+      <div class="mt-4 flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2">
+        <div class="flex items-center gap-2.5">
+          <Checkbox
+            checked={allKindsOn}
+            indeterminate={someKindsOn && !allKindsOn}
+            disabled={!pushEnabled || pushKinds.length === 0}
+            onCheckedChange={(value) => setAllKinds(Boolean(value))}
+          />
+          <span class="text-xs font-medium">全选</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] text-muted-foreground">{pushEnabled ? "已开启" : "未开启"}</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={pushEnabled}
+            aria-label="本机推送开关"
+            disabled={pushBusy}
+            onclick={togglePush}
+            class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50 {pushEnabled
+              ? 'bg-primary'
+              : 'bg-muted-foreground/40'}"
+          >
+            <span
+              class="absolute size-4 rounded-full bg-white shadow transition-all {pushEnabled
+                ? 'left-[18px]'
+                : 'left-0.5'}"
+            ></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-2 flex flex-col divide-y divide-border/60">
+        {#each pushKinds as kind (kind.key)}
+          <label class="flex cursor-pointer items-start gap-3 py-2.5">
+            <Checkbox
+              checked={pushPrefs[kind.key] !== false}
+              disabled={!pushEnabled}
+              onCheckedChange={(value) => savePushPrefs({ [kind.key]: Boolean(value) })}
+              class="mt-0.5"
+            />
+            <span class="min-w-0">
+              <span class="block text-xs font-medium">{kind.label}</span>
+              <span class="block text-[11px] text-muted-foreground">{kind.hint}</span>
+            </span>
+          </label>
+        {/each}
+        {#if pushKinds.length === 0}
+          <p class="py-2 text-[11px] text-muted-foreground">
+            暂时读不到通知类型（服务器可能还没有配置推送密钥）。
+          </p>
+        {/if}
+      </div>
+    </div>
+
+    <div class="mt-3 border-t border-border bg-muted/40 px-5 py-3">
+      <Button size="sm" class="w-full text-xs" onclick={() => (pushDialogOpen = false)}>完成</Button>
+    </div>
   </Dialog.Content>
 </Dialog.Root>
