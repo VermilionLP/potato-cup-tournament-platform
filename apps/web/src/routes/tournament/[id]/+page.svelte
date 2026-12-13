@@ -424,7 +424,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   let selectedFinalTime = $state("");
 
   // Next-match hand-off enforcement: force choosing the next live match, then auto-switch to ingame HUD
-  let nextMatchModalOpen = $state(false);
+  let obsPreviewWidth = $state(0);
   let autoHudActive = $state(false);
   let autoHudSeconds = $state(60);
   let autoHudTimer = null;
@@ -778,7 +778,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           toast.error("更新固定直播链接失败: " + bindErr.message);
         }
       }
-      nextMatchModalOpen = false;
       toast.success("已选择当前直播对局，倒计时结束后切换到大屏游戏内 HUD");
       startAutoHudCountdown();
       await load();
@@ -833,7 +832,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       localStorage.setItem("suck_stream_mode", "0");
     }
     clearAutoHudTimer();
-    nextMatchModalOpen = false;
     toast.info("已结束直播状态");
     // Clear the caster pointer so the fixed overlay URL drops back to standby
     // instead of leaving the last event on air.
@@ -844,14 +842,9 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       .catch((e) => toast.error("结束固定直播链接失败: " + e.message));
   }
 
-  // When a hand-off is required, force the blocking modal open and cancel any stale countdown
+  // A hand-off no longer opens a blocking dialog: the operator picks from the side rail.
   $effect(() => {
-    if (needsNextMatch) {
-      clearAutoHudTimer();
-      nextMatchModalOpen = true;
-    } else {
-      nextMatchModalOpen = false;
-    }
+    if (needsNextMatch) clearAutoHudTimer();
   });
 
   // Clean up the countdown timer when leaving the page
@@ -3470,6 +3463,109 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             {/if}
   {/snippet}
 
+  {#snippet nextMatchRail()}
+    {#if tournament.status === "in_progress"}
+      <Card.Root class="border-border bg-card">
+        <Card.Header class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
+          <div>
+            <Card.Title class="flex items-center gap-2 text-sm font-bold">
+              <PlayIcon class="h-4 w-4 text-primary" />
+              下一场
+            </Card.Title>
+            <Card.Description class="text-[11px]">
+              {#if canManage}由你指定；其他人只能看。{:else}由管理员指定。{/if}
+            </Card.Description>
+          </div>
+        </Card.Header>
+        <Card.Content class="space-y-2 p-4 pt-1">
+          {#if liveActiveMatch}
+            <div class="rounded-lg border border-border bg-muted/40 p-2.5">
+              <p class="text-[11px] font-semibold text-muted-foreground">正在直播</p>
+              <p class="mt-1 text-xs font-bold text-foreground">
+                {playerName(liveActiveMatch.player1_id)}
+                <span class="text-muted-foreground"> vs </span>
+                {playerName(liveActiveMatch.player2_id)}
+              </p>
+              <p class="mt-0.5 text-[11px] text-muted-foreground">
+                {roundLabel(liveActiveMatch.round, totalRounds)} · 第 {liveActiveMatch.position} 场
+              </p>
+            </div>
+          {/if}
+          {#if nextMatchCandidates.length > 0}
+            {#if canManage}
+              <p class="text-[11px] font-semibold text-muted-foreground">选一场开始直播</p>
+              <div class="max-h-72 space-y-1.5 overflow-y-auto pr-0.5">
+                {#each nextMatchCandidates as m (m.id)}
+                  <button
+                    onclick={() => chooseNextMatch(m.id)}
+                    class="w-full cursor-pointer rounded-lg border border-border px-2.5 py-2 text-left transition-colors hover:border-primary hover:bg-muted/40"
+                  >
+                    <span class="block text-[11px] text-muted-foreground">
+                      #{matchOrder.get(m.id)} · {roundLabel(m.round, totalRounds)} · 第 {m.position} 场
+                    </span>
+                    <span class="mt-0.5 block text-xs font-semibold text-foreground">
+                      {playerName(m.player1_id)}
+                      <span class="text-muted-foreground"> vs </span>
+                      {playerName(m.player2_id)}
+                    </span>
+                  </button>
+                {/each}
+              </div>
+            {:else}
+              {#each nextMatchCandidates.slice(0, 3) as m (m.id)}
+                <div class="rounded-lg border border-border p-2.5">
+                  <p class="text-[11px] text-muted-foreground">
+                    #{matchOrder.get(m.id)} · {roundLabel(m.round, totalRounds)} · 第 {m.position} 场
+                  </p>
+                  <p class="mt-0.5 text-xs font-semibold text-foreground">
+                    {playerName(m.player1_id)}
+                    <span class="text-muted-foreground"> vs </span>
+                    {playerName(m.player2_id)}
+                  </p>
+                </div>
+              {/each}
+              <p class="text-[11px] text-muted-foreground">等管理员选定后大屏会自动切换。</p>
+            {/if}
+          {:else}
+            <p class="text-[11px] text-muted-foreground">没有待赛的对局了。</p>
+          {/if}
+        </Card.Content>
+      </Card.Root>
+
+      <Card.Root class="border-border bg-card">
+        <Card.Header class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
+          <Card.Title class="text-sm font-bold">OBS 画面</Card.Title>
+          <Button
+            variant="outline"
+            size="sm"
+            class="h-7 cursor-pointer text-[11px]"
+            onclick={() => window.open(`/tournament/${tid}/overlay`, "_blank", "noopener,noreferrer")}
+          >
+            打开
+          </Button>
+        </Card.Header>
+        <Card.Content class="p-4 pt-1">
+          <div
+            class="relative w-full overflow-hidden rounded-lg border border-border bg-black"
+            bind:clientWidth={obsPreviewWidth}
+            style="aspect-ratio: 16 / 9;"
+          >
+            <iframe
+              title="赛事大屏预览"
+              src="/tournament/{tid}/overlay"
+              loading="lazy"
+              class="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
+              style="width: 1920px; height: 1080px; transform: scale({obsPreviewWidth ? Math.min(1, obsPreviewWidth / 1920) : 0.15});"
+            ></iframe>
+          </div>
+          <p class="mt-2 text-[11px] text-muted-foreground">
+            与 OBS 浏览器源同源；点「打开」可看完整大屏。
+          </p>
+        </Card.Content>
+      </Card.Root>
+    {/if}
+  {/snippet}
+
   {#snippet bracketView()}
     <Card.Root class="border-border bg-card">
       <Card.Header
@@ -4708,6 +4804,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           {@render bracketView()}
         </div>
         <div class="space-y-6 lg:col-start-2 lg:row-start-1">
+          {@render nextMatchRail()}
 
           {#if tournament.status === "completed" && podium}
           <div class="hidden lg:block">{@render standingsCard()}</div>
@@ -6477,45 +6574,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 </Dialog.Root>
 
 <!-- Next Match Hand-off Dialog (blocking while in progress with no live match) -->
-<Dialog.Root bind:open={nextMatchModalOpen}>
-  <Dialog.Content
-    showCloseButton={false}
-    escapeKeydownBehavior="ignore"
-    interactOutsideBehavior="ignore"
-    class="max-w-2xl bg-card border border-border"
-  >
-    <Dialog.Header>
-      <Dialog.Title class="text-base font-bold text-primary flex items-center gap-2">
-        <PlayIcon class="w-4 h-4" /> 请选择下一场直播对局
-      </Dialog.Title>
-      <Dialog.Description class="text-xs text-muted-foreground">
-        赛事进行中，但当前没有正在直播的对局。请从下方候选对局中选择一场；选定后将开始
-        60 秒倒计时，超时自动把大屏切换到游戏内 HUD。
-      </Dialog.Description>
-    </Dialog.Header>
-
-    <div class="max-h-[60vh] overflow-y-auto space-y-2 py-2">
-      {#each nextMatchCandidates as m (m.id)}
-        <button
-          onclick={() => chooseNextMatch(m.id)}
-          class="w-full text-left p-3 rounded-lg border border-border bg-background/40 hover:border-primary/50 hover:bg-muted/40 transition-colors cursor-pointer"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-xs font-semibold text-foreground">
-              #{matchOrder.get(m.id)} · {roundLabel(m.round, totalRounds)} · 场次 {m.position}
-            </span>
-            <Badge variant="outline" class="text-[11px]">待赛</Badge>
-          </div>
-          <div class="mt-1 text-xs text-foreground/90">
-            {playerName(m.player1_id)}
-            <span class="text-muted-foreground"> vs </span>
-            {playerName(m.player2_id)}
-          </div>
-        </button>
-      {/each}
-    </div>
-  </Dialog.Content>
-</Dialog.Root>
 
 <!-- Going-live pre-flight checklist -->
 <Dialog.Root bind:open={showStreamChecklist}>
