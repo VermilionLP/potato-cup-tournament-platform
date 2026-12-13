@@ -50,10 +50,10 @@
 
   const getRaceColorClass = (r) => {
     const map = {
-      P: "bg-emerald-500/10 text-emerald-400 border-emerald-500/25",
-      T: "bg-blue-500/10 text-blue-400 border-blue-500/25",
-      Z: "bg-rose-500/10 text-rose-400 border-rose-500/25",
-      R: "bg-primary/10 text-primary border-primary/25",
+      P: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25",
+      T: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25",
+      Z: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25",
+      R: "bg-muted/40 text-primary border-border",
       U: "bg-zinc-500/10 text-zinc-400 border-zinc-500/25",
     };
     return map[r] ?? "bg-zinc-500/10 text-zinc-400 border-zinc-500/25";
@@ -168,8 +168,8 @@
                       class="rounded border px-0.5 py-1 text-center font-mono text-[11px] leading-none {total === 0
                         ? 'border-border/30 text-muted-foreground/35'
                         : rate >= 0.5
-                          ? 'border-emerald-500/25 bg-emerald-500/8 text-emerald-600 dark:text-emerald-400'
-                          : 'border-rose-500/25 bg-rose-500/8 text-rose-600 dark:text-rose-400'}"
+                          ? 'border-emerald-500/25 bg-emerald-500/8 text-emerald-600 dark:text-emerald-600 dark:text-emerald-400'
+                          : 'border-rose-500/25 bg-rose-500/8 text-rose-600 dark:text-rose-600 dark:text-rose-400'}"
                       title={`${my}v${opp}: ${won}-${total - won}${total > 0 ? ` (${Math.round(rate * 100)}%)` : ''}`}
                     >
                       {#if total > 0}{won}-{total - won}{:else}—{/if}
@@ -177,7 +177,7 @@
                   {/each}
                 {/each}
               </div>
-              <p class="text-[11px] text-muted-foreground/70 leading-tight">行 = 自己种族，列 = 对手；未打过显示 —</p>
+              <p class="text-[11px] text-muted-foreground leading-tight">行 = 自己种族，列 = 对手；未打过显示 —</p>
             </div>
           </div>
 
@@ -190,7 +190,7 @@
             <div class="space-y-3.5 pt-1">
               <div>
                 <div class="flex items-center justify-between text-[11px]">
-                  <span class="text-rose-400 font-bold flex items-center gap-1">
+                  <span class="text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1">
                     <ShieldAlertIcon class="w-3.5 h-3.5" />
                     一生之敌 (Nemesis)
                   </span>
@@ -198,15 +198,15 @@
                 {#if player.nemesis}
                   <div class="mt-1.5 p-2 rounded bg-red-500/5 border border-red-500/10 flex justify-between items-center text-xs">
                     <span class="font-bold text-foreground">{player.nemesis.display_name}</span>
-                    <span class="font-mono text-rose-400">输过 <span class="font-bold">{player.nemesis.count}</span> 次大场</span>
+                    <span class="font-mono text-rose-600 dark:text-rose-400">输过 <span class="font-bold">{player.nemesis.count}</span> 次大场</span>
                   </div>
                 {:else}
-                  <div class="mt-1.5 text-muted-foreground/50 text-[11px] italic">暂无宿敌</div>
+                  <div class="mt-1.5 text-muted-foreground text-[11px] italic">暂无宿敌</div>
                 {/if}
               </div>
               <div>
                 <div class="flex items-center justify-between text-[11px]">
-                  <span class="text-emerald-400 font-bold flex items-center gap-1">
+                  <span class="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
                     <AwardIcon class="w-3.5 h-3.5" />
                     提款机 (Favorite)
                   </span>
@@ -214,10 +214,10 @@
                 {#if player.favorite}
                   <div class="mt-1.5 p-2 rounded bg-emerald-500/5 border border-emerald-500/10 flex justify-between items-center text-xs">
                     <span class="font-bold text-foreground">{player.favorite.display_name}</span>
-                    <span class="font-mono text-emerald-400">赢过 <span class="font-bold">{player.favorite.count}</span> 次大场</span>
+                    <span class="font-mono text-emerald-600 dark:text-emerald-400">赢过 <span class="font-bold">{player.favorite.count}</span> 次大场</span>
                   </div>
                 {:else}
-                  <div class="mt-1.5 text-muted-foreground/50 text-[11px] italic">暂无提款机</div>
+                  <div class="mt-1.5 text-muted-foreground text-[11px] italic">暂无提款机</div>
                 {/if}
               </div>
             </div>
@@ -238,7 +238,7 @@
               </div>
               <div class="flex items-center justify-between border-b border-border/40 pb-2">
                 <span class="text-[11px] text-muted-foreground">不战而胜 (对手弃权)</span>
-                <span class="text-xs font-mono font-bold text-emerald-400">{player.walkover_wins} 次</span>
+                <span class="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">{player.walkover_wins} 次</span>
               </div>
               <div class="flex items-center justify-between">
                 <span class="text-[11px] text-muted-foreground">放人鸽子 (自身弃权)</span>
@@ -284,7 +284,7 @@
               {#each player.tournaments as t}
                 <a
                   href="/tournament/{encodeURIComponent(t.id)}"
-                  class="text-[11px] px-2 py-1 rounded-md bg-muted/30 border border-border/60 hover:bg-primary/10 hover:border-primary/30 hover:text-primary transition-colors font-mono truncate max-w-48"
+                  class="text-[11px] px-2 py-1 rounded-md bg-muted/30 border border-border/60 hover:bg-muted/40 hover:border-border hover:text-primary transition-colors font-mono truncate max-w-48"
                   title={tournamentTitle(t)}
                 >
                   {#if t.place}
@@ -301,7 +301,7 @@
         <div class="border-t border-border/50 pt-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h4 class="text-[11px] font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
-              <TrendingUpIcon class="w-3.5 h-3.5 text-sky-400" />
+              <TrendingUpIcon class="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
               MMR 走势
             </h4>
             {#if mmrDetail?.history?.length}
@@ -339,28 +339,28 @@
                   <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border/40">
                     <div class="flex items-center gap-3 p-3 {h.mmr_delta >= 0 ? 'bg-emerald-500/[0.05]' : 'bg-rose-500/[0.05]'}">
                       {#if h.mmr_delta >= 0}
-                        <ArrowBigUpIcon class="w-7 h-7 shrink-0 fill-emerald-400/15 text-emerald-400" />
+                        <ArrowBigUpIcon class="w-7 h-7 shrink-0 fill-emerald-400/15 text-emerald-600 dark:text-emerald-400" />
                       {:else}
-                        <ArrowBigDownIcon class="w-7 h-7 shrink-0 fill-rose-400/15 text-rose-400" />
+                        <ArrowBigDownIcon class="w-7 h-7 shrink-0 fill-rose-400/15 text-rose-600 dark:text-rose-400" />
                       {/if}
                       <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-[11px]">
                         <span class="text-muted-foreground">匹配等级(MMR):</span>
                         <span class="font-mono text-base font-bold text-foreground">{h.mmr_after}</span>
-                        <span class="font-mono font-bold {h.mmr_delta >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+                        <span class="font-mono font-bold {h.mmr_delta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
                           {h.mmr_delta >= 0 ? "+" : ""}{h.mmr_delta}
                         </span>
                       </div>
                     </div>
                     <div class="flex items-center gap-3 p-3 {oppDelta >= 0 ? 'bg-emerald-500/[0.05]' : 'bg-rose-500/[0.05]'}">
                       {#if oppDelta >= 0}
-                        <ArrowBigUpIcon class="w-7 h-7 shrink-0 fill-emerald-400/15 text-emerald-400" />
+                        <ArrowBigUpIcon class="w-7 h-7 shrink-0 fill-emerald-400/15 text-emerald-600 dark:text-emerald-400" />
                       {:else}
-                        <ArrowBigDownIcon class="w-7 h-7 shrink-0 fill-rose-400/15 text-rose-400" />
+                        <ArrowBigDownIcon class="w-7 h-7 shrink-0 fill-rose-400/15 text-rose-600 dark:text-rose-400" />
                       {/if}
                       <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-[11px]">
                         <span class="text-muted-foreground">匹配等级(MMR):</span>
                         <span class="font-mono text-base font-bold text-foreground">{h.opponent_mmr_after ?? h.opponent_mmr}</span>
-                        <span class="font-mono font-bold {oppDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+                        <span class="font-mono font-bold {oppDelta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
                           {oppDelta >= 0 ? "+" : ""}{oppDelta}
                         </span>
                       </div>
@@ -370,7 +370,7 @@
                     <span class="flex min-w-0 items-center gap-1.5">
                       {#if h.race}<RaceIcon race={h.race} size={12} />{/if}
                       <span class="truncate font-semibold text-foreground">{player.display_name}</span>
-                      <span class="shrink-0 text-muted-foreground/70">vs</span>
+                      <span class="shrink-0 text-muted-foreground">vs</span>
                       {#if h.opponent_race}<RaceIcon race={h.opponent_race} size={12} />{/if}
                       <span class="truncate font-semibold text-foreground">{h.opponent_name}</span>
                     </span>
@@ -383,7 +383,7 @@
               {/each}
             </div>
           {:else}
-            <p class="text-[11px] text-muted-foreground/60 italic">暂无可计算 MMR 的对局。</p>
+            <p class="text-[11px] text-muted-foreground italic">暂无可计算 MMR 的对局。</p>
           {/if}
         </div>
       </div>

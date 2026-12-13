@@ -1,0 +1,1 @@
+-- The seconds this migration trimmed cannot be recovered.

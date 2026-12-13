@@ -108,6 +108,14 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
     return `BO${bestOf} · ${t?.loser_advances ? "败者晋级" : "胜者晋级"}`;
   }
 
+  function bestOfLabel(t) {
+    return `BO${Math.max(1, Number(t?.best_of) || 1)}`;
+  }
+
+  function promotionLabel(t) {
+    return t?.loser_advances ? "败者晋级" : "胜者晋级";
+  }
+
   function scheduledDateTime(t) {
     const raw = t?.scheduled_time;
     if (!raw) return null;
@@ -305,14 +313,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
   }
 
   function getStatusStyle(status) {
-    return (
-      {
-        registration: "bg-sky-500/10 text-sky-400 border-sky-500/30",
-        voting: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/30",
-        in_progress: "bg-amber-500/10 text-amber-600 dark:text-amber-300 border-amber-500/30",
-        completed: "bg-zinc-500/10 text-zinc-400 border-zinc-500/30",
-      }[status] || "bg-zinc-500/10 text-zinc-400"
-    );
+    return statusStyle(status).badge;
   }
 
   function getStatusLabel(status) {
@@ -369,7 +370,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
         class="py-5 px-4 border border-dashed border-border rounded-2xl bg-card flex flex-col sm:flex-row items-center justify-center gap-4 text-center sm:text-left"
       >
         <div class="w-9 h-9 rounded-full bg-muted/60 border border-border/70 flex items-center justify-center shrink-0">
-          <TrophyIcon class="w-4.5 h-4.5 text-muted-foreground/50" />
+          <TrophyIcon class="w-4.5 h-4.5 text-muted-foreground" />
         </div>
         <div class="min-w-0">
           <p class="text-sm font-semibold text-foreground">暂无活跃赛事</p>
@@ -377,7 +378,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
             可以直接发起下一届的时间投票，或创建一场新的 StarCraft 锦标赛。
           </p>
           {#if historyTournaments.length > 0}
-            <div class="mt-2 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
+            <div class="mt-2 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <ClockIcon class="w-3 h-3 shrink-0" />
               <span>上次比赛：{relativeDay(getTournamentDate(historyTournaments[0]))}</span>
             </div>
@@ -425,20 +426,20 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
                   </Badge>
                   <span class="text-[11px] text-muted-foreground font-mono bg-muted/60 px-1.5 py-0.25 rounded shrink-0">ID: {t.id}</span>
                 </div>
-                <p class="text-xs text-muted-foreground mt-1 flex items-center gap-1.5 flex-wrap">
-                  <span>StarCraft II 单败淘汰赛</span>
-                  <span>·</span>
-                  <span>{ruleLabel(t)}</span>
-                </p>
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <Badge variant="outline" class="border-border font-mono text-[11px]">{bestOfLabel(t)}</Badge>
+                  <Badge variant="outline" class="border-border text-[11px]">{promotionLabel(t)}</Badge>
+                  <span class="text-[11px] text-muted-foreground">StarCraft II 单败淘汰赛</span>
+                </div>
               </div>
             </div>
 
             <!-- Right: Time + Players + Action -->
-            <div class="flex items-center justify-between md:justify-end gap-6 shrink-0 flex-wrap md:flex-nowrap border-t md:border-t-0 border-border/40 pt-3 md:pt-0">
+            <div class="flex shrink-0 flex-wrap items-center justify-between gap-6 md:flex-nowrap md:justify-end">
               <!-- Time Info -->
-              <div class="min-w-[205px]">
+              <div class="w-[210px] shrink-0">
                 {#if t.scheduled_time}
-                  <div class="flex items-center gap-1.5 text-primary text-xs font-bold whitespace-nowrap tabular-nums">
+                  <div class="flex items-center gap-1.5 text-xs font-bold whitespace-nowrap text-foreground tabular-nums">
                     <ClockIcon class="w-4 h-4 shrink-0 animate-pulse" />
                     <span
                       title={toInstant(t.scheduled_time)
@@ -448,17 +449,17 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
                     >
                   </div>
                 {:else if t.status === "voting"}
-                  <div class="flex items-center gap-1.5 text-primary text-xs font-semibold italic">
+                  <div class="flex items-center gap-1.5 text-xs font-semibold italic text-foreground">
                     <ClockIcon class="w-4 h-4 shrink-0" />
                     <span>时间投票进行中...</span>
                   </div>
                 {:else}
-                  <div class="flex items-center gap-1.5 text-muted-foreground/60 text-xs font-medium italic">
-                    <ClockIcon class="w-4 h-4 text-muted-foreground/40 shrink-0" />
+                  <div class="flex items-center gap-1.5 text-muted-foreground text-xs font-medium italic">
+                    <ClockIcon class="w-4 h-4 text-muted-foreground shrink-0" />
                     <span>比赛时间待定...</span>
                   </div>
                 {/if}
-                <div class="text-[11px] text-muted-foreground/50 mt-1 font-mono">
+                <div class="text-[11px] text-muted-foreground mt-1">
                   {#if t.scheduled_time}
                     <span class="text-primary/80 font-bold">{countdownLabel(t)}</span>
                     <span class="mx-1">·</span>
@@ -468,7 +469,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
               </div>
 
               <!-- Players Progress Bar -->
-              <div class="flex items-center gap-3 w-[170px]">
+              <div class="flex w-[130px] shrink-0 items-center gap-3">
                 <div
                   class="flex items-center gap-1 text-xs text-muted-foreground font-semibold shrink-0"
                   title={`报名上限 ${t.player_capacity} 人`}
@@ -486,6 +487,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
                 </div>
               </div>
 
+              <div class="w-[92px] shrink-0"></div>
               <!-- Action: small bracket toggle + full tournament navigation -->
               <button
                 type="button"
@@ -505,7 +507,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
                   e.stopPropagation();
                   navigateToTournament(t);
                 }}
-                class="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground/70 group-hover:text-primary transition-colors cursor-pointer"
+                class="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground group-hover:text-primary transition-colors cursor-pointer"
               >
                 <span>{actionLabel(t)}</span>
                 <div class="flex items-center justify-center w-8 h-8 rounded-full bg-muted/40 group-hover:bg-primary group-hover:text-primary-foreground transition-all duration-300">
@@ -571,7 +573,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
               <!-- Left: Avatar + Title info -->
               <div class="flex items-center gap-3.5 min-w-0 flex-1">
                 <div class="w-9 h-9 rounded-full bg-muted/60 border border-border/80 flex items-center justify-center text-muted-foreground shrink-0 shadow-inner">
-                  <TrophyIcon class="w-4.5 h-4.5 text-muted-foreground/50" />
+                  <TrophyIcon class="w-4.5 h-4.5 text-muted-foreground" />
                 </div>
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
@@ -581,19 +583,18 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
                     <Badge variant="outline" class="text-[11px] px-1.5 py-0 bg-zinc-500/10 text-zinc-400 border-zinc-500/20 shrink-0">已完结</Badge>
                     <span class="text-[11px] text-muted-foreground font-mono bg-muted/60 px-1.5 py-0.25 rounded shrink-0">ID: {t.id}</span>
                   </div>
-                  <p class="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1.5 flex-wrap">
-                    <span>StarCraft II 单败淘汰赛</span>
-                    <span>·</span>
-                    <span>{ruleLabel(t)}</span>
-                  </p>
+                  <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                    <Badge variant="outline" class="border-border font-mono text-[11px]">{bestOfLabel(t)}</Badge>
+                    <Badge variant="outline" class="border-border text-[11px]">{promotionLabel(t)}</Badge>
+                  </div>
                 </div>
               </div>
 
               <!-- Right: Meta + Buttons -->
-              <div class="flex items-center justify-between sm:justify-end gap-4 shrink-0 flex-wrap sm:flex-nowrap border-t sm:border-t-0 border-border/40 pt-2.5 sm:pt-0">
-                <div class="text-right sm:text-left">
-                  <div class="grid grid-cols-1 sm:grid-cols-[205px_105px_110px] items-center gap-x-3 gap-y-1 text-xs text-muted-foreground/80">
-                    <div class="flex items-center sm:justify-start justify-end gap-1 text-primary font-bold whitespace-nowrap tabular-nums">
+              <div class="flex flex-wrap items-center gap-4 shrink-0 sm:flex-nowrap sm:justify-end">
+                <div class="text-left">
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+                    <div class="flex w-[210px] shrink-0 items-center gap-1 font-bold whitespace-nowrap text-foreground tabular-nums">
                       <ClockIcon class="w-3.5 h-3.5 shrink-0" />
                       <span
                         title={toInstant(t.scheduled_time)
@@ -602,16 +603,13 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
                         >{startTimeLabel(t.scheduled_time) || "时间未记录"}</span
                       >
                     </div>
-                    <div class="flex items-center sm:justify-start justify-end gap-1 bg-muted/40 border border-border/60 px-2 py-0.5 rounded-full font-medium whitespace-nowrap">
-                      <UsersIcon class="w-3 h-3 text-muted-foreground/50 shrink-0" />
-                      <span>{t.player_count || 0} 人参赛</span>
-                    </div>
-                    <div class="flex items-center sm:justify-start justify-end gap-1 font-semibold text-zinc-400 whitespace-nowrap">
+                    <div class="flex w-[120px] shrink-0 items-center gap-1"><UsersIcon class="w-3 h-3 shrink-0 text-muted-foreground" /><span class="font-mono">{t.player_count || 0}</span></div>
+                    <div class="flex w-[80px] shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">
                       <span class="text-xs">✓</span>
-                      <span>{relativeDay(getTournamentDate(t))}完赛</span>
+                      <span>{relativeDay(getTournamentDate(t))}</span>
                     </div>
                   </div>
-                  <div class="text-[11px] text-muted-foreground/50 mt-1 font-mono">
+                  <div class="text-[11px] text-muted-foreground mt-1">
                     创建于 {new Date(t.created_at).toLocaleDateString("zh-CN")}
                   </div>
                 </div>
@@ -643,9 +641,9 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
                       e.stopPropagation();
                       navigateToTournament(t);
                     }}
-                    class="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground/70 hover:text-primary transition-colors cursor-pointer"
+                    class="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground hover:text-primary transition-colors cursor-pointer"
                   >
-                    <span class="hidden sm:inline">进入赛事</span>
+                    <span>进入赛事</span>
                     <div class="flex items-center justify-center w-7.5 h-7.5 rounded-full bg-muted/30 group-hover:bg-muted group-hover:text-foreground transition-all duration-300">
                       <ArrowRightIcon class="w-3.5 h-3.5" />
                     </div>
@@ -742,7 +740,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
           placeholder="如: StarCraft Ultra Chicken King #50"
           class="bg-background border-border text-foreground"
         />
-        <p class="text-[11px] text-muted-foreground/60">
+        <p class="text-[11px] text-muted-foreground">
           系统会根据赛事名称自动生成简洁的赛事 ID (例如输入 SUCK#41 将自动转换为 suck41)。
         </p>
       </div>
@@ -778,7 +776,7 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
             </button>
           {/each}
         </div>
-        <p class="text-[11px] text-muted-foreground/60">
+        <p class="text-[11px] text-muted-foreground">
           BO1 仍用“选游戏胜者”；BO3 及以上改为填比分。
         </p>
       </div>

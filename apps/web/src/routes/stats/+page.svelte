@@ -166,10 +166,10 @@
   };
   const getRaceColorClass = (r) => {
     const map = {
-      P: "bg-emerald-500/10 text-emerald-400 border-emerald-500/25",
-      T: "bg-blue-500/10 text-blue-400 border-blue-500/25",
-      Z: "bg-rose-500/10 text-rose-400 border-rose-500/25",
-      R: "bg-primary/10 text-primary border-primary/25",
+      P: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25",
+      T: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25",
+      Z: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25",
+      R: "bg-muted/40 text-primary border-border",
       U: "bg-zinc-500/10 text-zinc-400 border-zinc-500/25"
     };
     return map[r] ?? "bg-zinc-500/10 text-zinc-400 border-zinc-500/25";
@@ -227,8 +227,8 @@
     {#if statsData}
       <!-- Global stats cards -->
       <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-primary/20 transition-colors">
-          <div class="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+        <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-border transition-colors">
+          <div class="w-9 h-9 rounded-lg bg-muted/40 flex items-center justify-center text-primary shrink-0">
             <UsersIcon class="w-4 h-4" />
           </div>
           <div>
@@ -236,7 +236,7 @@
             <span class="text-lg font-bold text-foreground">{statsData.global.total_players} <span class="text-xs font-normal text-muted-foreground">人</span></span>
           </div>
         </div>
-        <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-primary/20 transition-colors">
+        <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-border transition-colors">
           <div class="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-500 shrink-0">
             <TrophyIcon class="w-4 h-4" />
           </div>
@@ -245,8 +245,8 @@
             <span class="text-lg font-bold text-foreground">{statsData.global.total_tournaments} <span class="text-xs font-normal text-muted-foreground">届</span></span>
           </div>
         </div>
-        <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-primary/20 transition-colors">
-          <div class="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400 shrink-0">
+        <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-border transition-colors">
+          <div class="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
             <ActivityIcon class="w-4 h-4" />
           </div>
           <div>
@@ -254,8 +254,8 @@
             <span class="text-lg font-bold text-foreground">{statsData.global.total_matches} <span class="text-xs font-normal text-muted-foreground">场</span></span>
           </div>
         </div>
-        <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-primary/20 transition-colors">
-          <div class="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400 shrink-0">
+        <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-border transition-colors">
+          <div class="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
             <ZapIcon class="w-4 h-4" />
           </div>
           <div>
@@ -263,8 +263,8 @@
             <span class="text-lg font-bold text-foreground">{statsData.global.total_replays} <span class="text-xs font-normal text-muted-foreground">局</span></span>
           </div>
         </div>
-        <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-primary/20 transition-colors col-span-2 md:col-span-1">
-          <div class="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+        <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-border transition-colors col-span-2 md:col-span-1">
+          <div class="w-9 h-9 rounded-lg bg-muted/40 flex items-center justify-center text-primary shrink-0">
             <ClockIcon class="w-4 h-4" />
           </div>
           <div class="min-w-0">
@@ -293,7 +293,7 @@
           </div>
         </div>
         <div class="bg-card border border-border rounded-xl p-4 flex items-center gap-3 shadow-sm hover:border-sky-500/30 transition-colors">
-          <div class="w-9 h-9 rounded-lg bg-sky-500/10 flex items-center justify-center text-sky-400 shrink-0">
+          <div class="w-9 h-9 rounded-lg bg-sky-500/10 flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
             <UserRoundIcon class="w-4 h-4" />
           </div>
           <div class="min-w-0 flex-1">
@@ -324,7 +324,7 @@
                 基于 {playTimes.total_nights} 个比赛夜 / {playTimes.total_games} 场录像的实际开始时间
               </p>
             </div>
-            <div class="text-[11px] text-muted-foreground/60 font-mono">
+            <div class="text-[11px] text-muted-foreground font-mono">
               最常开打：{playTimes.top_slots[0]
                 ? `${["周日", "周一", "周二", "周三", "周四", "周五", "周六"][playTimes.top_slots[0].weekday]} ${playTimes.top_slots[0].time}`
                 : "暂无"}
@@ -365,7 +365,7 @@
               <div>
                 <h3 class="text-sm font-bold text-foreground">选手表现总览</h3>
                 <p class="text-[11px] text-muted-foreground mt-0.5">点击选手展开/收起详细数据</p>
-                <p class="text-[11px] text-muted-foreground/60 mt-0.5">冠军 / 亚军：败 = 败者晋级赛事，胜 = 胜者晋级赛事</p>
+                <p class="text-[11px] text-muted-foreground mt-0.5">冠军 / 亚军：败 = 败者晋级赛事，胜 = 胜者晋级赛事</p>
               </div>
               <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                 <label class="flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none shrink-0">
@@ -391,7 +391,7 @@
                 </Select.Root>
                 <!-- Search -->
                 <div class="relative w-full sm:w-52">
-                  <SearchIcon class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-muted-foreground/60 z-10" />
+                  <SearchIcon class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-muted-foreground z-10" />
                   <Input
                     bind:value={statsSearchQuery}
                     placeholder="搜索选手..."
@@ -480,7 +480,7 @@
                             <span class="text-primary">{statsSortOrder === "asc" ? "▲" : "▼"}</span>
                           {/if}
                         </div>
-                        <span class="text-[11px] font-normal normal-case tracking-normal text-muted-foreground/60">败 / 胜</span>
+                        <span class="text-[11px] font-normal normal-case tracking-normal text-muted-foreground">败 / 胜</span>
                       </div>
                     </th>
                     <th class="py-2.5 px-1.5 text-center cursor-pointer hover:bg-muted/20 hover:text-foreground transition-colors" onclick={() => handleStatsSort("runner_up_total")}>
@@ -491,7 +491,7 @@
                             <span class="text-primary">{statsSortOrder === "asc" ? "▲" : "▼"}</span>
                           {/if}
                         </div>
-                        <span class="text-[11px] font-normal normal-case tracking-normal text-muted-foreground/60">败 / 胜</span>
+                        <span class="text-[11px] font-normal normal-case tracking-normal text-muted-foreground">败 / 胜</span>
                       </div>
                     </th>
                     <th class="py-2.5 px-1.5 text-center cursor-pointer hover:bg-muted/20 hover:text-foreground transition-colors" onclick={() => handleStatsSort("tournaments_played")}>
@@ -508,7 +508,7 @@
                   {#each sortedStatsPlayers as p}
                     <tr
                       onclick={() => selectStatPlayer(p)}
-                      class="hover:bg-muted/20 transition-colors cursor-pointer {selectedStatPlayer?.id === p.id ? 'bg-primary/5 border-l-2 border-l-primary' : ''}"
+                      class="hover:bg-muted/20 transition-colors cursor-pointer {selectedStatPlayer?.id === p.id ? 'bg-muted/40 border-l-2 border-l-primary' : ''}"
                     >
                       <td class="py-2 px-3 font-semibold max-w-36">
                         <div class="flex items-center gap-1 min-w-0">
@@ -542,7 +542,7 @@
                             {Math.round(p.match_win_rate * 100)}%
                           </span>
                           <span class="text-muted-foreground font-normal">/</span>
-                          <span class="text-muted-foreground/80 font-normal">
+                          <span class="text-muted-foreground font-normal">
                             {Math.round(p.map_win_rate * 100)}%
                           </span>
                         </div>
@@ -562,19 +562,19 @@
                       <td class="py-2 px-1.5 text-center font-mono whitespace-nowrap" title="败者晋级赛事 / 胜者晋级赛事">
                         {#if p.champion_total > 0}
                           <span class="font-bold text-amber-500">{p.champion.loser_advances}</span>
-                          <span class="text-muted-foreground/40">/</span>
+                          <span class="text-muted-foreground">/</span>
                           <span class="font-bold text-amber-500/60">{p.champion.winner_advances}</span>
                         {:else}
-                          <span class="text-muted-foreground/40">-</span>
+                          <span class="text-muted-foreground">-</span>
                         {/if}
                       </td>
                       <td class="py-2 px-1.5 text-center font-mono whitespace-nowrap" title="败者晋级赛事 / 胜者晋级赛事">
                         {#if p.runner_up_total > 0}
                           <span class="font-bold text-foreground/80">{p.runner_up.loser_advances}</span>
-                          <span class="text-muted-foreground/40">/</span>
+                          <span class="text-muted-foreground">/</span>
                           <span class="font-bold text-muted-foreground">{p.runner_up.winner_advances}</span>
                         {:else}
-                          <span class="text-muted-foreground/40">-</span>
+                          <span class="text-muted-foreground">-</span>
                         {/if}
                       </td>
                       <td class="py-2 px-1.5 text-center font-mono font-bold text-muted-foreground">
@@ -601,7 +601,7 @@
                   type="button"
                   onclick={() => selectStatPlayer(p)}
                   class="w-full text-left px-3 py-2.5 flex items-center gap-3 transition-colors cursor-pointer
-                    {selectedStatPlayer?.id === p.id ? 'bg-primary/5 border-l-2 border-l-primary' : 'hover:bg-muted/20'}"
+                    {selectedStatPlayer?.id === p.id ? 'bg-muted/40 border-l-2 border-l-primary' : 'hover:bg-muted/20'}"
                 >
                   <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-1.5 min-w-0">
@@ -674,7 +674,7 @@
                     </div>
                     <span class="font-mono shrink-0">
                       <span class="font-bold text-amber-500">{p.format_champion}</span>
-                      <span class="text-muted-foreground/40"> / </span>
+                      <span class="text-muted-foreground"> / </span>
                       <span class="font-bold text-muted-foreground">{p.format_runner_up}</span>
                     </span>
                   </div>
@@ -717,11 +717,11 @@
               {#each statsData.rankings.by_played as p, idx}
                 <div class="flex items-center justify-between p-2 rounded-lg bg-muted/10 border border-border/40 text-xs">
                   <div class="flex items-center gap-2">
-                    <span class="w-5 h-5 rounded-full bg-blue-500/10 text-blue-400 flex items-center justify-center font-mono font-bold text-[11px]">{idx + 1}</span>
+                    <span class="w-5 h-5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center font-mono font-bold text-[11px]">{idx + 1}</span>
                     <span class="text-sm shrink-0">{flagEmoji(p.flag)}</span>
                     <span class="font-bold truncate max-w-28">{p.display_name}</span>
                   </div>
-                  <span class="font-mono font-bold text-blue-400">{p.matches_played} <span class="text-[11px] font-normal text-muted-foreground">场</span></span>
+                  <span class="font-mono font-bold text-blue-600 dark:text-blue-400">{p.matches_played} <span class="text-[11px] font-normal text-muted-foreground">场</span></span>
                 </div>
               {/each}
               {#if statsData.rankings.by_played.length === 0}
@@ -739,7 +739,7 @@
               {#each statsData.rankings.by_walkover as p, idx}
                 <div class="flex items-center justify-between p-2 rounded-lg bg-muted/10 border border-border/40 text-xs">
                   <div class="flex items-center gap-2">
-                    <span class="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center font-mono font-bold text-[11px]">{idx + 1}</span>
+                    <span class="w-5 h-5 rounded-full bg-muted/40 text-primary flex items-center justify-center font-mono font-bold text-[11px]">{idx + 1}</span>
                     <span class="text-sm shrink-0">{flagEmoji(p.flag)}</span>
                     <span class="font-bold truncate max-w-28">{p.display_name}</span>
                   </div>
@@ -797,7 +797,7 @@
               {#each statsData.global.top_maps as map, idx}
                 <div class="flex items-center justify-between p-2 rounded-lg bg-muted/10 border border-border/40 text-xs">
                   <span class="font-semibold truncate pr-2 font-mono">{idx + 1}. {map.name}</span>
-                  <span class="font-mono font-bold text-emerald-400 shrink-0">{map.count} 局</span>
+                  <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">{map.count} 局</span>
                 </div>
               {/each}
               {#if statsData.global.top_maps.length === 0}

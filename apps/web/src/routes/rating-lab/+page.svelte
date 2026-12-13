@@ -176,7 +176,7 @@
               onclick={() => (raceTab = race)}
               class="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-bold transition-colors
                 {raceTab === race
-                  ? 'border-primary/50 bg-primary/10 text-primary'
+                  ? 'border-primary/50 bg-muted/40 text-primary'
                   : 'border-border text-muted-foreground hover:bg-muted/50'}"
             >
               <RaceIcon race={race} size={13} />
@@ -271,7 +271,7 @@
                     <span
                       class="mr-2 {row.usable_off_race ? 'text-primary font-bold' : 'text-muted-foreground'}"
                       title="原始 {row.mmr} ± {row.rd}（{row.games} 场）"
-                      >{row.race} {row.effective}{#if row.excess != null}<span class="{row.excess > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground/70'}" title="实际胜 − 按对手算的期望胜，每场；括号内为 z"> {row.excess > 0 ? '+' : ''}{row.excess.toFixed(2)}</span>{/if}<span class="text-muted-foreground/50">/{row.mmr}</span></span
+                      >{row.race} {row.effective}{#if row.excess != null}<span class="{row.excess > 0 ? 'text-emerald-600 dark:text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}" title="实际胜 − 按对手算的期望胜，每场；括号内为 z"> {row.excess > 0 ? '+' : ''}{row.excess.toFixed(2)}</span>{/if}<span class="text-muted-foreground">/{row.mmr}</span></span
                     >
                   {/each}
                 </td>

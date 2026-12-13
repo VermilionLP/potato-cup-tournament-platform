@@ -35,7 +35,7 @@
 </script>
 
 <div
-  class="mt-2.5 inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs shadow-md shadow-primary/5"
+  class="mt-2.5 inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs shadow-md shadow-primary/5"
 >
   <ClockIcon class="h-4 w-4 shrink-0 text-primary" />
   {#if instant}
@@ -65,7 +65,7 @@
         </div>
       {:else if status === "in_progress"}
         <span
-          class="rounded-lg bg-emerald-500/15 px-2 py-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400"
+          class="rounded-lg bg-emerald-500/15 px-2 py-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-600 dark:text-emerald-400"
         >
           {clock.text}
         </span>

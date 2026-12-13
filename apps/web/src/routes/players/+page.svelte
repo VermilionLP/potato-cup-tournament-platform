@@ -296,13 +296,13 @@
   <!-- Search bar -->
   <div class="relative max-w-sm">
     <SearchIcon
-      class="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/60 pointer-events-none"
+      class="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none"
     />
     <input
       type="text"
       bind:value={searchQuery}
       placeholder="搜索 ID、显示名、战队..."
-      class="w-full pl-9 pr-4 h-8 text-sm rounded-md bg-muted/40 border border-border focus:border-primary/50 focus:ring-1 focus:ring-primary/30 outline-none transition-all text-foreground placeholder:text-muted-foreground/60"
+      class="w-full pl-9 pr-4 h-8 text-sm rounded-md bg-muted/40 border border-border focus:border-primary/50 focus:ring-1 focus:ring-primary/30 outline-none transition-all text-foreground placeholder:text-muted-foreground"
     />
   </div>
 
@@ -390,7 +390,7 @@
                       {p.team}
                     </Badge>
                   {:else}
-                    <span class="text-muted-foreground/40 text-xs">—</span>
+                    <span class="text-muted-foreground text-xs">—</span>
                   {/if}
                 </td>
 
@@ -418,13 +418,13 @@
                     {#each tags.global as tag}
                       <Badge
                         variant="secondary"
-                        class="text-[11px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0 shrink-0"
+                        class="text-[11px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 px-1.5 py-0 shrink-0"
                       >
                         Global: {tag}
                       </Badge>
                     {/each}
                     {#if tags.cn.length === 0 && tags.global.length === 0}
-                      <span class="text-muted-foreground/40 text-xs">—</span>
+                      <span class="text-muted-foreground text-xs">—</span>
                     {/if}
                   </div>
                 </td>
@@ -444,7 +444,7 @@
                       {p.link} ↗
                     </a>
                   {:else}
-                    <span class="text-muted-foreground/40 text-xs">—</span>
+                    <span class="text-muted-foreground text-xs">—</span>
                   {/if}
                 </td>
 
@@ -461,7 +461,7 @@
                     variant="ghost"
                     size="icon"
                     onclick={() => openEdit(p)}
-                    class="w-7 h-7 opacity-50 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-primary hover:bg-primary/10"
+                    class="w-7 h-7 opacity-50 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-primary hover:bg-muted/40"
                   >
                     <Edit2Icon class="w-3.5 h-3.5" />
                   </Button>
@@ -523,7 +523,7 @@
           }
         })()}
         <div
-          class="bg-card border border-border rounded-xl p-4.5 space-y-3 shadow-sm hover:border-primary/30 transition-all"
+          class="bg-card border border-border rounded-xl p-4.5 space-y-3 shadow-sm hover:border-border transition-all"
         >
           <!-- Header: Avatar + Nickname/Team + Edit Button -->
           <div class="flex items-center justify-between">
@@ -558,7 +558,7 @@
               variant="outline"
               size="icon"
               onclick={() => openEdit(p)}
-              class="w-7.5 h-7.5 text-muted-foreground hover:text-primary hover:bg-primary/10 border-border"
+              class="w-7.5 h-7.5 text-muted-foreground hover:text-primary hover:bg-muted/40 border-border"
             >
               <Edit2Icon class="w-3.5 h-3.5" />
             </Button>
@@ -618,7 +618,7 @@
                 {#each tags.global as tag}
                   <Badge
                     variant="secondary"
-                    class="text-[11px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0"
+                    class="text-[11px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 px-1.5 py-0"
                   >
                     Global: {tag}
                   </Badge>
@@ -635,7 +635,7 @@
                 >上次活跃 IP</span
               >
               <span
-                class="text-[11px] font-mono text-muted-foreground/80 block truncate"
+                class="text-[11px] font-mono text-muted-foreground block truncate"
                 title={p.last_ip || "—"}
                 >{p.last_ip || "—"}</span
               >
@@ -657,7 +657,7 @@
 
       {#if filteredPlayers.length > 0}
         <div
-          class="text-[11px] text-muted-foreground/80 text-center py-1 bg-muted/10 border border-border rounded-lg"
+          class="text-[11px] text-muted-foreground text-center py-1 bg-muted/10 border border-border rounded-lg"
         >
           显示 {filteredPlayers.length} / {players.length} 名选手
         </div>
@@ -693,7 +693,7 @@
           placeholder="例如: Bnet"
           class="text-xs h-8 bg-background"
         />
-        <p class="text-[11px] text-muted-foreground/60">
+        <p class="text-[11px] text-muted-foreground">
           选手的唯一 ID 标识，若修改将同步更新其历史对阵、报名和投票数据。
         </p>
       </div>
@@ -712,7 +712,7 @@
               class="text-[11px] font-bold text-muted-foreground flex items-center justify-between"
             >
               <span>中国服务器 (CN)</span>
-              <span class="text-[11px] text-muted-foreground/60 font-normal"
+              <span class="text-[11px] text-muted-foreground font-normal"
                 >已添加 {editBattleTags.cn.length} 个</span
               >
             </span>
@@ -740,7 +740,7 @@
               {/each}
               {#if editBattleTags.cn.length === 0}
                 <span
-                  class="text-[11px] text-muted-foreground/50 italic self-center px-1"
+                  class="text-[11px] text-muted-foreground italic self-center px-1"
                   >暂无账号</span
                 >
               {/if}
@@ -789,7 +789,7 @@
               class="text-[11px] font-bold text-muted-foreground flex items-center justify-between"
             >
               <span>国际服务器 (Global)</span>
-              <span class="text-[11px] text-muted-foreground/60 font-normal"
+              <span class="text-[11px] text-muted-foreground font-normal"
                 >已添加 {editBattleTags.global.length} 个</span
               >
             </span>
@@ -817,7 +817,7 @@
               {/each}
               {#if editBattleTags.global.length === 0}
                 <span
-                  class="text-[11px] text-muted-foreground/50 italic self-center px-1"
+                  class="text-[11px] text-muted-foreground italic self-center px-1"
                   >暂无账号</span
                 >
               {/if}
@@ -903,7 +903,7 @@
           <option value="T">Terran</option>
           <option value="Z">Zerg</option>
         </select>
-        <p class="text-[11px] text-muted-foreground/60">
+        <p class="text-[11px] text-muted-foreground">
           自报优先；不指定时按「对强手的选族倾向」推断。内战回避会用这个值。
         </p>
       </div>
@@ -919,7 +919,7 @@
           placeholder="例如: User:Bnet"
           class="text-xs h-8"
         />
-        <p class="text-[11px] text-muted-foreground/60">
+        <p class="text-[11px] text-muted-foreground">
           Liquipedia Wiki 页面名称，最终将链接至
           https://liquipedia.net/starcraft2/&lt;名称&gt;
         </p>
@@ -949,7 +949,7 @@
                 {b.id}
               {/if}
               {#if accountRegionLabel(b)}
-                <span class="text-muted-foreground/70"
+                <span class="text-muted-foreground"
                   >{accountRegionLabel(b)}</span
                 >
               {/if}
@@ -965,12 +965,12 @@
           {/each}
           {#if editBnetIds.length === 0}
             <span
-              class="text-[11px] text-muted-foreground/50 italic self-center px-1"
+              class="text-[11px] text-muted-foreground italic self-center px-1"
               >暂无关联的录像账号，系统将在解析比赛录像时自动匹配并填入。</span
             >
           {/if}
         </div>
-        <p class="text-[11px] text-muted-foreground/60">
+        <p class="text-[11px] text-muted-foreground">
           此处为全局账号；仅在某届赛事临时使用的账号请到该赛事的「账号关联」里管理。
         </p>
       </div>
@@ -1005,7 +1005,7 @@
               执行合并
             </Button>
           </div>
-          <p class="text-[11px] text-muted-foreground/60">
+          <p class="text-[11px] text-muted-foreground">
             合并后此选手的所有对阵、报名、投票数据将转移到目标选手，并删除此选手。
           </p>
         </div>

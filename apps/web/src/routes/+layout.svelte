@@ -555,7 +555,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             title="赛事大厅"
             class="flex items-center gap-1 px-2 sm:px-3 h-8 rounded-md text-xs sm:text-sm font-medium transition-colors shrink-0 whitespace-nowrap
               {page.url.pathname === '/'
-              ? 'text-primary font-semibold bg-primary/8'
+              ? 'text-primary font-semibold bg-muted/40'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'}"
           >
             <TrophyIcon class="w-3.5 h-3.5" />
@@ -566,7 +566,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             title="选手列表"
             class="flex items-center gap-1 px-2 sm:px-3 h-8 rounded-md text-xs sm:text-sm font-medium transition-colors shrink-0 whitespace-nowrap
               {page.url.pathname === '/players'
-              ? 'text-primary font-semibold bg-primary/8'
+              ? 'text-primary font-semibold bg-muted/40'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'}"
           >
             <UsersIcon class="w-3.5 h-3.5" />
@@ -577,7 +577,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             title="评分实验室"
             class="flex items-center gap-1 px-2 sm:px-3 h-8 rounded-md text-xs sm:text-sm font-medium transition-colors shrink-0 whitespace-nowrap
               {page.url.pathname === '/rating-lab'
-              ? 'text-primary font-semibold bg-primary/8'
+              ? 'text-primary font-semibold bg-muted/40'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'}"
           >
             <FlaskConicalIcon class="w-3.5 h-3.5" />
@@ -588,7 +588,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             title="数据统计"
             class="flex items-center gap-1 px-2 sm:px-3 h-8 rounded-md text-xs sm:text-sm font-medium transition-colors shrink-0 whitespace-nowrap
               {page.url.pathname === '/stats'
-              ? 'text-primary font-semibold bg-primary/8'
+              ? 'text-primary font-semibold bg-muted/40'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'}"
           >
             <TrendingUpIcon class="w-3.5 h-3.5" />
@@ -610,7 +610,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             aria-label={pushEnabled ? "关闭比赛提醒" : "开启比赛提醒"}
             class="relative w-8 h-8 flex items-center justify-center rounded-md transition-colors cursor-pointer disabled:opacity-50
               {pushEnabled
-                ? 'text-primary bg-primary/10 hover:bg-primary/15'
+                ? 'text-primary bg-muted/40 hover:bg-muted/40'
                 : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'}"
           >
             {#if pushEnabled}
@@ -773,7 +773,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
                 class="text-[11px] font-bold text-muted-foreground flex items-center justify-between"
               >
                 <span>中国服务器 (CN)</span>
-                <span class="text-[11px] text-muted-foreground/60 font-normal"
+                <span class="text-[11px] text-muted-foreground font-normal"
                   >已添加 {editBattleTags.cn.length} 个</span
                 >
               </span>
@@ -800,7 +800,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
                 {/each}
                 {#if editBattleTags.cn.length === 0}
                   <span
-                    class="text-[11px] text-muted-foreground/50 italic self-center px-1"
+                    class="text-[11px] text-muted-foreground italic self-center px-1"
                     >暂无账号</span
                   >
                 {/if}
@@ -850,7 +850,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
                 class="text-[11px] font-bold text-muted-foreground flex items-center justify-between"
               >
                 <span>国际服务器 (Global)</span>
-                <span class="text-[11px] text-muted-foreground/60 font-normal"
+                <span class="text-[11px] text-muted-foreground font-normal"
                   >已添加 {editBattleTags.global.length} 个</span
                 >
               </span>
@@ -877,7 +877,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
                 {/each}
                 {#if editBattleTags.global.length === 0}
                   <span
-                    class="text-[11px] text-muted-foreground/50 italic self-center px-1"
+                    class="text-[11px] text-muted-foreground italic self-center px-1"
                     >暂无账号</span
                   >
                 {/if}
@@ -962,7 +962,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             placeholder="例如: User:Bnet"
             class="text-xs h-8 bg-background border-border text-foreground"
           />
-          <p class="text-[11px] text-muted-foreground/60">
+          <p class="text-[11px] text-muted-foreground">
             Liquipedia Wiki 页面名称，最终将链接至
             https://liquipedia.net/starcraft2/&lt;名称&gt;
           </p>
@@ -995,7 +995,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             {/each}
             {#if editBnetIds.length === 0}
               <span
-                class="text-[11px] text-muted-foreground/50 italic self-center px-1"
+                class="text-[11px] text-muted-foreground italic self-center px-1"
                 >暂无关联的游戏账号</span
               >
             {/if}
@@ -1060,7 +1060,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
                   {p.display_name}
                 </button>
               {:else}
-                <span class="text-[11px] text-muted-foreground/60 italic px-1">
+                <span class="text-[11px] text-muted-foreground italic px-1">
                   暂无最近一年有对局的选手
                 </span>
               {/each}

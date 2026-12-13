@@ -4,6 +4,15 @@ import { TournamentRepo } from '../repositories/tournament-repo.js';
 import { PlayerRepo } from '../repositories/player-repo.js';
 import { resolvePlayerId, resolveRequester } from '../lib/identity.js';
 
+/**
+ * proposed_time is TEXT with a unique index, so '2026-12-17T20:30' and
+ * '2026-12-17T20:30:00' used to be different rows for the same slot - and an unvote
+ * carrying the first form never matched the second. One slot, one string.
+ */
+function normaliseSlot(value) {
+  return String(value || '').replace(" ", "T").slice(0, 16);
+}
+
 export default async function votesRoutes(fastify) {
   const repo = VoteRepo(fastify.db);
   const customRepo = CustomVoteRepo(fastify.db);
@@ -38,7 +47,7 @@ export default async function votesRoutes(fastify) {
         await fastify.playerRepo.setLastIp(player_id, req.ip);
       }
     }
-    const result = await repo.upsert(req.params.id, player_id, proposed_time);
+    const result = await repo.upsert(req.params.id, player_id, normaliseSlot(proposed_time));
 
     // Trigger real-time broadcast
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'vote_submitted', player_id, proposed_time });
@@ -60,7 +69,7 @@ export default async function votesRoutes(fastify) {
     const { player_id: rawPlayerId, proposed_time } = req.body;
     if (!rawPlayerId) throw fastify.httpErrors.badRequest('player_id is required');
     const player_id = await resolvePlayerId(fastify, req, rawPlayerId);
-    await repo.removeVote(req.params.id, player_id, proposed_time || null);
+    await repo.removeVote(req.params.id, player_id, proposed_time ? normaliseSlot(proposed_time) : null);
 
     // Trigger real-time broadcast
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'vote_removed', player_id });
@@ -103,6 +112,9 @@ export default async function votesRoutes(fastify) {
     if (!rawPlayerId || !topic || !value) {
       throw fastify.httpErrors.badRequest('player_id, topic and value are required');
     }
+    // player_id has to be resolved here as well - reading it straight from the body left
+    // the handler referring to a binding that does not exist, so every unvote was a 500.
+    const player_id = await resolvePlayerId(fastify, req, rawPlayerId);
     await customRepo.removeVote(req.params.id, player_id, topic, value);
 
     // Trigger real-time broadcast

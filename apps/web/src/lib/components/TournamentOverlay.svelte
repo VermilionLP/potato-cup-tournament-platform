@@ -609,7 +609,7 @@
                         {(m.status === 'completed' ||
                             m.status === 'walkover') &&
                           m.winner_id === m.player1_id
-                            ? 'text-amber-400 border-amber-500/20'
+                            ? 'text-amber-600 dark:text-amber-400 border-amber-500/20'
                             : 'text-slate-300'}"
                         >
                           {m.status === "walkover"
@@ -644,7 +644,7 @@
                         {(m.status === 'completed' ||
                             m.status === 'walkover') &&
                           m.winner_id === m.player2_id
-                            ? 'text-amber-400 border-amber-500/20'
+                            ? 'text-amber-600 dark:text-amber-400 border-amber-500/20'
                             : 'text-slate-300'}"
                         >
                           {m.status === "walkover"
@@ -874,7 +874,7 @@
                   class="bg-cyan-950/60 px-4 py-1 border-b border-cyan-500/25 flex justify-between items-center text-xs sm:text-sm font-mono text-cyan-400 font-bold tracking-widest uppercase"
                 >
                   <span>{tournament.name}</span>
-                  <span class="text-amber-400"
+                  <span class="text-amber-600 dark:text-amber-400"
                     >{roundShortLabel(activeMatch.round, maxRound)}</span
                   >
                 </div>
@@ -946,7 +946,7 @@
                 <span>{roundLabel(displayRounds[0]?.round || maxRound, maxRound)}</span>
                 {#if isLargeBracket}
                   <span class="text-slate-700">/</span>
-                  <span class="text-amber-400 font-bold">
+                  <span class="text-amber-600 dark:text-amber-400 font-bold">
                     {showFinalStage ? "FINAL STAGE" : `SECTION ${sectionIndex + 1} / ${sectionCount}`}
                   </span>
                 {/if}
@@ -1314,7 +1314,7 @@
                   <span>#{matchOrder.get(nextMatch.id)}</span>
                 </div>
               {:else if activeMatch}
-                <div class="text-sm font-bold text-amber-400">LIVE</div>
+                <div class="text-sm font-bold text-amber-600 dark:text-amber-400">LIVE</div>
                 <div class="text-xs text-slate-400 mt-1">
                   {getPlayerName(activeMatch.player1_id)} vs
                   {getPlayerName(activeMatch.player2_id)}

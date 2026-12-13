@@ -5,6 +5,7 @@
   import { bracketPositions, bracketSpecsFor } from "$lib/bracket-layout.js";
   import Flag from "$lib/components/Flag.svelte";
 import RaceIcon from "$lib/components/RaceIcon.svelte";
+  import { raceRowClass } from "$lib/races.js";
 
   // Predicted bracket of one draw candidate, drawn with the same geometry and
   // the same card chrome as the live bracket on the page (both read
@@ -15,16 +16,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   let dragPid = $state(null);
 
   /** Row tint by race, matching the live bracket's colours. */
-  function raceRowClass(race) {
-    // Light and dark use different palettes on purpose: pale tints with dark text
-    // read better on white, saturated fills with white text on the dark theme.
-    if (race === 'T') return 'bg-sky-100 text-sky-950 dark:bg-sky-900 dark:text-white';
-    if (race === 'P') return 'bg-green-200 text-green-950 dark:bg-emerald-800 dark:text-white';
-    if (race === 'Z') return 'bg-rose-200 text-rose-950 dark:bg-rose-950 dark:text-white';
-    // Same amber the live bracket uses for Random, so the two never disagree.
-    if (race === 'R') return 'bg-[#fff7d8] text-amber-900 dark:bg-[#3d331a]/40 dark:text-amber-200';
-    return 'bg-neutral-200 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300';
-  }
 
   /** Main race when the server knows it, otherwise whatever the player record says. */
   function raceOf(pid) {
@@ -142,7 +133,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                           rowIdx === 0 &&
                             "border-b border-neutral-200/50 dark:border-neutral-900/40",
                           editable && colIdx === 0 && side.pid && "cursor-grab select-none",
-                          editable && dragPid && dragPid !== side.pid && "bg-primary/10",
+                          editable && dragPid && dragPid !== side.pid && "bg-muted/40",
                         )}
                         draggable={editable && colIdx === 0 && !!side.pid}
                         role={editable && colIdx === 0 ? 'button' : undefined}

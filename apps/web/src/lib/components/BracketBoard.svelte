@@ -230,7 +230,7 @@
                             {/if}
                           {/if}
                           {#if match.winner_id === match.player1_id && match.winner_id}
-                            <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                            <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-600 dark:text-amber-400 shrink-0" />
                           {/if}
                           <span class="truncate" title={playerName(match.player1_id)}>{playerName(match.player1_id)}</span>
                         </span>
@@ -256,7 +256,7 @@
                             {/if}
                           {/if}
                           {#if match.winner_id === match.player2_id && match.winner_id}
-                            <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                            <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-600 dark:text-amber-400 shrink-0" />
                           {/if}
                           <span class="truncate" title={playerName(match.player2_id)}>{playerName(match.player2_id)}</span>
                         </span>

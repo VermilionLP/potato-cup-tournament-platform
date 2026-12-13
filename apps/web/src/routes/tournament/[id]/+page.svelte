@@ -31,6 +31,8 @@
   import TierBadge from "$lib/components/TierBadge.svelte";
 import Flag from "$lib/components/Flag.svelte";
 import RaceIcon from "$lib/components/RaceIcon.svelte";
+  import { statusStyle } from "$lib/status.js";
+  import { raceRowClass } from "$lib/races.js";
   import PlayerDetail from "$lib/components/PlayerDetail.svelte";
   import BracketPreview from "$lib/components/BracketPreview.svelte";
   import { isRecentlyActive, activityLabel } from "$lib/players.js";
@@ -60,6 +62,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
   import LinkIcon from "@lucide/svelte/icons/link";
   import UnlinkIcon from "@lucide/svelte/icons/unlink";
+  import CastIcon from "@lucide/svelte/icons/cast";
   import XIcon from "@lucide/svelte/icons/x";
   import TrendingUpIcon from "@lucide/svelte/icons/trending-up";
   import ShuffleIcon from "@lucide/svelte/icons/shuffle";
@@ -159,6 +162,8 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
   // Tournament-scoped account links (temporary / borrowed accounts)
   let showAccountsDialog = $state(false);
+  let bulkAddOpen = $state(false);
+  let obsOpen = $state(false);
   let accountsBusy = $state(false);
   let tournamentAccounts = $state([]);
 
@@ -470,10 +475,14 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
   function voteIso(d) {
     const pad = (n) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+    // Minute precision, the same shape the API stores: seconds here used to key
+    // 'the same slot twice and leave a duplicate chip next to the real one.
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   // Suggested slots are always visible; they double as quick vote buttons.
+  // Everything the app recommends, four weeks out. Computed, never stored: nobody has
+  // voted for these, they only exist to be clicked.
   let quickVoteOptions = $derived.by(() => {
     const fallback = [
       { weekday: 4, hour: 20, minute: 30 },
@@ -486,27 +495,23 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       const [hour, minute] = String(slot.time).split(":").map(Number);
       return { weekday: slot.weekday, hour, minute };
     });
-    // Keep the usual Thursday 20:30 plus the Saturday/Sunday afternoon slots available.
-    const extra = [
-      { weekday: 4, hour: 20, minute: 30 },
-      { weekday: 6, hour: 15, minute: 0 },
-      { weekday: 0, hour: 15, minute: 0 },
-    ];
-    const specs = [...historical, ...extra, ...fallback];
+    const specs = [...historical, ...fallback];
     const now = new Date();
-    // Keep the requested time-of-day relative to "now + offset weeks".
-    const anchor = new Date(now.getTime() + voteWeekOffset * 7 * 24 * 3600 * 1000);
     const seen = new Set();
     const out = [];
     for (const spec of specs) {
-      const d = nextVoteOccurrence(spec.weekday, spec.hour, spec.minute, anchor);
-      const iso = voteIso(d);
-      if (seen.has(iso)) continue;
-      seen.add(iso);
-      out.push({ proposed_time: iso, suggested: true });
-      if (out.length >= 6) break;
+      let anchor = now;
+      for (let week = 0; week < 4; week += 1) {
+        const date = nextVoteOccurrence(spec.weekday, spec.hour, spec.minute, anchor);
+        const iso = voteIso(date);
+        if (!seen.has(iso)) {
+          seen.add(iso);
+          out.push({ proposed_time: iso, suggested: true });
+        }
+        anchor = new Date(date.getTime() + 7 * 24 * 3600 * 1000);
+      }
     }
-    return out;
+    return out.sort((a, b) => a.proposed_time.localeCompare(b.proposed_time));
   });
 
   // Compute votes sorted chronologically by date; merge suggested zero-vote slots.
@@ -514,7 +519,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     const map = {};
     if (tournament?.votes) {
       for (const v of tournament.votes) {
-        const t = v.proposed_time;
+        const t = String(v.proposed_time).slice(0, 16); // 2026-12-17T20:30
         if (!map[t]) map[t] = { proposed_time: t, count: 0, voters: [] };
         map[t].count++;
         map[t].voters.push(v);
@@ -541,6 +546,88 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       return Number.isFinite(time) && time < Date.now();
     }),
   );
+
+  // The voting stage draws a calendar: the current week's Monday onward, 2 or 3 weeks
+  // of it. Dates are handled as Beijing wall-clock strings, never through Date's
+  // local timezone, because proposed_time already carries Beijing time.
+  const votingToday = new Date(Date.now() + 8 * 3600 * 1000);
+  let votingYear = $state(votingToday.getUTCFullYear());
+  let votingMonth = $state(votingToday.getUTCMonth() + 1);
+
+  function shiftVotingMonth(delta) {
+    const next = new Date(Date.UTC(votingYear, votingMonth - 1 + delta, 1));
+    votingYear = next.getUTCFullYear();
+    votingMonth = next.getUTCMonth() + 1;
+  }
+
+  const votingMonthLabel = $derived(`${votingYear} 年 ${votingMonth} 月`);
+
+  const WEEKDAY_LABELS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+  /** 12-26 → 周六, read off the date string so no timezone can shift it. */
+  function weekdayLabel(iso) {
+    return WEEKDAY_LABELS[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+  }
+
+  // Clicking + opens this instead of a dialog: just the time grid, anchored to the cell.
+  let quickPick = $state(null);
+  let proposalDialogOpen = $state(false);
+
+  function openQuickPick(event, iso) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const width = 312; // w-72 plus the panel padding
+    const height = 320;
+    const x = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    // Below the cell when there is room, above it otherwise, never past the viewport.
+    const below = rect.bottom + 6;
+    const y = below + height <= window.innerHeight - 8
+      ? below
+      : Math.max(8, rect.top - height - 6);
+    quickPick = { iso, x, y };
+  }
+
+  /** Picking a time votes for that slot in one step. */
+  async function voteAt(iso, time) {
+    const proposed = `${iso}T${time}`;
+    const existing = voteOptions.find((opt) => opt.proposed_time === proposed);
+    const mine = existing?.voters.some((voter) => voter.player_id === userState.id);
+    quickPick = null;
+    await toggleVoteOption(proposed, Boolean(mine));
+  }
+
+  /** Clicking a day + fills the proposal form below with that date. */
+  function pickDayForVote(iso) {
+    const [year, month, dayOfMonth] = iso.split("-").map(Number);
+    voteDate = new CalendarDate(year, month, dayOfMonth);
+    document
+      .getElementById("vote-proposal")
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  const votingDays = $derived.by(() => {
+    const optionsByDate = new Map(groupedVoteDates.map((group) => [group.date, group.options]));
+    const firstOfMonth = Date.UTC(votingYear, votingMonth - 1, 1);
+    const leadingBlanks = (new Date(firstOfMonth).getUTCDay() || 7) - 1;
+    const daysInMonth = new Date(Date.UTC(votingYear, votingMonth, 0)).getUTCDate();
+    const todayUtc = Date.UTC(
+      votingToday.getUTCFullYear(),
+      votingToday.getUTCMonth(),
+      votingToday.getUTCDate(),
+    );
+    const cells = Array.from({ length: leadingBlanks }, () => null);
+    for (let dayNumber = 1; dayNumber <= daysInMonth; dayNumber += 1) {
+      const stamp = Date.UTC(votingYear, votingMonth - 1, dayNumber);
+      const iso = `${votingYear}-${String(votingMonth).padStart(2, "0")}-${String(dayNumber).padStart(2, "0")}`;
+      cells.push({
+        iso,
+        day: dayNumber,
+        isToday: stamp === todayUtc,
+        past: stamp < todayUtc,
+        options: optionsByDate.get(iso) || [],
+      });
+    }
+    return cells;
+  });
 
   // Group vote options by date for "Anime Schedule" layout
   let groupedVoteDates = $derived.by(() => {
@@ -2345,7 +2432,8 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     }
   }
 
-  async function toggleVoteOption(optionTime, voted) {
+  async function toggleVoteOption(rawOptionTime, voted) {
+    const optionTime = String(rawOptionTime).slice(0, 16);
     if (!userState.qqGroup || !userState.id) {
       toast.error("此操作需要先验证 QQ 群号与选手 ID。已为您打开配置面板！");
       document.getElementById("header-profile-button")?.click();
@@ -2369,6 +2457,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   let customTopicSelect = $state("服务器");
   let customTopicInput = $state("");
   let customOptionInput = $state("");
+  let topicFormOpen = $state(false);
 
   let customVoteTopics = $derived.by(() => {
     if (!tournament?.custom_votes) return [];
@@ -2648,6 +2737,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         display_name: p.display_name,
         flag: p.flag,
         team: p.team,
+        race: p.main_race || p.race || p.race_order?.[0] || "",
         link: p.link,
         rank: "TBD",
         eliminatedRound: null,
@@ -2718,18 +2808,45 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       }
     });
 
-    return Object.values(playersMap).sort((a, b) => {
-      const getPriority = (rankStr) => {
-        if (rankStr.includes("1")) return 1;
-        if (rankStr.includes("2")) return 2;
-        if (rankStr.includes("3")) return 3;
-        if (rankStr.includes("5")) return 4;
-        if (rankStr.includes("9")) return 5;
-        if (rankStr.includes("未淘汰")) return 0;
-        return 100;
-      };
-      return getPriority(a.rank) - getPriority(b.rank);
-    });
+    // Read the number the label starts with: includes("1") matched "第 9 - 16 名" as well,
+    // which is why the 9-16 players used to sit between the champion and the runner-up.
+    const rankStart = (rankStr) => {
+      if (rankStr.includes("未淘汰")) return 0;
+      const m = String(rankStr).match(/第\s*(\d+)/);
+      return m ? Number(m[1]) : 100;
+    };
+    return Object.values(playersMap).sort(
+      (a, b) =>
+        rankStart(a.rank) - rankStart(b.rank) ||
+        b.matchesWon - a.matchesWon ||
+        a.matchesPlayed - b.matchesPlayed,
+    );
+  });
+
+
+
+
+  // The table continues below the medals, grouped the way the reference wiki reads:
+  // one place label (1, 2, 3-4, 5-8, 9-16) with the players who share it.
+  let standingsGroups = $derived.by(() => {
+    const tone = (label) => {
+      if (label === "1") return "bg-amber-500 text-black";
+      if (label === "2") return "bg-zinc-400 text-black";
+      if (label.startsWith("3")) return "bg-amber-700/70 text-white";
+      return "bg-muted text-muted-foreground";
+    };
+    const groups = [];
+    for (const item of standings) {
+      if (/第\s*(1|2)\s*名/.test(item.rank)) continue;
+      const label = String(item.rank)
+        .replace(/^第\s*/, "")
+        .replace(/\s*名.*$/, "")
+        .replace(/\s*-\s*/g, "-");
+      const last = groups[groups.length - 1];
+      if (last && last.label === label) last.items.push(item);
+      else groups.push({ label, tone: tone(label), items: [item] });
+    }
+    return groups;
   });
 
   // Dynamic layout variables based on bracket size (exactly like overlay/+page.svelte)
@@ -2844,10 +2961,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   function getRaceColorClass(race) {
     if (!race) return 'text-muted-foreground';
     const r = race.toUpperCase();
-    if (r === 'T') return 'text-blue-400 font-bold';
+    if (r === 'T') return 'text-blue-600 dark:text-blue-400 font-bold';
     if (r === 'Z') return 'text-primary font-bold';
-    if (r === 'P') return 'text-amber-400 font-bold';
-    if (r === 'R') return 'text-emerald-400 font-bold';
+    if (r === 'P') return 'text-amber-600 dark:text-amber-400 font-bold';
+    if (r === 'R') return 'text-emerald-600 dark:text-emerald-400 font-bold';
     return 'text-muted-foreground';
   }
 
@@ -2869,29 +2986,15 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
   function getPlayerRowBgClass(playerId, race) {
     if (!playerId) {
-      return 'bg-muted dark:bg-neutral-900/30 text-neutral-400 dark:text-neutral-500';
+      return "bg-muted text-neutral-400 dark:bg-neutral-900/30 dark:text-neutral-500";
     }
-    const r = race ? race.toUpperCase() : 'U';
-
-    if (r === 'T') {
-      return 'bg-[#d8e8ff] dark:bg-[#152a4a]/40 hover:bg-[#cbe0ff] dark:hover:bg-[#152a4a]/60 text-blue-900 dark:text-blue-200 border-l border-blue-500/50';
-    }
-    if (r === 'Z') {
-      return 'bg-[#ffe2e2] dark:bg-[#3f1515]/40 hover:bg-[#ffd5d5] dark:hover:bg-[#3f1515]/60 text-red-900 dark:text-red-200 border-l border-red-500/50';
-    }
-    if (r === 'P') {
-      return 'bg-[#e2ffe2] dark:bg-[#1a382a]/40 hover:bg-[#c9ffc9] dark:hover:bg-[#1a382a]/60 text-emerald-900 dark:text-emerald-200 border-l border-emerald-500/50';
-    }
-    if (r === 'R') {
-      return 'bg-[#fff7d8] dark:bg-[#3d331a]/30 hover:bg-[#ffefa8] dark:hover:bg-[#3d331a]/50 text-amber-900 dark:text-amber-200 border-l border-amber-500/50';
-    }
-    return 'bg-muted dark:bg-neutral-900/60 hover:bg-neutral-200/50 dark:hover:bg-neutral-900/80 text-neutral-800 dark:text-neutral-200 border-l border-neutral-400 dark:border-l-neutral-500';
+    return raceRowClass(race, { accent: true, hover: true });
   }
 </script>
 
 {#snippet raceIcon(race)}
   {#if race === 'T'}
-    <svg class="w-3.5 h-3.5 text-blue-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+    <svg class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
       <path d="M12 2L2 9h4v6H2l10 7 10-7h-4V9h4L12 2zm0 3.8l5 3.5h-2.5v6h-5v-6H7l5-3.5z"/>
     </svg>
   {:else if race === 'Z'}
@@ -2899,11 +3002,11 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15.5c-3.03 0-5.5-2.47-5.5-5.5s2.47-5.5 5.5-5.5 5.5 2.47 5.5 5.5-2.47 5.5-5.5 5.5zm0-8.5c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
     </svg>
   {:else if race === 'P'}
-    <svg class="w-3.5 h-3.5 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+    <svg class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
       <path d="M12 2L3 7v10l9 5 9-5V7L12 2zm0 3.3l6 3.3v6.8l-6 3.3-6-3.3V8.6l6-3.3z"/>
     </svg>
   {:else if race === 'R'}
-    <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+    <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="currentColor">
       <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 16h-2v-2h2v2zm1.07-7.75l-.9.92C12.45 11.9 12 12.5 12 14h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H6c0-3.31 2.69-6 6-6s6 2.69 6 6c0 1.04-.42 1.99-1.07 2.75z"/>
     </svg>
   {:else}
@@ -2939,7 +3042,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 {:else}
   {#if autoHudActive}
     <div
-      class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 rounded-xl border border-primary/30 bg-card/95 px-4 py-3 shadow-lg backdrop-blur"
+      class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 rounded-xl border border-border bg-card/95 px-4 py-3 shadow-lg backdrop-blur"
     >
       <ClockIcon class="w-4 h-4 text-primary shrink-0" />
       <span class="text-xs font-medium whitespace-nowrap">
@@ -2965,126 +3068,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
   <!-- During registration the seed card *is* the roster: it lists every player with
   the same actions. Showing both would list the field twice. -->
-  {#snippet rosterSidebar()}
-    {#if !(tournament.status === "registration" && canManage)}
-    <Card.Root class="border-border bg-card">
-      <Card.Header class="p-5 pb-3">
-        <Card.Title class="text-sm font-bold flex items-center justify-between">
-          <span>选手名册</span>
-          <Badge
-            variant="outline"
-            class="text-[11px] bg-primary/10 text-primary border-primary/20"
-          >
-            {tournament.players?.length || 0} / {tournament.player_capacity}
-            人
-          </Badge>
-        </Card.Title>
-      </Card.Header>
-      <Card.Content class="p-5 pt-0">
-        <div class="space-y-1.5 max-h-100 overflow-y-auto pr-1">
-          {#each tournament.players || [] as p}
-            <div
-              class="flex items-center justify-between px-3 py-1.5 rounded-lg bg-background/40 border border-border/60 hover:bg-background/80 transition-colors"
-            >
-              <span
-                class="text-xs font-medium flex items-center gap-1.5 truncate mr-2"
-              >
-                <div
-                  class="w-2.5 h-2.5 rounded-full bg-primary/30 border border-primary/50"
-                ></div>
-                {#if p.team}
-                  <span class="text-[11px] text-muted-foreground font-mono"
-                    >[{p.team}]</span
-                  >
-                {/if}
-                <button
-                  type="button"
-                  onclick={() => openPlayerDetail(p.id)}
-                  class="truncate text-left hover:text-primary hover:underline cursor-pointer"
-                  title="查看选手详情"
-                >
-                  {p.display_name}
-                </button>
-                {#if p.flag}
-                  <span
-                    class="text-[11px] font-bold px-1 rounded bg-muted text-muted-foreground uppercase font-mono"
-                    >{p.flag}</span
-                  >
-                {/if}
-                {#if p.seed}
-                  <span class="text-[11px] text-amber-500 font-bold"
-                    >#{p.seed}</span
-                  >
-                {/if}
-              </span>
-              <div class="flex items-center gap-1 shrink-0">
-                <button
-                  onclick={() => openEditPlayer(p)}
-                  class="text-muted-foreground hover:text-primary p-1 rounded transition-colors cursor-pointer"
-                  title="编辑选手资料"
-                >
-                  <SettingsIcon class="w-3.5 h-3.5" />
-                </button>
-                {#if tournament.status === "registration"}
-                  <button
-                    onclick={() => doUnregister(p.id)}
-                    class="text-muted-foreground hover:text-red-400 p-1 rounded transition-colors cursor-pointer"
-                    title="注销此选手"
-                  >
-                    <TrashIcon class="w-3.5 h-3.5" />
-                  </button>
-                {/if}
-              </div>
-            </div>
-          {/each}
-          {#if (tournament.players || []).length === 0}
-            <p class="text-xs text-muted-foreground/60 italic text-center py-6">
-              暂无选手报名
-            </p>
-          {/if}
-        </div>
-        {#if tournament.status === "in_progress"}
-          <div class="mt-3 pt-3 border-t border-border/60 space-y-2">
-            <div class="flex items-center gap-2">
-              <Select.Root
-                type="single"
-                bind:value={lateEntryId}
-                items={lateEntryOptions}
-              >
-                <Select.Trigger
-                  size="sm"
-                  class="h-8 flex-1 min-w-0 text-xs bg-background"
-                  disabled={lateEntryOptions.length === 0}
-                >
-                  {lateEntryLabel ?? "选择未报名选手"}
-                </Select.Trigger>
-                <Select.Content>
-                  {#each lateEntryOptions as option (option.value)}
-                    <Select.Item value={option.value} label={option.label}>
-                      {option.label}
-                    </Select.Item>
-                  {/each}
-                </Select.Content>
-              </Select.Root>
-              <Button
-                size="sm"
-                class="h-8 text-xs cursor-pointer shrink-0"
-                onclick={submitLateEntry}
-                disabled={lateEntryLoading || !lateEntryId}
-              >
-                中途加入
-              </Button>
-            </div>
-            <p class="text-[11px] text-muted-foreground leading-snug">
-              仅能填入尚未开打的轮空位；无空位时需重排对阵。
-            </p>
-          </div>
-        {/if}
-      </Card.Content>
-    </Card.Root>
-    {/if}
-  {/snippet}
-
   {#snippet obsControl()}
     <Card.Root class="border-border bg-card">
       <Card.Header class="p-5 pb-3">
@@ -3166,7 +3149,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             {#if tournament.active_match_id}
               {@const currentActive = tournament.matches.find(m => m.id === tournament.active_match_id)}
               {#if currentActive}
-                <div class="p-2 rounded bg-primary/5 border border-primary/20 text-[11px] text-primary flex items-center justify-between">
+                <div class="p-2 rounded bg-muted/40 border border-border text-[11px] text-primary flex items-center justify-between">
                   <span class="font-medium">直播中: {playerName(currentActive.player1_id)} vs {playerName(currentActive.player2_id)}</span>
                   <button
                     onclick={async () => {
@@ -3194,12 +3177,12 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         {#if canManage}
         <div class="border-t border-border/40 pt-3 space-y-3">
           <span class="font-semibold text-muted-foreground block">直播大屏控制 (Overlay Control):</span>
-          <div class="flex flex-col gap-2.5 bg-primary/5 p-3 rounded-xl border border-primary/20">
+          <div class="flex flex-col gap-2.5 bg-muted/40 p-3 rounded-xl border border-border">
             <!-- Scene selector -->
             <div class="flex items-center justify-between gap-2">
               <span class="font-bold text-primary block text-[11px] shrink-0">当前显示大屏:</span>
               <select
-                class="flex h-8 rounded border border-primary/30 bg-background px-2 py-1 text-[11px] text-primary font-bold shadow-sm focus-visible:outline-none cursor-pointer"
+                class="flex h-8 rounded border border-border bg-background px-2 py-1 text-[11px] text-primary font-bold shadow-sm focus-visible:outline-none cursor-pointer"
                 value={tournament.overlay_scene || "auto"}
                 onchange={async (e) => {
                   const val = e.target.value;
@@ -3222,7 +3205,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
             <!-- Round selector (Visible if intro is selected) -->
             {#if tournament.overlay_scene === "intro"}
-              <div class="flex items-center justify-between gap-2 pt-2 border-t border-primary/10">
+              <div class="flex items-center justify-between gap-2 pt-2 border-t border-border">
                 <span class="text-[11px] font-semibold text-muted-foreground shrink-0">展示轮次:</span>
                 <select
                   class="h-7 rounded border border-input bg-background px-2 text-[11px] cursor-pointer"
@@ -3252,7 +3235,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
           <div class="space-y-2.5">
             <!-- Caster-bound link: the one that never changes between events -->
-            <div class="space-y-1.5 p-2.5 rounded-xl border border-primary/30 bg-primary/10">
+            <div class="space-y-1.5 p-2.5 rounded-xl border border-border bg-muted/40">
               <span class="font-bold text-primary block text-[11px]">🎙️ 我的固定直播链接（推荐）</span>
               <span class="text-[11px] text-muted-foreground block leading-normal mb-1">
                 绑定到你本人：在任意赛事点「我要直播」，这个链接就自动跟过去，OBS 浏览器源不用再改地址。
@@ -3262,12 +3245,12 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                   <input
                     type="text"
                     readonly
-                    class="flex-1 h-7 px-2 border border-primary/25 rounded bg-background text-[11px] select-all cursor-default text-primary font-mono"
+                    class="flex-1 h-7 px-2 border border-border rounded bg-background text-[11px] select-all cursor-default text-primary font-mono"
                     value={window.location.origin + `/overlay?user=${encodeURIComponent(userState.id)}`}
                   />
                   <Button
                     size="icon-xs"
-                    class="h-7 w-7 cursor-pointer shrink-0 bg-primary text-black hover:bg-primary/90"
+                    class="h-7 w-7 cursor-pointer shrink-0 bg-primary text-primary-foreground hover:bg-primary/90"
                     onclick={() => {
                       navigator.clipboard.writeText(window.location.origin + `/overlay?user=${encodeURIComponent(userState.id)}`);
                       toast.success("已复制固定直播链接");
@@ -3291,7 +3274,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             </div>
 
             <!-- Unified Auto link -->
-            <div class="space-y-1.5 p-2.5 rounded-xl border border-primary/20 bg-primary/5">
+            <div class="space-y-1.5 p-2.5 rounded-xl border border-border bg-muted/40">
               <span class="font-bold text-primary block text-[11px]">✨ 本场专用：全自动智能切换直播源 (Unified Auto)</span>
               <span class="text-[11px] text-muted-foreground block leading-normal mb-1">
                 放入 OBS 浏览器源即可。有直播中比赛时自动渲染游戏 HUD（透明底），无直播对局时自动渲染场间统计大屏（深色底，显示待开打对局和本轮详情）。
@@ -3300,12 +3283,12 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                 <input
                   type="text"
                   readonly
-                  class="flex-1 h-7 px-2 border border-primary/25 rounded bg-background text-[11px] select-all cursor-default text-primary font-mono"
+                  class="flex-1 h-7 px-2 border border-border rounded bg-background text-[11px] select-all cursor-default text-primary font-mono"
                   value={window.location.origin + `/tournament/${tid}/overlay`}
                 />
                 <Button
                   size="icon-xs"
-                  class="h-7 w-7 cursor-pointer shrink-0 bg-primary text-black hover:bg-primary/90"
+                  class="h-7 w-7 cursor-pointer shrink-0 bg-primary text-primary-foreground hover:bg-primary/90"
                   onclick={() => {
                     navigator.clipboard.writeText(window.location.origin + `/tournament/${tid}/overlay`);
                     toast.success("已复制全自动智能直播源链接");
@@ -3410,6 +3393,83 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     </Card.Root>
   {/snippet}
 
+<!-- OBS control: most visitors never need it, so it lives behind a floating button -->
+<button
+  type="button"
+  onclick={() => (obsOpen = true)}
+  title="OBS 直播控制"
+  class="fixed bottom-6 right-6 z-40 grid size-11 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 cursor-pointer"
+>
+  <CastIcon class="size-5" />
+</button>
+
+<div
+  class="fixed inset-0 z-40 {obsOpen ? "" : "pointer-events-none"}"
+  aria-hidden={!obsOpen}
+>
+  <div
+    class="absolute inset-0 bg-black/40 transition-opacity {obsOpen ? "opacity-100" : "opacity-0"}"
+    onclick={() => (obsOpen = false)}
+  ></div>
+  <aside
+    class="absolute inset-y-0 right-0 w-full max-w-md overflow-y-auto border-l border-border bg-background p-4 shadow-2xl transition-transform duration-300 {obsOpen ? "translate-x-0" : "translate-x-full"}"
+  >
+    <div class="mb-2 flex items-center justify-between">
+      <span class="text-sm font-bold">OBS 直播控制</span>
+      <button
+        type="button"
+        onclick={() => (obsOpen = false)}
+        class="cursor-pointer rounded p-1 text-muted-foreground hover:text-foreground"
+        aria-label="关闭"
+      >
+        <XIcon class="size-4" />
+      </button>
+    </div>
+    {@render obsControl()}
+  </aside>
+</div>
+
+  {#snippet standingsCard()}
+            {#if tournament.status === "completed" && standingsGroups.length > 0}
+              <Card.Root class="overflow-hidden border-border bg-card">
+                <Card.Content class="p-0">
+                  <table class="w-full border-collapse text-xs">
+                    <thead>
+                      <tr class="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        <th class="w-14 px-3 py-2 text-left font-semibold">名次</th>
+                        <th class="px-3 py-2 text-left font-semibold">选手</th>
+                        <th class="hidden px-3 py-2 text-right font-semibold sm:table-cell">场次</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {#each standingsGroups as group (group.label)}
+                        {#each group.items as item, i (item.id)}
+                          <tr class="border-t border-border/60">
+                            {#if i === 0}
+                              <td rowspan={group.items.length} class="px-3 py-2 align-top">
+                                <span class="grid h-6 min-w-9 place-items-center rounded-md px-1.5 text-[11px] font-bold {group.tone}">{group.label}</span>
+                              </td>
+                            {/if}
+                            <td class="px-3 py-2">
+                              <span class="flex items-center gap-1.5">
+                                <Flag code={item.flag} size={13} />
+                                <RaceIcon race={item.race} size={13} />
+                                <span class="truncate font-semibold text-foreground">{item.display_name || item.id}</span>
+                              </span>
+                            </td>
+                            <td class="hidden px-3 py-2 text-right font-mono text-muted-foreground sm:table-cell">
+                              {item.matchesWon} / {item.matchesPlayed}
+                            </td>
+                          </tr>
+                        {/each}
+                      {/each}
+                    </tbody>
+                  </table>
+                </Card.Content>
+              </Card.Root>
+            {/if}
+  {/snippet}
+
   {#snippet bracketView()}
     <Card.Root class="border-border bg-card">
       <Card.Header
@@ -3427,7 +3487,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           <Card.Description class="text-xs">
             {#if tournament.status === "registration"}
               基于当前报名的选手和种子排名实时生成的对阵预览（调整上方种子排序会自动刷新）。
-              <span class="sm:hidden block mt-1 text-muted-foreground/80">左右滑动查看本组对阵；手机每 16 人一组。</span>
+              <span class="sm:hidden block mt-1 text-muted-foreground">左右滑动查看本组对阵；手机每 16 人一组。</span>
             {:else if tournament.status === "in_progress"}
               点击包含两位选手的待赛卡片可以填报比分或进行弃权处理。
             {:else}
@@ -3438,7 +3498,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         {#if ["in_progress", "completed"].includes(tournament.status)}
           <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full sm:w-auto">
             <label
-              class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-primary/30 bg-primary/5 text-primary text-xs font-bold shadow hover:bg-primary hover:text-black transition-all cursor-pointer w-full sm:w-auto h-8"
+              class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-background text-foreground text-xs font-bold shadow hover:bg-primary hover:text-primary-foreground transition-all cursor-pointer w-full sm:w-auto h-8"
             >
               <input
                 type="file"
@@ -3456,7 +3516,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               size="sm"
               disabled={reparsing}
               onclick={triggerReparseReplays}
-              class="h-8 text-xs font-bold rounded-xl border border-yellow-500/30 bg-yellow-500/5 text-yellow-500 shadow hover:bg-yellow-500 hover:text-black cursor-pointer gap-1.5 w-full sm:w-auto"
+              class="h-8 cursor-pointer gap-1.5 rounded-lg text-xs w-full sm:w-auto"
             >
               <RefreshCwIcon class="w-3.5 h-3.5 {reparsing ? 'animate-spin' : ''}" />
               <span>{reparsing ? '解析中...' : '重新解析录像'}</span>
@@ -3470,7 +3530,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                 showAccountsDialog = true;
                 loadTournamentAccounts();
               }}
-              class="h-8 text-xs font-bold rounded-xl border border-sky-500/30 bg-sky-500/5 text-sky-500 shadow hover:bg-sky-500 hover:text-black cursor-pointer gap-1.5 w-full sm:w-auto"
+              class="h-8 cursor-pointer rounded-lg text-xs"
             >
               <LinkIcon class="w-3.5 h-3.5" />
               <span>账号关联</span>
@@ -3527,7 +3587,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           >
             分组
           </Button>
-          <span class="text-[11px] text-muted-foreground/70">
+          <span class="text-[11px] text-muted-foreground">
             手机每 16 人一组，桌面每 32 人一组
           </span>
         </div>
@@ -3535,7 +3595,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
       <Card.Content class="p-3 sm:p-6 overflow-x-auto relative min-h-100">
         {#if tournament.matches?.length > 0}
-          <div class="flex justify-start items-stretch min-w-max py-4 {bracketSpecs.colGap}">
+          <div class="flex justify-center items-stretch min-w-max py-4 {bracketSpecs.colGap}">
             {#each displayRounds as r, colIdx (r.round)}
               <div class="shrink-0 flex flex-col justify-start h-full {bracketSpecs.cardWidth}">
                 <!-- Round Header -->
@@ -3585,7 +3645,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                           class="relative w-full h-full text-left bg-white dark:bg-card border border-neutral-300 dark:border-neutral-800 rounded-md overflow-hidden transition-all flex flex-col justify-between group/match shadow-md text-xs cursor-default overflow-hidden
                           {isClickable ? 'hover:border-neutral-400 dark:hover:border-neutral-700 hover:shadow-lg cursor-pointer' : ''}
                           hover:z-10 hover:shadow-md
-                          {isPlayable ? 'ring-2 ring-primary/45 border-primary/20' : ''}"
+                          {isPlayable ? 'ring-2 ring-primary/45 border-border' : ''}"
                         >
                           <!-- Player 1 Row -->
                           <div class="flex items-center justify-between w-full h-6 border-b border-neutral-200/50 dark:border-neutral-900/40 transition-colors
@@ -3603,7 +3663,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                                   {/if}
                                 {/if}
                                 {#if m.winner_id === m.player1_id && m.winner_id}
-                                  <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                                  <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-600 dark:text-amber-400 shrink-0" />
                                 {/if}
                                 {#if m.player1_id}
                                   <button
@@ -3647,7 +3707,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                                   {/if}
                                 {/if}
                                 {#if m.winner_id === m.player2_id && m.winner_id}
-                                  <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                                  <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-600 dark:text-amber-400 shrink-0" />
                                 {/if}
                                 {#if m.player2_id}
                                   <button
@@ -3790,7 +3850,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                                     {/if}
                                   {/if}
                                   {#if thirdPlaceMatch.winner_id === thirdPlaceMatch.player1_id && thirdPlaceMatch.winner_id}
-                                    <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                                    <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-600 dark:text-amber-400 shrink-0" />
                                   {/if}
                                   <span class="truncate">{playerName(thirdPlaceMatch.player1_id, thirdPlaceMatch)}</span>
                                 </span>
@@ -3819,7 +3879,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                                     {/if}
                                   {/if}
                                   {#if thirdPlaceMatch.winner_id === thirdPlaceMatch.player2_id && thirdPlaceMatch.winner_id}
-                                    <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                                    <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-600 dark:text-amber-400 shrink-0" />
                                   {/if}
                                   <span class="truncate">{playerName(thirdPlaceMatch.player2_id, thirdPlaceMatch)}</span>
                                 </span>
@@ -3856,7 +3916,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   <div class="space-y-6">
     <!-- Breadcrumb & Status Panel -->
     <div
-      class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-5"
+      class="relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-linear-to-br from-primary/[0.07] via-background to-background p-5 sm:p-6 md:flex-row md:items-start md:justify-between"
     >
       <div class="space-y-1">
         <button
@@ -3900,7 +3960,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                 onclick={startTitleEdit}
                 title="修改赛事标题"
                 aria-label="修改赛事标题"
-                class="text-muted-foreground/60 hover:text-primary transition-colors cursor-pointer"
+                class="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
               >
                 <PencilIcon class="w-4 h-4" />
               </button>
@@ -3908,23 +3968,43 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           {/if}
           <Badge
             variant="outline"
-            class="text-[11px] px-2 py-0.5 font-bold uppercase tracking-wider bg-primary/10 text-primary border-primary/20"
+            class="{statusStyle(tournament.status).badge} px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider"
           >
             {statusLabel(tournament.status)}
           </Badge>
         </div>
-        <p class="text-xs text-muted-foreground font-medium">
-          ID: {tournament.id} • 选手容量: {tournament.player_count ||
-            0}/{tournament.player_capacity} 人
+        <div class="flex flex-wrap items-center gap-1.5 pt-1">
+          <Badge variant="outline" class="border-border text-[11px] font-mono">BO{bestOf}</Badge>
+          <Badge
+            variant="outline"
+            class="border-border bg-muted/40 text-[11px] text-foreground"
+          >
+            {loserAdvances ? "败者晋级" : "胜者晋级"}
+          </Badge>
+          <Badge variant="outline" class="border-border text-[11px]">
+            {tournament.player_count || 0} / {tournament.player_capacity} 人
+          </Badge>
           {#if tournament.status === "voting"}
-            • 投票人数: {tournament.voter_count || 0} 人
+            <Badge variant="outline" class="border-border text-[11px]">
+              投票 {tournament.voter_count || 0} 人
+            </Badge>
           {/if}
-          • 创建于 {new Date(
-            tournament.created_at,
-          ).toLocaleDateString("zh-CN")}
-          • BO{bestOf}
-          • 晋级规则: <span class="font-bold text-primary">{loserAdvances ? "败者晋级 (SUCK 经典)" : "胜者晋级 (常规单淘)"}</span>
-        </p>
+          <span class="font-mono text-[11px] text-muted-foreground">ID: {tournament.id}</span>
+          <span class="text-[11px] text-muted-foreground">
+            创建于 {new Date(tournament.created_at).toLocaleDateString("zh-CN")}
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+          {#each [{ key: "voting", label: "计划" }, { key: "registration", label: "报名" }, { key: "in_progress", label: "进行" }, { key: "completed", label: "结束" }] as step, i (step.key)}
+            {@const current = tournament.status === step.key}
+            {@const passed = ["voting", "registration", "in_progress", "completed"].indexOf(tournament.status) > i}
+            {#if i > 0}<span class="h-px w-4 bg-border"></span>{/if}
+            <span class="flex items-center gap-1">
+              <span class="size-1.5 rounded-full {current ? statusStyle(step.key).badge : passed ? 'bg-muted-foreground/60' : 'bg-border'}"></span>
+              <span class={current ? statusStyle(step.key).text + ' font-bold' : passed ? 'text-foreground' : 'text-muted-foreground'}>{step.label}</span>
+            </span>
+          {/each}
+        </div>
         {#if tournament.scheduled_time}
           <MatchTime
             value={tournament.scheduled_time}
@@ -3934,7 +4014,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               <a
                 href={`/api/tournaments/${encodeURIComponent(tournament.id)}/calendar.ics`}
                 download={`${tournament.id}.ics`}
-                class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-primary/25 bg-background/50 text-[11px] font-bold text-primary hover:bg-primary hover:text-primary-foreground transition-colors"
+                class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-border bg-muted/40 text-[11px] font-bold text-foreground hover:bg-primary hover:text-primary-foreground transition-colors"
                 title="下载 .ics 日历文件，一键导入日历"
               >
                 <CalendarIcon class="w-3 h-3" />
@@ -3979,7 +4059,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             variant="outline"
             size="sm"
             onclick={() => changeStatus("voting")}
-            class="text-xs border-primary/30 text-primary hover:bg-primary hover:text-white cursor-pointer"
+            class="text-xs border-border text-primary hover:bg-primary hover:text-white cursor-pointer"
           >
             返回时间投票
           </Button>
@@ -3995,7 +4075,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             variant="outline"
             size="sm"
             onclick={() => changeStatus("registration")}
-            class="text-xs border-sky-500/30 text-sky-400 hover:bg-sky-500 hover:text-white cursor-pointer"
+            class="cursor-pointer text-xs"
           >
             返回选手报名
           </Button>
@@ -4011,7 +4091,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             variant="outline"
             size="sm"
             onclick={() => changeStatus("in_progress")}
-            class="text-xs border-amber-500/30 text-amber-400 hover:bg-amber-500 hover:text-black cursor-pointer"
+            class="text-xs border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-primary-foreground cursor-pointer"
           >
             重新打开比赛
           </Button>
@@ -4020,78 +4100,26 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       {/if}
     </div>
 
-    <!-- Phase Stepper Graphic -->
-    <div
-      class="grid grid-cols-4 gap-2 border border-border bg-muted p-3 rounded-2xl text-center text-xs"
-    >
-      <div
-        class="space-y-1.5 {tournament.status === 'voting'
-          ? 'text-primary font-bold'
-          : 'text-muted-foreground'}"
-      >
-        <div
-          class="w-6 h-6 rounded-full mx-auto flex items-center justify-center text-[11px] border {tournament.status ===
-          'voting'
-            ? 'bg-primary text-white border-primary'
-            : 'bg-muted/40 border-border'}"
-        >
-          1
-        </div>
-        <div>时间投票</div>
-      </div>
-      <div
-        class="space-y-1.5 {tournament.status === 'registration'
-          ? 'text-primary font-bold'
-          : 'text-muted-foreground'}"
-      >
-        <div
-          class="w-6 h-6 rounded-full mx-auto flex items-center justify-center text-[11px] border {tournament.status ===
-          'registration'
-            ? 'bg-primary text-black border-primary'
-            : 'bg-muted/40 border-border'}"
-        >
-          2
-        </div>
-        <div>选手报名</div>
-      </div>
-      <div
-        class="space-y-1.5 {tournament.status === 'in_progress'
-          ? 'text-amber-500 font-bold'
-          : 'text-muted-foreground'}"
-      >
-        <div
-          class="w-6 h-6 rounded-full mx-auto flex items-center justify-center text-[11px] border {tournament.status ===
-          'in_progress'
-            ? 'bg-amber-500 text-black border-amber-500'
-            : 'bg-muted/40 border-border'}"
-        >
-          3
-        </div>
-        <div>淘汰赛中</div>
-      </div>
-      <div
-        class="space-y-1.5 {tournament.status === 'completed'
-          ? 'text-emerald-400 font-bold'
-          : 'text-muted-foreground'}"
-      >
-        <div
-          class="w-6 h-6 rounded-full mx-auto flex items-center justify-center text-[11px] border {tournament.status ===
-          'completed'
-            ? 'bg-emerald-500 text-black border-emerald-500'
-            : 'bg-muted/40 border-border'}"
-        >
-          4
-        </div>
-        <div>赛事结束</div>
-      </div>
-    </div>
 
     <!-- Active Panel based on current stage -->
     {#if tournament.status === "registration"}
       <!-- STAGE 1: REGISTRATION -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Join / Seeding Panel -->
-        <div class="lg:col-span-2 space-y-6">
+      <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <!-- Bracket left, capped so the lines stay readable on a wide screen -->
+        <div class="mx-auto w-full max-w-[58rem] space-y-6">
+          {#if (tournament.players?.length || 0) >= 2}
+            {@render bracketView()}
+          {:else}
+            <Card.Root class="border-border bg-card">
+              <Card.Content class="p-8 text-center text-xs text-muted-foreground">
+                至少 2 名选手之后才会出现对阵预览。
+              </Card.Content>
+            </Card.Root>
+          {/if}
+        </div>
+
+        <!-- Registration sits in a phone-width rail on the right -->
+        <div class="w-full space-y-6">
           <Card.Root class="border-border bg-card">
             <Card.Header class="p-6">
               <Card.Title class="text-base font-bold flex items-center gap-2">
@@ -4104,342 +4132,152 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               </Card.Description>
             </Card.Header>
             <Card.Content class="p-6 pt-0 space-y-4">
-              <!-- One-Click Register for Current User -->
-              <div
-                class="p-4 rounded-xl border border-border bg-muted/20 flex flex-col sm:flex-row items-center justify-between gap-4"
-              >
-                {#if userState.id}
-                  <div class="flex items-center gap-3">
-                    <div
-                      class="w-10 h-10 rounded-full bg-linear-to-br from-amber-500 to-orange-600 flex items-center justify-center text-xs font-bold text-white uppercase"
-                    >
-                      {userState.id.slice(0, 2)}
-                    </div>
-                    <div>
-                      <p class="text-xs text-muted-foreground">
-                        当前浏览器 Gamer ID
-                      </p>
-                      <h4 class="font-bold text-foreground text-sm">
-                        {userState.id}
-                      </h4>
-                    </div>
-                  </div>
-                  {#if isRegistered}
-                    <div class="flex items-center gap-2">
-                      <Badge
-                        class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs gap-1 py-1"
-                      >
-                        <CheckIcon class="w-3.5 h-3.5" /> 已在选手中
-                      </Badge>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onclick={() => doUnregister(userState.id)}
-                        class="text-xs text-red-400 hover:text-red-300 border-red-500/20 hover:bg-red-500/10 h-8 cursor-pointer"
-                      >
-                        取消报名
-                      </Button>
-                    </div>
-                  {:else}
-                    <Button
-                      onclick={doRegister}
-                      size="sm"
-                      class="font-bold text-xs h-8 cursor-pointer"
-                    >
-                      一键快速报名
-                    </Button>
+              <!-- Current user: one line, not a card-sized block -->
+              <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2">
+                <div class="flex min-w-0 items-center gap-2 text-xs">
+                  <span class="shrink-0 text-muted-foreground">当前 Gamer ID</span>
+                  <span class="truncate font-semibold text-foreground">{userState.id || "未登录"}</span>
+                  {#if userState.id && isRegistered}
+                    <Badge class="border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0 text-[11px] text-emerald-500">已在选手中</Badge>
                   {/if}
-                {:else}
-                  <div class="flex items-center gap-3">
-                    <div
-                      class="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-xs font-bold text-muted-foreground"
-                    >
-                      ?
-                    </div>
-                    <div>
-                      <p class="text-xs text-muted-foreground">
-                        未关联 Gamer ID
-                      </p>
-                      <p class="text-[11px] text-muted-foreground/80 mt-0.5">
-                        请先关联或在右侧输入框注册
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onclick={() => {
-                      document.getElementById("header-profile-button")?.click();
-                    }}
-                    class="text-xs h-8 cursor-pointer border-primary/30 text-primary animate-pulse"
-                  >
-                    去关联游戏ID
-                  </Button>
-                {/if}
-              </div>
-
-              <!-- Admin/Organizer Manual registration -->
-              <div class="space-y-2.5">
-                <label
-                  for="reg-id-input"
-                  class="text-xs font-bold text-muted-foreground"
-                  >管理员手动为群友报名</label
-                >
-                <div class="flex flex-col sm:flex-row gap-2">
-                  <div
-                    class="flex min-h-9 flex-1 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1.5 focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/30"
-                    onclick={() =>
-                      document.getElementById("reg-id-input")?.focus()}
-                  >
-                    {#each selectedRegIds as id (id)}
-                      <span
-                        class="inline-flex items-center gap-1 rounded bg-sky-600 px-2 py-0.5 text-[11px] font-bold text-white"
-                      >
-                        {id}
-                        <button
-                          type="button"
-                          onclick={(e) => {
-                            e.stopPropagation();
-                            removeRegChip(id);
-                          }}
-                          class="cursor-pointer text-white/80 hover:text-white"
-                          aria-label={`移除 ${id}`}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    {/each}
-                    <input
-                      id="reg-id-input"
-                      bind:value={regInput}
-                      placeholder={selectedRegIds.length
-                        ? "继续输入，按 Enter 添加…"
-                        : "输入群友 ID，按 Enter 添加"}
-                      class="h-6 min-w-24 flex-1 bg-transparent px-1 text-xs text-foreground outline-none placeholder:text-muted-foreground"
-                      onkeydown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addRegChip(regInput);
-                        } else if (
-                          e.key === "Backspace" &&
-                          !regInput &&
-                          selectedRegIds.length > 0
-                        ) {
-                          removeRegChip(selectedRegIds[selectedRegIds.length - 1]);
-                        }
-                      }}
-                    />
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onclick={submitRegChips}
-                    class="text-xs h-9 cursor-pointer shrink-0"
-                  >
-                    添加选手{selectedRegIds.length
-                      ? ` (${selectedRegIds.length})`
-                      : ""}
-                  </Button>
                 </div>
-                <div
-                  class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground"
-                >
-                  <span>点下方 ID 加入上方标签；Enter 添加，× 移除。</span>
-                  <span>已选 {selectedRegIds.length} 人</span>
-                </div>
-
-                {#if unregisteredPlayers.length > 0}
-                  <div class="space-y-2 pt-1">
-                    <span class="text-[11px] font-bold text-muted-foreground">
-                      快捷选择（默认只显示一年内有对局）
-                    </span>
-                    <div
-                      class="flex flex-wrap gap-1.5 max-h-30 overflow-y-auto pr-1"
-                    >
-                      {#each activeUnregistered as p}
-                        <button
-                          type="button"
-                          onclick={() => addRegChip(p.id)}
-                          title={activityLabel(p)}
-                          class="text-[11px] px-2 py-0.5 rounded border transition-colors cursor-pointer {selectedRegIds.includes(
-                            p.id,
-                          )
-                            ? 'bg-primary text-primary-foreground border-primary font-bold'
-                            : 'bg-muted text-foreground border-border/80 hover:bg-primary/80 hover:text-primary-foreground'}"
-                        >
-                          {p.display_name}
-                        </button>
-                      {:else}
-                        <span
-                          class="text-[11px] text-muted-foreground/60 italic px-1"
-                        >
-                          暂无最近一年有对局的未报名选手
-                        </span>
-                      {/each}
-                    </div>
-                    {#if inactiveUnregistered.length > 0}
-                      <Accordion.Root
-                        type="single"
-                        collapsible
-                        class="rounded-lg border border-border/60 bg-muted/20 px-2"
-                      >
-                        <Accordion.Item value="inactive">
-                          <Accordion.Trigger
-                            class="py-1.5 text-[11px] font-normal text-muted-foreground hover:no-underline"
-                          >
-                            显示一年内无对局的选手（{inactiveUnregistered.length}）
-                          </Accordion.Trigger>
-                          <Accordion.Content class="pt-0 pb-1.5">
-                            <div
-                              class="flex flex-wrap gap-1.5 max-h-25 overflow-y-auto pr-1"
-                            >
-                              {#each inactiveUnregistered as p}
-                                <button
-                                  type="button"
-                                  onclick={() => addRegChip(p.id)}
-                                  title={activityLabel(p)}
-                                  class="text-[11px] px-2 py-0.5 rounded border transition-colors cursor-pointer {selectedRegIds.includes(
-                                    p.id,
-                                  )
-                                    ? 'bg-primary text-primary-foreground border-primary font-bold'
-                                    : 'bg-muted/70 text-muted-foreground border-border/80 hover:bg-primary/80 hover:text-primary-foreground'}"
-                                >
-                                  {p.display_name}
-                                </button>
-                              {/each}
-                            </div>
-                          </Accordion.Content>
-                        </Accordion.Item>
-                      </Accordion.Root>
+                <div class="flex items-center gap-2">
+                  {#if userState.id}
+                    {#if isRegistered}
+                      <Button variant="outline" size="sm" onclick={() => doUnregister(userState.id)} class="h-7 cursor-pointer border-red-500/20 text-[11px] text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-300">取消报名</Button>
+                    {:else}
+                      <Button onclick={doRegister} size="sm" class="h-7 cursor-pointer text-[11px] font-bold">一键报名</Button>
                     {/if}
-                  </div>
-                {/if}
+                  {/if}
+                  {#if canManage}
+                    <Button variant="outline" size="sm" onclick={() => (bulkAddOpen = true)} class="h-7 cursor-pointer text-[11px]">批量添加</Button>
+                  {/if}
+                </div>
               </div>
-            </Card.Content>
-          </Card.Root>
 
-          <!-- Seeding Panel -->
-          {#if canManage && (tournament.players?.length || 0) >= 2}
-            <Card.Root class="border-border bg-card">
-              <Card.Header class="p-6">
-                <div>
-                  <Card.Title
-                    class="text-base font-bold flex items-center gap-2"
-                  >
-                    <CrownIcon class="w-5 h-5 text-amber-500" />
-                    种子排序配置
-                  </Card.Title>
-                  <div class="mt-2">
-                    <Badge
-                      variant="outline"
-                      class="text-[11px] px-1.5 py-0 tracking-wider border-amber-500/30 bg-amber-500/10 text-amber-500"
-                    >
-                      {sortBasis}
-                    </Badge>
-                  </div>
-                </div>
-              </Card.Header>
-              <Card.Content class="p-6 pt-0 space-y-4">
-                <div class="flex flex-wrap items-center gap-2">
-                  <DropdownMenu.Root>
-                    <DropdownMenu.Trigger>
-                      {#snippet child({ props })}
-                        <Button {...props} size="sm" class="cursor-pointer text-[11px]">
-                          <ShuffleIcon data-icon="inline-start" />
-                          随机打乱
-                          <ChevronDownIcon data-icon="inline-end" class="opacity-60" />
-                        </Button>
-                      {/snippet}
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Content align="start" class="w-44">
-                      <DropdownMenu.Item onSelect={shuffleRandom} class="cursor-pointer text-[12px]">
-                        随机
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Separator />
-                      <DropdownMenu.Item onSelect={autoOptimize} class="cursor-pointer text-[12px]">
-                        择优
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Root>
-
-                  <DropdownMenu.Root>
-                    <DropdownMenu.Trigger>
-                      {#snippet child({ props })}
-                        <Button {...props} variant="outline" size="sm" class="cursor-pointer text-[11px]">
-                          排序
-                          <ChevronDownIcon data-icon="inline-end" class="opacity-60" />
-                        </Button>
-                      {/snippet}
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Content align="start" class="w-44">
-                      <DropdownMenu.Item onSelect={() => sortSeeds("mmr-desc")} class="cursor-pointer text-[12px]">
-                        MMR 正序
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item onSelect={() => sortSeeds("mmr-asc")} class="cursor-pointer text-[12px]">
-                        MMR 倒序
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Separator />
-                      <DropdownMenu.Item onSelect={() => sortSeeds("registered")} class="cursor-pointer text-[12px]">
-                        报名时间
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Root>
-                </div>
-                <div class="flex max-h-75 flex-col gap-1.5 overflow-y-auto pr-1">
-                  {#each seedOrder as pid, idx (pid)}
-                    {@const p = tournament.players?.find((x) => x.id === pid)}
-                    <div
-                      class="flex items-center gap-1.5 rounded-xl border border-border bg-background/50 px-2 py-1.5 text-xs sm:gap-3 sm:px-4 sm:py-2 {dragIndex === idx
-                        ? 'relative z-20 cursor-grabbing border-primary/60 bg-card shadow-lg'
-                        : (seedSettling ? '' : 'transition-transform duration-150 ease-out')}"
-                      style={dragIndex === idx
-                        ? `transform: translateY(${dragOffset}px); transition: transform 90ms ease-out`
-                        : `transform: translateY(${seedRowShift(idx)}px)`}
-                      role="button"
-                      tabindex="0"
-                      data-seed-pid={pid}
-                      title="拖动手柄或长按整行可换位"
-                      oncontextmenu={(event) => event.preventDefault()}
-                      onpointerdown={(event) => seedPointerDown(event, idx)}
-                      onpointermove={seedPointerMove}
-                      onpointerup={seedPointerUp}
-                      onpointercancel={seedPointerUp}
-                    >
-                      <span
-                        data-drag-grip
-                        class="grid shrink-0 cursor-grab grid-cols-2 gap-[2px] px-0.5 py-1 [touch-action:none] active:cursor-grabbing sm:gap-[3px] sm:px-1.5 sm:py-1.5"
-                        title="拖动排序"
-                        role="img"
-                        aria-label="拖动排序"
-                      >
-                        {#each Array(6) as _}
-                          <span class="size-[3px] rounded-full bg-muted-foreground/45"></span>
-                        {/each}
-                      </span>
-                      <span class="w-5 shrink-0 font-bold text-primary sm:w-6">#{idx + 1}</span>
-                      <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-1 sm:pr-0 sm:gap-1.5">
-                          <Flag code={p?.flag} size={14} />
-                          {#if racesOfPlayer(p).length}
-                            <span class="flex shrink-0 items-center gap-0.5">
-                              {#each racesOfPlayer(p) as race, index (race)}
-                                <RaceIcon race={race} size={index === 0 ? 13 : 10} />
-                              {/each}
-                            </span>
-                          {:else}
-                            <span class="shrink-0 text-[11px] text-muted-foreground" title="未知种族">?</span>
-                          {/if}
-                          <span class="min-w-0 truncate font-semibold">{playerName(pid)}</span>
-                        </div>
-                        <div class="mt-1 flex flex-wrap items-center gap-1.5 sm:mt-0.5">
-                          <TierBadge tier={p?.ladder_tier} compact mmr={p?.ladder_mmr ?? 3000} />
-                          <Badge variant="outline" class="px-1.5 py-0 font-mono text-[11px] text-muted-foreground">
-                            {p?.ladder_games ?? 0} 场
-                          </Badge>
-                          {#if p?.ladder_active === false}
-                            <span class="whitespace-nowrap text-[11px] text-amber-500/80">不活跃</span>
-                          {/if}
-                          <span class="ml-auto flex shrink-0 items-center gap-0.5 sm:hidden">
+              <!-- Seed order: the dropdowns and the roster, no longer their own card -->
+              {#if canManage && (tournament.players?.length || 0) >= 2}
+                <div class="space-y-3 border-t border-border/60 pt-4">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <DropdownMenu.Root>
+                        <DropdownMenu.Trigger>
+                          {#snippet child({ props })}
+                            <Button {...props} size="sm" class="cursor-pointer text-[11px]">
+                              <ShuffleIcon data-icon="inline-start" />
+                              随机打乱
+                              <ChevronDownIcon data-icon="inline-end" class="opacity-60" />
+                            </Button>
+                          {/snippet}
+                        </DropdownMenu.Trigger>
+                        <DropdownMenu.Content align="start" class="w-44">
+                          <DropdownMenu.Item onSelect={shuffleRandom} class="cursor-pointer text-[12px]">
+                            随机
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Separator />
+                          <DropdownMenu.Item onSelect={autoOptimize} class="cursor-pointer text-[12px]">
+                            择优
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Root>
+    
+                      <DropdownMenu.Root>
+                        <DropdownMenu.Trigger>
+                          {#snippet child({ props })}
+                            <Button {...props} variant="outline" size="sm" class="cursor-pointer text-[11px]">
+                              排序
+                              <ChevronDownIcon data-icon="inline-end" class="opacity-60" />
+                            </Button>
+                          {/snippet}
+                        </DropdownMenu.Trigger>
+                        <DropdownMenu.Content align="start" class="w-44">
+                          <DropdownMenu.Item onSelect={() => sortSeeds("mmr-desc")} class="cursor-pointer text-[12px]">
+                            MMR 正序
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item onSelect={() => sortSeeds("mmr-asc")} class="cursor-pointer text-[12px]">
+                            MMR 倒序
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Separator />
+                          <DropdownMenu.Item onSelect={() => sortSeeds("registered")} class="cursor-pointer text-[12px]">
+                            报名时间
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Root>
+                    </div>
+                    <div class="flex max-h-75 flex-col gap-1.5 overflow-y-auto pr-1">
+                      {#each seedOrder as pid, idx (pid)}
+                        {@const p = tournament.players?.find((x) => x.id === pid)}
+                        <div
+                          class="flex items-center gap-1.5 rounded-xl border border-border bg-background/50 px-2 py-1.5 text-xs sm:gap-3 sm:px-4 sm:py-2 {dragIndex === idx
+                            ? 'relative z-20 cursor-grabbing border-primary/60 bg-card shadow-lg'
+                            : (seedSettling ? '' : 'transition-transform duration-150 ease-out')}"
+                          style={dragIndex === idx
+                            ? `transform: translateY(${dragOffset}px); transition: transform 90ms ease-out`
+                            : `transform: translateY(${seedRowShift(idx)}px)`}
+                          role="button"
+                          tabindex="0"
+                          data-seed-pid={pid}
+                          title="拖动手柄或长按整行可换位"
+                          oncontextmenu={(event) => event.preventDefault()}
+                          onpointerdown={(event) => seedPointerDown(event, idx)}
+                          onpointermove={seedPointerMove}
+                          onpointerup={seedPointerUp}
+                          onpointercancel={seedPointerUp}
+                        >
+                          <span
+                            data-drag-grip
+                            class="grid shrink-0 cursor-grab grid-cols-2 gap-[2px] px-0.5 py-1 [touch-action:none] active:cursor-grabbing sm:gap-[3px] sm:px-1.5 sm:py-1.5"
+                            title="拖动排序"
+                            role="img"
+                            aria-label="拖动排序"
+                          >
+                            {#each Array(6) as _}
+                              <span class="size-[3px] rounded-full bg-muted-foreground/45"></span>
+                            {/each}
+                          </span>
+                          <span class="w-5 shrink-0 font-bold text-primary sm:w-6">#{idx + 1}</span>
+                          <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1 sm:pr-0 sm:gap-1.5">
+                              <Flag code={p?.flag} size={14} />
+                              {#if racesOfPlayer(p).length}
+                                <span class="flex shrink-0 items-center gap-0.5">
+                                  {#each racesOfPlayer(p) as race, index (race)}
+                                    <RaceIcon race={race} size={index === 0 ? 13 : 10} />
+                                  {/each}
+                                </span>
+                              {:else}
+                                <span class="shrink-0 text-[11px] text-muted-foreground" title="未知种族">?</span>
+                              {/if}
+                              <span class="min-w-0 truncate font-semibold">{playerName(pid)}</span>
+                            </div>
+                            <div class="mt-1 flex flex-wrap items-center gap-1.5 sm:mt-0.5">
+                              <TierBadge tier={p?.ladder_tier} compact mmr={p?.ladder_mmr ?? 3000} />
+                              <Badge variant="outline" class="px-1.5 py-0 font-mono text-[11px] text-muted-foreground">
+                                {p?.ladder_games ?? 0} 场
+                              </Badge>
+                              {#if p?.ladder_active === false}
+                                <span class="whitespace-nowrap text-[11px] text-amber-500/80">不活跃</span>
+                              {/if}
+                              <span class="ml-auto flex shrink-0 items-center gap-0.5 sm:hidden">
+                                <button
+                                  onclick={() => openEditPlayer(p)}
+                                  class="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:text-primary"
+                                  title="编辑选手资料"
+                                >
+                                  <SettingsIcon class="w-3.5 h-3.5" />
+                                </button>
+                                {#if tournament.status === "registration"}
+                                  <button
+                                    onclick={() => doUnregister(pid)}
+                                    class="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:text-red-600 dark:text-red-400"
+                                    title="注销此选手"
+                                  >
+                                    <TrashIcon class="w-3.5 h-3.5" />
+                                  </button>
+                                {/if}
+                              </span>
+                            </div>
+                          </div>
+                          <div class="hidden shrink-0 items-center gap-1 sm:flex">
                             <button
                               onclick={() => openEditPlayer(p)}
                               class="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:text-primary"
@@ -4450,59 +4288,28 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                             {#if tournament.status === "registration"}
                               <button
                                 onclick={() => doUnregister(pid)}
-                                class="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:text-red-400"
+                                class="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:text-red-600 dark:text-red-400"
                                 title="注销此选手"
                               >
                                 <TrashIcon class="w-3.5 h-3.5" />
                               </button>
                             {/if}
-                          </span>
+                          </div>
                         </div>
-                      </div>
-                      <div class="hidden shrink-0 items-center gap-1 sm:flex">
-                        <button
-                          onclick={() => openEditPlayer(p)}
-                          class="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:text-primary"
-                          title="编辑选手资料"
-                        >
-                          <SettingsIcon class="w-3.5 h-3.5" />
-                        </button>
-                        {#if tournament.status === "registration"}
-                          <button
-                            onclick={() => doUnregister(pid)}
-                            class="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:text-red-400"
-                            title="注销此选手"
-                          >
-                            <TrashIcon class="w-3.5 h-3.5" />
-                          </button>
-                        {/if}
-                      </div>
+                      {/each}
                     </div>
-                  {/each}
                 </div>
-              </Card.Content>
-            </Card.Root>
-          {/if}
-        </div>
+              {/if}
+            </Card.Content>
+          </Card.Root>
 
-        <!-- Sidebar Player List -->
-        <div class="space-y-6">
-          {@render obsControl()}
-          {@render rosterSidebar()}
         </div>
       </div>
-
-      <!-- Bracket Preview in Registration stage -->
-      {#if (tournament.players?.length || 0) >= 2}
-        <div class="mt-6">
-          {@render bracketView()}
-        </div>
-      {/if}
     {:else if tournament.status === "voting"}
       <!-- STAGE 2: VOTING -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="grid grid-cols-1 items-start gap-6">
         <!-- Voting Slot List -->
-        <div class="lg:col-span-2 space-y-6">
+        <div class="space-y-6">
           <Card.Root class="border-border bg-card">
             <Card.Header class="p-6">
               <Card.Title class="text-base font-bold flex items-center gap-2">
@@ -4513,167 +4320,261 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                 点击对应的时间框来投出赞成票。我们会根据票数最高的时间来安排赛程。
                 投票后，如果该时间最终当选，会自动为你报名；不想参赛可在报名阶段取消。
               </Card.Description>
-              <div class="flex flex-wrap items-center gap-2 mt-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onclick={postponeVoteWeek}
-                  class="h-7 text-[11px] px-2"
-                >
-                  顺延一周推荐
-                </Button>
-                {#if voteWeekOffset > 0}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onclick={() => (voteWeekOffset = 0)}
-                    class="h-7 text-[11px] px-2"
-                  >
-                    回到本周
-                  </Button>
-                  <span class="text-[11px] text-amber-500 font-bold">
-                    已顺延 {voteWeekOffset} 周
-                  </span>
-                {/if}
-                <span class="text-[11px] text-muted-foreground/60">
-                  顺延会作废已过期投票；未过期选项保留
-                </span>
-              </div>
             </Card.Header>
             <Card.Content class="p-6 pt-0 space-y-4">
-              {#if pastVotes.length > 0}
+              <!-- Month navigation -->
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1">
+                  <button onclick={() => shiftVotingMonth(-1)} title="上个月" class="cursor-pointer rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground">‹</button>
+                  <span class="min-w-28 text-center text-xs font-medium">{votingMonthLabel}</span>
+                  <button onclick={() => shiftVotingMonth(1)} title="下个月" class="cursor-pointer rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground">›</button>
+                </div>
+                <div class="flex items-center gap-1">
+                  <Button size="sm" onclick={() => (proposalDialogOpen = true)} class="h-7 cursor-pointer text-[11px]">自定义提案</Button>
+                </div>
+              </div>
+              <!-- Calendar: a chip per slot inside its day -->
+              <div class="hidden grid-cols-7 gap-px overflow-hidden rounded-xl border border-border bg-border/60 text-center md:grid">
+                {#each ["一", "二", "三", "四", "五", "六", "日"] as label (label)}
+                  <div class="bg-muted/60 py-1.5 text-[11px] font-medium text-muted-foreground">{label}</div>
+                {/each}
+                {#each votingDays as day, cellIndex (day?.iso ?? `blank-${cellIndex}`)}
+                  {#if day}
+                  <div class="relative min-h-24 bg-background p-1 text-left {day.past ? 'opacity-45' : ''}">
+                    <div class="flex h-4 items-center justify-between px-0.5">
+                      <span class="font-mono text-[11px] {day.isToday ? 'font-bold text-primary' : 'text-muted-foreground'}">
+                        {day.day}
+                      </span>
+                      {#if !day.past}
+                        <button
+                          onclick={(event) => openQuickPick(event, day.iso)}
+                          class="absolute right-1 top-1 cursor-pointer rounded px-1 text-[11px] leading-none text-muted-foreground hover:bg-muted/40 hover:text-primary"
+                          title="在这天提一个时段"
+                        >+</button>
+                      {/if}
+                    </div>
+                    <div class="mt-1 space-y-1">
+                      {#each day.options as opt (opt.proposed_time)}
+                        {@const voted = opt.voters.some((v) => v.player_id === userState.id)}
+                        <button
+                          onclick={() => toggleVoteOption(opt.proposed_time, voted)}
+                          title={opt.voters.map((v) => playerName(v.player_id)).join("、") || "还没人投票"}
+                          class="flex w-full cursor-pointer items-center justify-between gap-1 rounded px-1 py-0.5 text-[11px] transition-colors {voted
+                            ? 'bg-primary text-primary-foreground font-bold'
+                            : opt.count > 0
+                              ? 'bg-muted/40 text-foreground'
+                              : 'bg-muted/70 text-muted-foreground hover:bg-muted/40 hover:text-primary'}"
+                        >
+                          <span class="font-mono">{opt.proposed_time.split("T")[1]?.slice(0, 5)}</span>
+                          <span class="flex shrink-0 items-center gap-0.5">
+                            {#each opt.voters.slice(0, 3) as voter (voter.player_id)}
+                              <span
+                                class="grid size-3.5 place-items-center rounded-full bg-background/80 text-[8px] font-bold text-primary"
+                                title={playerName(voter.player_id)}
+                              >{playerName(voter.player_id).slice(0, 1)}</span>
+                            {/each}
+                            {#if opt.count > 0}
+                              <span
+                                class="grid size-4 place-items-center rounded-full text-[9px] font-bold {voted
+                                  ? 'bg-background text-primary'
+                                  : 'bg-primary text-primary-foreground'}"
+                                title="{opt.count} 票"
+                              >{opt.count}</span>
+                            {/if}
+                          </span>
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                  {:else}
+                    <div class="min-h-24 bg-muted/20"></div>
+                  {/if}
+                {/each}
+              </div>
+              <!-- Phone: only the days that already have slots -->
+              <div class="space-y-2 md:hidden">
+                {#each votingDays.filter((d) => d && d.options.length) as day (day.iso)}
+                  <div class="rounded-lg border border-border/70 p-2 {day.past ? 'opacity-45' : ''}">
+                    <div class="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span class="font-mono {day.isToday ? 'font-bold text-primary' : ''}">
+                        {day.iso.slice(5)} {weekdayLabel(day.iso)}
+                      </span>
+                      {#if !day.past}
+                        <button onclick={(event) => openQuickPick(event, day.iso)} class="cursor-pointer text-[11px] text-primary">+ 添加</button>
+                      {/if}
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                      {#each day.options as opt (opt.proposed_time)}
+                        {@const voted = opt.voters.some((v) => v.player_id === userState.id)}
+                        <button
+                          onclick={() => toggleVoteOption(opt.proposed_time, voted)}
+                          class="flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] {voted ? 'bg-primary font-bold text-primary-foreground' : opt.count > 0 ? 'bg-muted/40 text-foreground' : 'bg-muted text-muted-foreground'}"
+                        >
+                          <span>{opt.proposed_time.split("T")[1]?.slice(0, 5)}</span>
+                          {#if opt.count > 0}
+                            <span
+                              class="grid size-4 place-items-center rounded-full text-[9px] font-bold {voted ? 'bg-background text-primary' : 'bg-primary text-primary-foreground'}"
+                            >{opt.count}</span>
+                          {/if}
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                {/each}
+              </div>
+
+              {#if quickPick}
+                <div class="fixed inset-0 z-30" onclick={() => (quickPick = null)} role="presentation"></div>
                 <div
-                  class="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-600 dark:text-amber-400"
+                  class="fixed z-40 w-72 rounded-xl border border-border bg-card p-3 shadow-xl"
+                  style="left: {quickPick.x}px; top: {quickPick.y}px"
                 >
-                  有 {pastVotes.length} 条已过期时间投票。点「顺延一周推荐」会作废它们并切到下周。
+                  <div class="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span class="font-bold text-foreground">{quickPick.iso.slice(5)} {weekdayLabel(quickPick.iso)} 选择时段</span>
+                    <button onclick={() => (quickPick = null)} class="cursor-pointer px-1 hover:text-foreground">×</button>
+                  </div>
+                  <div class="grid max-h-52 grid-cols-3 gap-1.5 overflow-y-auto">
+                    {#each timeSlots as time (time)}
+                      {@const existing = voteOptions.find((opt) => opt.proposed_time === `${quickPick.iso}T${time}`)}
+                      {@const mine = existing?.voters.some((voter) => voter.player_id === userState.id)}
+                      <button
+                        onclick={() => voteAt(quickPick.iso, time)}
+                        class="cursor-pointer rounded border px-1 py-1 text-[11px] transition-colors {mine ? 'border-primary bg-primary font-bold text-primary-foreground' : 'border-border hover:border-primary hover:text-primary'}"
+                      >
+                        {time}
+                      </button>
+                    {/each}
+                  </div>
+                  <p class="mt-2 text-[11px] text-muted-foreground">点一个时段就直接投票；已投的再点一次取消。</p>
                 </div>
               {/if}
-              {#if groupedVoteDates.length > 0}
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {#each groupedVoteDates as dayData}
-                    <div class="border border-border/80 bg-background/25 rounded-2xl p-4 space-y-3 flex flex-col">
-                      <!-- Date Header -->
-                      <div class="flex items-center gap-2 pb-2.5 border-b border-border/40 justify-center">
-                        <span class="text-sm font-bold text-foreground">
-                          {dayData.formattedDate}
-                        </span>
-                      </div>
-
-                      <!-- Time slots list under this date -->
-                      <div class="space-y-2 flex-1">
-                        {#each dayData.options as opt}
-                          {@const voted = !!(tournament.votes || []).find(
-                            (v) =>
-                              v.player_id === userState.id &&
-                              v.proposed_time === opt.proposed_time,
-                          )}
-                          <button
-                            onclick={() => toggleVoteOption(opt.proposed_time, voted)}
-                            class="w-full flex flex-col text-left p-3.5 rounded-xl border transition-all text-xs cursor-pointer group/opt {voted
-                              ? 'bg-muted border-primary shadow-md shadow-primary/5'
-                              : 'bg-background/40 border-border/60 hover:border-primary/40 hover:bg-background/80'}"
-                          >
-                            <div class="flex items-center justify-between w-full">
-                              <span class="font-bold font-mono text-sm text-foreground group-hover/opt:text-primary transition-colors">
-                                {opt.timeOnly}
-                              </span>
-                              <div class="flex items-center gap-1.5">
-                                {#if opt.suggested}
-                                  <Badge variant="outline" class="text-[11px] px-1 py-0 text-primary border-primary/30">推荐</Badge>
-                                {/if}
-                                {#if voted}
-                                  <Badge class="bg-primary text-white font-bold hover:bg-primary text-[11px] px-1 py-0 shadow">已投</Badge>
-                                {/if}
-                                <span class="bg-primary text-primary-foreground text-[11px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow">
-                                  {opt.count}
-                                </span>
-                              </div>
-                            </div>
-
-                            <!-- Voters -->
-                            <div class="flex flex-wrap gap-1 mt-2.5 border-t border-border/40 pt-2 w-full">
-                              {#each opt.voters as voter}
-                                <span class="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border/40 font-medium">
-                                  {playerName(voter.player_id)}
-                                </span>
-                              {/each}
-                            </div>
-                          </button>
-                        {/each}
-                      </div>
-                    </div>
-                  {/each}
-                </div>
-              {:else}
-                <div
-                  class="text-center py-10 border border-dashed border-border rounded-xl bg-muted/10"
-                >
-                  <p class="text-xs text-muted-foreground/60 italic">
-                    目前还没有人发起时间选项，请在右侧时间框中添加第一个偏好。
-                  </p>
-                </div>
+              {#if groupedVoteDates.length === 0}
+                <p class="text-center text-[11px] text-muted-foreground">
+                  目前还没有时间选项，请在下方「选择具体时段」里发起第一个。
+                </p>
               {/if}
             </Card.Content>
           </Card.Root>
 
-          {#each customVoteTopics as topicData}
-            <Card.Root class="border-border bg-card">
-              <Card.Header class="p-6">
-                <Card.Title class="text-base font-bold flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-primary shadow shadow-primary/50"></span>
-                  {topicData.topic} 投票偏好
-                </Card.Title>
-                <Card.Description class="text-xs">
-                  点击对应选项投出赞成票。该投票是多选。
+          <Card.Root class="border-border bg-card">
+            <Card.Header class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
+              <div>
+                <Card.Title class="text-sm font-bold">自定义选项投票</Card.Title>
+                <Card.Description class="text-[11px]">
+                  和时间无关的投票（服务器、版本、地图…）。点选项即投票，多选。
                 </Card.Description>
-              </Card.Header>
-              <Card.Content class="p-6 pt-0 space-y-4">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {#each topicData.options as opt}
-                    {@const voted = !!(tournament.custom_votes || []).find(
-                      (cv) =>
-                        cv.player_id === userState.id &&
-                        cv.topic === topicData.topic &&
-                        cv.value === opt.value,
-                    )}
-                    <button
-                      onclick={() => toggleCustomVote(topicData.topic, opt.value, voted)}
-                      class="flex flex-col text-left p-4 rounded-xl border transition-all text-xs cursor-pointer group/opt {voted
-                        ? 'bg-muted border-primary shadow-md shadow-primary/5'
-                        : 'bg-background/40 border-border hover:border-primary/40 hover:bg-background/80'}"
-                    >
-                      <div class="flex items-center justify-between w-full">
-                        <span class="font-bold text-foreground group-hover/opt:text-primary transition-colors">
-                          {opt.value}
-                        </span>
-                        <div class="flex items-center gap-1.5">
-                          {#if voted}
-                            <Badge class="bg-primary text-white font-bold hover:bg-primary text-[11px] px-1 py-0 shadow">
-                              已投票
-                            </Badge>
-                          {/if}
-                          <span class="bg-primary text-primary-foreground text-[11px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow">
-                            {opt.count}
-                          </span>
-                        </div>
-                      </div>
-                      <div class="flex flex-wrap gap-1 mt-3 border-t border-border/50 pt-2 w-full">
-                        {#each opt.voters as voter}
-                          <span class="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border/40 font-medium">
-                            {playerName(voter.player_id)}
-                          </span>
-                        {/each}
-                      </div>
-                    </button>
-                  {/each}
+              </div>
+              <Button variant="outline" size="sm" onclick={() => (topicFormOpen = !topicFormOpen)} class="h-7 shrink-0 cursor-pointer text-[11px]">
+                {topicFormOpen ? "收起" : "提案选项"}
+              </Button>
+            </Card.Header>
+            <Card.Content class="space-y-3 p-4">
+              {#if customVoteTopics.length === 0}
+                <p class="text-[11px] text-muted-foreground">目前还没有自定义选项。</p>
+              {:else}
+                {#each customVoteTopics as topicData (topicData.topic)}
+                  <div class="space-y-1.5">
+                    <p class="text-[11px] font-semibold text-muted-foreground">{topicData.topic}</p>
+                    <div class="flex flex-wrap gap-1.5">
+                      {#each topicData.options as opt (opt.value)}
+                        {@const voted = !!(tournament.custom_votes || []).find(
+                          (cv) =>
+                            cv.player_id === userState.id &&
+                            cv.topic === topicData.topic &&
+                            cv.value === opt.value,
+                        )}
+                        <button
+                          onclick={() => toggleCustomVote(topicData.topic, opt.value, voted)}
+                          title={opt.voters.map((v) => playerName(v.player_id)).join("、") || "还没人投票"}
+                          class="flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition-colors {voted ? 'border-primary bg-primary font-bold text-primary-foreground' : 'border-border text-foreground hover:border-primary hover:text-primary'}"
+                        >
+                          <span>{opt.value}</span>
+                          <span class="grid size-4 place-items-center rounded-full text-[9px] font-bold {voted ? 'bg-background text-primary' : 'bg-primary text-primary-foreground'}">{opt.count}</span>
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                {/each}
+              {/if}
+
+              {#if topicFormOpen}
+                <div class="border-t border-border/60 pt-3">
+                  {#if userState.id}
+                  <div class="space-y-3">
+                  <div class="space-y-1">
+                  <span class="text-[11px] font-bold text-muted-foreground block">选择投票主题</span>
+                  <select
+                  bind:value={customTopicSelect}
+                  class="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                  <option value="服务器">服务器 (Server)</option>
+                  <option value="游戏版本">游戏版本 (Version)</option>
+                  <option value="比赛地图">比赛地图 (Maps)</option>
+                  <option value="new">新建自定义主题...</option>
+                  </select>
+                  </div>
+
+                  {#if customTopicSelect === "new"}
+                  <div class="space-y-1 animate-in fade-in slide-in-from-top-1 duration-200">
+                  <span class="text-[11px] font-bold text-muted-foreground block">自定义主题名称</span>
+                  <Input
+                  bind:value={customTopicInput}
+                  placeholder="例如: 比赛规则, BP赛制"
+                  class="h-8 text-xs bg-background/50"
+                  />
+                  </div>
+                  {/if}
+
+                  <div class="space-y-1">
+                  <span class="text-[11px] font-bold text-muted-foreground block">选项内容</span>
+                  <Input
+                  bind:value={customOptionInput}
+                  placeholder="例如: 韩服, BO5双败, Neo Sylphid"
+                  class="h-8 text-xs bg-background/50"
+                  />
+                  </div>
+
+                  <Button
+                  disabled={!customOptionInput || (customTopicSelect === 'new' && !customTopicInput)}
+                  onclick={handleAddCustomVote}
+                  class="w-full text-xs font-bold h-8 cursor-pointer mt-1"
+                  >
+                  添加选项并投票
+                  </Button>
+                  </div>
+                  {:else}
+                  <div
+                  class="p-4 rounded-xl border border-dashed border-border bg-muted/20 text-center space-y-2.5"
+                  >
+                  <p class="text-xs text-muted-foreground leading-normal">
+                  您需要先在右上角配置您的 <strong>Gamer ID</strong> 才能添加自定义投票提案。
+                  </p>
+                  <Button
+                  variant="outline"
+                  size="sm"
+                  onclick={() => {
+                  document.getElementById("header-profile-button")?.click();
+                  }}
+                  class="text-[11px] h-7 cursor-pointer"
+                  >
+                  立即配置游戏ID
+                  </Button>
+                  </div>
+                  {/if}
                 </div>
-              </Card.Content>
-            </Card.Root>
-          {/each}
+              {/if}
+            </Card.Content>
+          </Card.Root>
         </div>
 
+        <Dialog.Root bind:open={proposalDialogOpen}>
+          <Dialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+            <Dialog.Header>
+              <Dialog.Title class="text-base">自定义提案</Dialog.Title>
+              <Dialog.Description class="text-xs text-muted-foreground">不在推荐里的时间，自己挑日期和时段提出来。</Dialog.Description>
+            </Dialog.Header>
         <!-- Add Option Sidebar -->
-        <div class="space-y-6">
+        <div class="space-y-6" id="vote-proposal">
           <Card.Root class="border-border bg-card">
             <Card.Header class="p-5 pb-3">
               <Card.Title class="text-sm font-bold flex items-center gap-2">
@@ -4771,243 +4672,70 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             </Card.Content>
           </Card.Root>
 
-          <Card.Root class="border-border bg-card">
-            <Card.Header class="p-5 pb-3">
-              <Card.Title class="text-sm font-bold flex items-center gap-2">
-                <PlusIcon class="w-4 h-4 text-primary" />
-                提案自定义选项投票
-              </Card.Title>
-            </Card.Header>
-            <Card.Content class="p-4 pt-0 space-y-4">
-              {#if userState.id}
-                <div class="space-y-3">
-                  <div class="space-y-1">
-                    <span class="text-[11px] font-bold text-muted-foreground block">选择投票主题</span>
-                    <select
-                      bind:value={customTopicSelect}
-                      class="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <option value="服务器">服务器 (Server)</option>
-                      <option value="游戏版本">游戏版本 (Version)</option>
-                      <option value="比赛地图">比赛地图 (Maps)</option>
-                      <option value="new">新建自定义主题...</option>
-                    </select>
-                  </div>
-
-                  {#if customTopicSelect === "new"}
-                    <div class="space-y-1 animate-in fade-in slide-in-from-top-1 duration-200">
-                      <span class="text-[11px] font-bold text-muted-foreground block">自定义主题名称</span>
-                      <Input
-                        bind:value={customTopicInput}
-                        placeholder="例如: 比赛规则, BP赛制"
-                        class="h-8 text-xs bg-background/50"
-                      />
-                    </div>
-                  {/if}
-
-                  <div class="space-y-1">
-                    <span class="text-[11px] font-bold text-muted-foreground block">选项内容</span>
-                    <Input
-                      bind:value={customOptionInput}
-                      placeholder="例如: 韩服, BO5双败, Neo Sylphid"
-                      class="h-8 text-xs bg-background/50"
-                    />
-                  </div>
-
-                  <Button
-                    disabled={!customOptionInput || (customTopicSelect === 'new' && !customTopicInput)}
-                    onclick={handleAddCustomVote}
-                    class="w-full text-xs font-bold h-8 cursor-pointer mt-1"
-                  >
-                    添加选项并投票
-                  </Button>
-                </div>
-              {:else}
-                <div
-                  class="p-4 rounded-xl border border-dashed border-border bg-muted/20 text-center space-y-2.5"
-                >
-                  <p class="text-xs text-muted-foreground leading-normal">
-                    您需要先在右上角配置您的 <strong>Gamer ID</strong> 才能添加自定义投票提案。
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onclick={() => {
-                      document.getElementById("header-profile-button")?.click();
-                    }}
-                    class="text-[11px] h-7 cursor-pointer"
-                  >
-                    立即配置游戏ID
-                  </Button>
-                </div>
-              {/if}
-            </Card.Content>
-          </Card.Root>
-
-          {@render obsControl()}
-          {@render rosterSidebar()}
         </div>
+          </Dialog.Content>
+        </Dialog.Root>
       </div>
     {:else if ["in_progress", "completed"].includes(tournament.status)}
       <!-- STAGE 3 & 4: BRACKET & RESULT -->
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div class="lg:col-span-2 space-y-6">
-          <!-- Winner Podium for Completed stage -->
+      <div class="space-y-6">
+      <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div class="space-y-6 lg:col-start-1 lg:row-start-1">
           {#if tournament.status === "completed" && podium}
-            <div
-              class="bg-linear-to-r from-amber-500/10 via-background to-amber-500/10 border border-primary/20 rounded-2xl p-6 text-center max-w-2xl mx-auto space-y-4 shadow-lg shadow-primary/5"
-            >
-              <TrophyIcon
-                class="w-12 h-12 text-primary mx-auto animate-bounce"
-              />
-              <div>
-                <h2
-                  class="text-xl font-bold tracking-tight bg-linear-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent"
-                >
+            <Card.Root class="relative overflow-hidden border-border bg-card">
+              <div class="pointer-events-none absolute inset-0 bg-linear-to-br from-amber-500/15 via-amber-500/5 to-transparent"></div>
+              <div class="relative p-6 text-center">
+                <TrophyIcon class="mx-auto h-12 w-12 animate-bounce text-amber-500 dark:text-amber-400" />
+                <h2 class="mt-2 bg-linear-to-r from-amber-400 to-amber-200 bg-clip-text text-xl font-bold tracking-tight text-transparent">
                   冠军诞生！恭喜 {playerName(podium.champion)}
                 </h2>
-                <p class="text-xs text-muted-foreground mt-1">
-                  SUCK 赛事已完美收官
-                </p>
-              </div>
-
-              <div class="grid grid-cols-2 gap-4 max-w-md mx-auto pt-2">
-                <div class="p-3 bg-card border border-primary/20 rounded-xl">
-                  <CrownIcon class="w-5 h-5 text-amber-400 mx-auto mb-1" />
-                  <p
-                    class="text-[11px] text-muted-foreground uppercase tracking-widest font-semibold"
-                  >
-                    冠军 (Gold)
-                  </p>
-                  <p class="text-sm font-bold text-foreground mt-0.5">
-                    {playerName(podium.champion)}
-                  </p>
-                </div>
-                <div class="p-3 bg-card border border-border rounded-xl">
-                  <div
-                    class="w-5 h-5 rounded-full bg-zinc-400 text-black text-[11px] font-bold mx-auto mb-1 flex items-center justify-center"
-                  >
-                    2
+                <div class="mx-auto mt-4 grid max-w-md grid-cols-2 gap-3">
+                  <div class="rounded-xl border border-border bg-card p-3">
+                    <CrownIcon class="mx-auto mb-1 h-5 w-5 text-amber-600 dark:text-amber-400" />
+                    <p class="mt-0.5 text-sm font-bold text-foreground">{playerName(podium.champion)}</p>
                   </div>
-                  <p
-                    class="text-[11px] text-muted-foreground uppercase tracking-widest font-semibold"
-                  >
-                    亚军 (Silver)
-                  </p>
-                  <p class="text-sm font-bold text-foreground mt-0.5">
-                    {playerName(podium.runnerUp)}
-                  </p>
+                  <div class="rounded-xl border border-border bg-card p-3">
+                    <div class="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-400 text-[11px] font-bold text-black">2</div>
+                    <p class="mt-0.5 text-sm font-bold text-foreground">{playerName(podium.runnerUp)}</p>
+                  </div>
                 </div>
               </div>
-
-              <!-- Export data for SUCK Utilities -->
-              <div class="pt-2 flex flex-wrap justify-center gap-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onclick={triggerJsonDownload}
-                  class="text-xs gap-1.5 h-8 hover:bg-primary hover:text-black cursor-pointer border-primary/20"
-                >
-                  <DownloadIcon class="w-3.5 h-3.5" />
-                  导出赛事数据 (JSON)
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onclick={openWikiExport}
-                  class="text-xs gap-1.5 h-8 hover:bg-primary hover:text-black cursor-pointer border-primary/20"
-                >
-                  <FileTextIcon class="w-3.5 h-3.5" />
-                  生成 Liquipedia Wiki 脚本
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onclick={() => window.open(liquipediaUrl, "_blank", "noopener,noreferrer")}
-                  class="text-xs gap-1.5 h-8 hover:bg-primary hover:text-black cursor-pointer border-primary/20"
-                >
-                  <ExternalLinkIcon class="w-3.5 h-3.5" />
-                  在 Liquipedia 打开
-                </Button>
-              </div>
-            </div>
-          {/if}
-
-          <!-- Standings / Rankings Table for Completed stage -->
-          {#if tournament.status === "completed" && standings.length > 0}
-            <Card.Root class="border-border bg-card max-w-2xl mx-auto mt-6">
-              <Card.Header class="p-6 pb-3">
-                <Card.Title class="text-base font-bold flex items-center gap-2">
-                  <ListOrderedIcon class="w-5 h-5 text-primary" />
-                  赛事最终名次排行 (Standings)
-                </Card.Title>
-                <Card.Description class="text-xs">
-                  基于淘汰赛各轮次淘汰情况计算得出的选手最终名次。
-                </Card.Description>
-              </Card.Header>
-              <Card.Content class="p-6 pt-0">
-                <div
-                  class="overflow-x-auto border border-border/50 rounded-xl bg-background/25"
-                >
-                  <table
-                    class="w-full border-collapse text-left text-xs text-foreground/95"
-                  >
-                    <thead>
-                      <tr
-                        class="border-b border-border/50 bg-muted/20 text-[11px] uppercase font-bold text-muted-foreground"
-                      >
-                        <th class="py-2.5 px-4 w-40">名次</th>
-                        <th class="py-2.5 px-4">选手 (Player)</th>
-                        <th class="py-2.5 px-4 text-center w-24">胜场/总场</th>
-                      </tr>
-                    </thead>
-                    <tbody class="divide-y divide-border/30">
-                      {#each standings as item}
-                        <tr class="hover:bg-background/40 transition-colors">
-                          <td class="py-3 px-4 font-bold text-primary">
-                            {item.rank}
-                          </td>
-                          <td class="py-3 px-4">
-                            <span
-                              class="flex items-center gap-1.5 font-semibold"
-                            >
-                              {#if item.team}
-                                <span
-                                  class="text-[11px] text-muted-foreground font-mono"
-                                  >[{item.team}]</span
-                                >
-                              {/if}
-                              <span>{item.display_name || item.id}</span>
-                              {#if item.flag}
-                                <span
-                                  class="text-[11px] font-bold px-1 rounded bg-muted text-muted-foreground uppercase font-mono"
-                                  >{item.flag}</span
-                                >
-                              {/if}
-                            </span>
-                          </td>
-                          <td
-                            class="py-3 px-4 text-center font-mono font-medium text-muted-foreground"
-                          >
-                            {item.matchesWon} / {item.matchesPlayed}
-                          </td>
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
-              </Card.Content>
             </Card.Root>
           {/if}
 
+          <div class="lg:hidden">{@render standingsCard()}</div>
+
           {@render bracketView()}
         </div>
-        <div class="space-y-6">
-          {@render obsControl()}
-          {@render rosterSidebar()}
+        <div class="space-y-6 lg:col-start-2 lg:row-start-1">
+
+          {#if tournament.status === "completed" && podium}
+          <div class="hidden lg:block">{@render standingsCard()}</div>
+
+            <Card.Root class="border-border bg-card">
+              <Card.Header class="p-4 pb-2">
+                <Card.Title class="text-sm font-bold">导出与分享</Card.Title>
+              </Card.Header>
+              <Card.Content class="space-y-2 p-4 pt-1">
+                <Button variant="outline" size="sm" onclick={triggerJsonDownload} class="h-8 w-full cursor-pointer justify-start gap-1.5 text-xs">
+                  <DownloadIcon class="h-3.5 w-3.5" />
+                  导出赛事数据 (JSON)
+                </Button>
+                <Button variant="outline" size="sm" onclick={openWikiExport} class="h-8 w-full cursor-pointer justify-start gap-1.5 text-xs">
+                  <FileTextIcon class="h-3.5 w-3.5" />
+                  生成 Liquipedia Wiki 脚本
+                </Button>
+                <Button variant="outline" size="sm" onclick={() => window.open(liquipediaUrl, "_blank", "noopener,noreferrer")} class="h-8 w-full cursor-pointer justify-start gap-1.5 text-xs">
+                  <ExternalLinkIcon class="h-3.5 w-3.5" />
+                  在 Liquipedia 打开
+                </Button>
+              </Card.Content>
+            </Card.Root>
+          {/if}
         </div>
       </div>
-    {/if}
+      </div>
+{/if}
   </div>
 {/if}
 
@@ -5148,7 +4876,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             </div>
             <p
               class="rounded-lg px-3 py-2 text-center text-xs
-                {seriesScoreValid ? 'bg-primary/10 text-foreground' : 'bg-muted/60 text-muted-foreground'}"
+                {seriesScoreValid ? 'bg-muted/40 text-foreground' : 'bg-muted/60 text-muted-foreground'}"
             >
               {#if Number(resultScore1) === Number(resultScore2)}
                 比分相同，无法判定胜者
@@ -5370,13 +5098,13 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                 onclick={() => (selectedFinalTime = displayTime)}
                 class="flex items-center justify-between px-3 py-2.5 rounded-xl border transition-all text-xs cursor-pointer text-left
                 {selectedFinalTime === displayTime
-                  ? 'bg-primary/10 border-primary text-primary font-bold'
+                  ? 'bg-muted/40 border-primary text-primary font-bold'
                   : 'bg-background/40 border-border hover:border-primary/40 hover:bg-background/80 text-foreground'}"
               >
                 <span>{displayTime}</span>
                 <Badge
                   variant="secondary"
-                  class="bg-primary/20 text-primary font-bold text-[11px]"
+                  class="bg-muted/40 text-primary font-bold text-[11px]"
                 >
                   {opt.count} 票
                 </Badge>
@@ -5514,7 +5242,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         <div class="mt-3 rounded-lg border border-border/60">
           <div class="flex items-center justify-between border-b border-border/40 px-3 py-2">
             <span class="text-[11px] font-bold text-muted-foreground">历次抽签（可回头采纳）</span>
-            <span class="text-[11px] text-muted-foreground/60">{drawVersions.length} 条</span>
+            <span class="text-[11px] text-muted-foreground">{drawVersions.length} 条</span>
           </div>
           <div class="max-h-[46vh] overflow-y-auto">
             {#each drawVersions as version}
@@ -5599,7 +5327,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               <RaceIcon race={smP1Play} size={11} />
             {/if}
             <span>{playerName(selectedMatch.player1_id)}</span>
-            <span class="text-muted-foreground/70">vs</span>
+            <span class="text-muted-foreground">vs</span>
             <RaceIcon race={smP2Pick} size={13} />
             {#if smP2Pick === "R" && smP2Play && smP2Play !== "R"}
               <RaceIcon race={smP2Play} size={11} />
@@ -5631,7 +5359,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               >录像场次</span
             >
             <span
-              class="text-[11px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-mono font-bold"
+              class="text-[11px] bg-muted/40 text-foreground px-1.5 py-0.5 rounded font-mono font-bold"
               >{matchReplays.length} 局</span
             >
           </div>
@@ -5645,7 +5373,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                 }}
                 class="w-full text-left text-xs p-2.5 rounded-xl border transition-all flex flex-col gap-1 cursor-pointer
                 {selectedReplay?.id === rep.id
-                  ? 'bg-primary/10 border-primary text-primary font-bold shadow'
+                  ? 'bg-muted/40 border-primary text-primary font-bold shadow'
                   : 'bg-background/40 border-border hover:bg-background/80 text-foreground'}"
               >
                 <span class="truncate block font-semibold">Game {idx + 1}</span>
@@ -5789,13 +5517,13 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                             {player.name}
                             <Badge
                               variant="outline"
-                              class="text-[11px] px-1 py-0 border-primary/20 uppercase tracking-wider"
+                              class="text-[11px] px-1 py-0 border-border uppercase tracking-wider"
                               >{player.race}</Badge
                             >
                           </span>
                           {#if selectedReplay.winner === player.name}
                             <Badge
-                              class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-bold"
+                              class="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[11px] font-bold"
                               >WINNER</Badge
                             >
                           {:else}
@@ -5817,7 +5545,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                     variant="outline"
                     size="sm"
                     onclick={() => downloadReplay(selectedReplay.id)}
-                    class="text-xs h-8 cursor-pointer border-primary/20 text-primary gap-1"
+                    class="text-xs h-8 cursor-pointer border-border text-primary gap-1"
                   >
                     <DownloadIcon class="w-3.5 h-3.5" /> 下载 SC2Replay
                   </Button>
@@ -5877,7 +5605,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                       {/each}
                       {#if (player?.build_order || []).length === 0}
                         <p
-                          class="text-center italic text-muted-foreground/60 py-4"
+                          class="text-center italic text-muted-foreground py-4"
                         >
                           无建造顺序记录
                         </p>
@@ -6020,7 +5748,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                   </div>
                 {/each}
                 {#if (selectedReplay.parsed_data?.chat || []).length === 0}
-                  <p class="text-center italic text-muted-foreground/60 py-8">
+                  <p class="text-center italic text-muted-foreground py-8">
                     本局没有聊天记录
                   </p>
                 {/if}
@@ -6031,7 +5759,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             <div
               class="flex-1 border border-dashed border-border rounded-xl bg-background/20 flex flex-col items-center justify-center py-16 text-center text-muted-foreground gap-3"
             >
-              <FileTextIcon class="w-10 h-10 text-muted-foreground/50" />
+              <FileTextIcon class="w-10 h-10 text-muted-foreground" />
               <div>
                 <h4 class="text-xs font-bold text-foreground">
                   未关联任何录像
@@ -6059,7 +5787,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             showMatchDetailsDialog = false;
             showMatchDialog = true;
           }}
-          class="text-xs h-8 border-amber-500/20 text-amber-400 hover:bg-amber-500/10 cursor-pointer"
+          class="text-xs h-8 border-amber-500/20 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 cursor-pointer"
         >
           修改比分 / 重新填报
         </Button>
@@ -6196,7 +5924,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               class="text-[11px] font-bold text-muted-foreground flex items-center justify-between"
             >
               <span>中国服务器 (CN)</span>
-              <span class="text-[11px] text-muted-foreground/60 font-normal"
+              <span class="text-[11px] text-muted-foreground font-normal"
                 >已添加 {editPlayerBattleTags.cn.length} 个</span
               >
             </span>
@@ -6222,7 +5950,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               {/each}
               {#if editPlayerBattleTags.cn.length === 0}
                 <span
-                  class="text-[11px] text-muted-foreground/50 italic self-center px-1"
+                  class="text-[11px] text-muted-foreground italic self-center px-1"
                   >暂无账号</span
                 >
               {/if}
@@ -6272,7 +6000,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               class="text-[11px] font-bold text-muted-foreground flex items-center justify-between"
             >
               <span>国际服务器 (Global)</span>
-              <span class="text-[11px] text-muted-foreground/60 font-normal"
+              <span class="text-[11px] text-muted-foreground font-normal"
                 >已添加 {editPlayerBattleTags.global.length} 个</span
               >
             </span>
@@ -6299,7 +6027,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               {/each}
               {#if editPlayerBattleTags.global.length === 0}
                 <span
-                  class="text-[11px] text-muted-foreground/50 italic self-center px-1"
+                  class="text-[11px] text-muted-foreground italic self-center px-1"
                   >暂无账号</span
                 >
               {/if}
@@ -6399,7 +6127,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                 {account.id}
               {/if}
               {#if accountRegionLabel(account)}
-                <span class="text-muted-foreground/70"
+                <span class="text-muted-foreground"
                   >{accountRegionLabel(account)}</span
                 >
               {/if}
@@ -6415,12 +6143,12 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           {/each}
           {#if editPlayerBnetIds.length === 0}
             <span
-              class="text-[11px] text-muted-foreground/60 italic self-center px-1"
+              class="text-[11px] text-muted-foreground italic self-center px-1"
               >暂无关联的游戏账号（将通过录像上传自动匹配并关联）</span
             >
           {/if}
         </div>
-        <p class="text-[11px] text-muted-foreground/60">
+        <p class="text-[11px] text-muted-foreground">
           此处为全局账号；仅在某届赛事临时使用的账号请到该赛事的「账号关联」里管理。
         </p>
       </div>
@@ -6436,7 +6164,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           placeholder="例如: User:Bnet"
           class="bg-background border-border text-foreground text-xs"
         />
-        <p class="text-[11px] text-muted-foreground/60">
+        <p class="text-[11px] text-muted-foreground">
           Liquipedia Wiki 页面名称，最终将链接至
           https://liquipedia.net/starcraft2/&lt;名称&gt;
         </p>
@@ -6506,7 +6234,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             >
           </div>
           {#if global.length === 0 && scoped.length === 0}
-            <div class="text-[11px] text-muted-foreground/60 italic">
+            <div class="text-[11px] text-muted-foreground italic">
               暂无关联账号
             </div>
           {:else}
@@ -6529,7 +6257,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                     <span>{gName}</span>
                   {/if}
                   {#if accountRegionLabel(g)}
-                    <span class="text-muted-foreground/70"
+                    <span class="text-muted-foreground"
                       >{accountRegionLabel(g)}</span
                     >
                   {/if}
@@ -6569,7 +6297,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                     <span>{a.account_name || a.account_key}</span>
                   {/if}
                   {#if accountRegionLabel(a)}
-                    <span class="text-muted-foreground/70"
+                    <span class="text-muted-foreground"
                       >{accountRegionLabel(a)}</span
                     >
                   {/if}
@@ -6754,7 +6482,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     showCloseButton={false}
     escapeKeydownBehavior="ignore"
     interactOutsideBehavior="ignore"
-    class="max-w-2xl bg-card border border-primary/30"
+    class="max-w-2xl bg-card border border-border"
   >
     <Dialog.Header>
       <Dialog.Title class="text-base font-bold text-primary flex items-center gap-2">
@@ -6770,7 +6498,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       {#each nextMatchCandidates as m (m.id)}
         <button
           onclick={() => chooseNextMatch(m.id)}
-          class="w-full text-left p-3 rounded-lg border border-border bg-background/40 hover:border-primary/50 hover:bg-primary/5 transition-colors cursor-pointer"
+          class="w-full text-left p-3 rounded-lg border border-border bg-background/40 hover:border-primary/50 hover:bg-muted/40 transition-colors cursor-pointer"
         >
           <div class="flex items-center justify-between gap-3">
             <span class="text-xs font-semibold text-foreground">
@@ -6791,7 +6519,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
 <!-- Going-live pre-flight checklist -->
 <Dialog.Root bind:open={showStreamChecklist}>
-  <Dialog.Content class="max-w-lg bg-card border border-primary/30">
+  <Dialog.Content class="max-w-lg bg-card border border-border">
     <Dialog.Header>
       <Dialog.Title class="text-base font-bold text-primary flex items-center gap-2">
         <RadioIcon class="w-4 h-4" /> 开播前检查
@@ -6868,3 +6596,153 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     width: 1.5px !important;
   }
 </style>
+
+
+<Dialog.Root bind:open={bulkAddOpen}>
+  <Dialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+    <Dialog.Header>
+      <Dialog.Title class="text-base">批量添加选手</Dialog.Title>
+      <Dialog.Description class="text-xs text-muted-foreground">输入群友 ID，回车加成标签，确认后一次性提交。</Dialog.Description>
+    </Dialog.Header>
+    <div class="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+      
+                    <!-- Admin/Organizer Manual registration -->
+                    <div class="space-y-2.5">
+                      <label
+                        for="reg-id-input"
+                        class="text-xs font-bold text-muted-foreground"
+                        >管理员手动为群友报名</label
+                      >
+                      <div class="flex flex-col sm:flex-row gap-2">
+                        <div
+                          class="flex min-h-9 flex-1 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1.5 focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/30"
+                          onclick={() =>
+                            document.getElementById("reg-id-input")?.focus()}
+                        >
+                          {#each selectedRegIds as id (id)}
+                            <span
+                              class="inline-flex items-center gap-1 rounded bg-sky-600 px-2 py-0.5 text-[11px] font-bold text-white"
+                            >
+                              {id}
+                              <button
+                                type="button"
+                                onclick={(e) => {
+                                  e.stopPropagation();
+                                  removeRegChip(id);
+                                }}
+                                class="cursor-pointer text-white/80 hover:text-white"
+                                aria-label={`移除 ${id}`}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          {/each}
+                          <input
+                            id="reg-id-input"
+                            bind:value={regInput}
+                            placeholder={selectedRegIds.length
+                              ? "继续输入，按 Enter 添加…"
+                              : "输入群友 ID，按 Enter 添加"}
+                            class="h-6 min-w-24 flex-1 bg-transparent px-1 text-xs text-foreground outline-none placeholder:text-muted-foreground"
+                            onkeydown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                addRegChip(regInput);
+                              } else if (
+                                e.key === "Backspace" &&
+                                !regInput &&
+                                selectedRegIds.length > 0
+                              ) {
+                                removeRegChip(selectedRegIds[selectedRegIds.length - 1]);
+                              }
+                            }}
+                          />
+                        </div>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onclick={submitRegChips}
+                          class="text-xs h-9 cursor-pointer shrink-0"
+                        >
+                          添加选手{selectedRegIds.length
+                            ? ` (${selectedRegIds.length})`
+                            : ""}
+                        </Button>
+                      </div>
+                      <div
+                        class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground"
+                      >
+                        <span>点下方 ID 加入上方标签；Enter 添加，× 移除。</span>
+                        <span>已选 {selectedRegIds.length} 人</span>
+                      </div>
+      
+                      {#if unregisteredPlayers.length > 0}
+                        <div class="space-y-2 pt-1">
+                          <span class="text-[11px] font-bold text-muted-foreground">
+                            快捷选择（默认只显示一年内有对局）
+                          </span>
+                          <div
+                            class="flex flex-wrap gap-1.5 max-h-30 overflow-y-auto pr-1"
+                          >
+                            {#each activeUnregistered as p}
+                              <button
+                                type="button"
+                                onclick={() => addRegChip(p.id)}
+                                title={activityLabel(p)}
+                                class="text-[11px] px-2 py-0.5 rounded border transition-colors cursor-pointer {selectedRegIds.includes(
+                                  p.id,
+                                )
+                                  ? 'bg-primary text-primary-foreground border-primary font-bold'
+                                  : 'bg-muted text-foreground border-border/80 hover:bg-primary/80 hover:text-primary-foreground'}"
+                              >
+                                {p.display_name}
+                              </button>
+                            {:else}
+                              <span
+                                class="text-[11px] text-muted-foreground italic px-1"
+                              >
+                                暂无最近一年有对局的未报名选手
+                              </span>
+                            {/each}
+                          </div>
+                          {#if inactiveUnregistered.length > 0}
+                            <Accordion.Root
+                              type="single"
+                              collapsible
+                              class="rounded-lg border border-border/60 bg-muted/20 px-2"
+                            >
+                              <Accordion.Item value="inactive">
+                                <Accordion.Trigger
+                                  class="py-1.5 text-[11px] font-normal text-muted-foreground hover:no-underline"
+                                >
+                                  显示一年内无对局的选手（{inactiveUnregistered.length}）
+                                </Accordion.Trigger>
+                                <Accordion.Content class="pt-0 pb-1.5">
+                                  <div
+                                    class="flex flex-wrap gap-1.5 max-h-25 overflow-y-auto pr-1"
+                                  >
+                                    {#each inactiveUnregistered as p}
+                                      <button
+                                        type="button"
+                                        onclick={() => addRegChip(p.id)}
+                                        title={activityLabel(p)}
+                                        class="text-[11px] px-2 py-0.5 rounded border transition-colors cursor-pointer {selectedRegIds.includes(
+                                          p.id,
+                                        )
+                                          ? 'bg-primary text-primary-foreground border-primary font-bold'
+                                          : 'bg-muted/70 text-muted-foreground border-border/80 hover:bg-primary/80 hover:text-primary-foreground'}"
+                                      >
+                                        {p.display_name}
+                                      </button>
+                                    {/each}
+                                  </div>
+                                </Accordion.Content>
+                              </Accordion.Item>
+                            </Accordion.Root>
+                          {/if}
+                        </div>
+                      {/if}
+                    </div>
+    </div>
+  </Dialog.Content>
+</Dialog.Root>
