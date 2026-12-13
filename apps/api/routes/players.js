@@ -10,6 +10,7 @@ import {
 } from '../lib/podium.js';
 import { normalizeMainRace } from '../lib/main-races.js';
 import { withTransaction } from '../lib/transaction.js';
+import { resolvePlayerId } from '../lib/identity.js';
 import { statisticsResponseSchema } from '../lib/schemas/statistics.js';
 import { ResponseCache } from '../lib/response-cache.js';
 
@@ -38,8 +39,10 @@ export default async function playersRoutes(fastify) {
     };
   });
 
+  // "touch" is what a device calls on load. It must follow a rename: the id in the
+  // URL may be the name the device learned before an organizer changed it.
   fastify.post('/players/:id/touch', async (req) => {
-    const id = String(req.params.id || '').trim();
+    const id = await resolvePlayerId(fastify, req, req.params.id);
     if (!id) throw fastify.httpErrors.badRequest('id is required');
     return await repo.touch(id);
   });
@@ -254,7 +257,9 @@ export default async function playersRoutes(fastify) {
   fastify.post('/tournaments/:id/register', async (req) => {
     const body = req.body || {};
     if (!body.player_id) throw fastify.httpErrors.badRequest('player_id is required');
-    const player_id = body.player_id;
+    // A device that still holds the pre-rename name must register the current one,
+    // otherwise upsert() below mints a second player under the old name.
+    const player_id = await resolvePlayerId(fastify, req, body.player_id);
 
     const t = await tourneyRepo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
@@ -292,7 +297,7 @@ export default async function playersRoutes(fastify) {
   fastify.delete('/tournaments/:id/register', async (req) => {
     const body = req.body || {};
     if (!body.player_id) throw fastify.httpErrors.badRequest('player_id is required');
-    const player_id = body.player_id;
+    const player_id = await resolvePlayerId(fastify, req, body.player_id);
     const t = await tourneyRepo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     await tourneyRepo.removePlayer(req.params.id, player_id);
