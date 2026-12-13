@@ -176,6 +176,15 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
         checkProfileCompleteness(userState.id);
       })();
     }
+    // A rename (or a merge) can happen while this tab is open. Re-asking on focus
+    // keeps the name honest without forcing anyone to reload.
+    const recheck = () => {
+      if (document.visibilityState === "hidden") return;
+      userState.whoami().catch(() => {});
+    };
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker
         .register("/sw.js")

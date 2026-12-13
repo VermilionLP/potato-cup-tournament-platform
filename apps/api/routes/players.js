@@ -222,7 +222,9 @@ export default async function playersRoutes(fastify) {
   fastify.post('/players', async (req) => {
     const body = req.body || {};
     if (!body.id) throw fastify.httpErrors.badRequest('id is required');
-    const id = body.id;
+    // Profile save upserts, so a device holding a pre-rename name would create a
+    // second player here. Same resolver as touch and register.
+    const id = await resolvePlayerId(fastify, req, body.id);
     const { flag, team, link, battle_tags, bnet_ids, tournament_id, main_race } = body;
 
     let battleTagsStr = '{}';
