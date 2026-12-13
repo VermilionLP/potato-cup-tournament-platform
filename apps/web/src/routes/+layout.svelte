@@ -289,14 +289,17 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
     try {
       const res = await API.verifyQQ(trimmedQQ);
       if (res.valid) {
+        // The key is minted by the server on first sight of this id; it is what the
+        // device keeps, so the stored name can change later without losing the identity.
+        let touched = null;
         try {
-          await API.touchPlayer(trimmedId);
+          touched = await API.touchPlayer(trimmedId);
         } catch (e) {
           console.warn("touch player failed:", e);
         }
         userState.setQQGroup(trimmedQQ);
         userState.setId(trimmedId);
-        if (saved?.player_key) userState.setPlayerKey(saved.player_key);
+        if (touched?.player_key) userState.setPlayerKey(touched.player_key);
         openIdDialog = false;
         toast.success("身份配置已保存并激活权限！");
         checkProfileCompleteness(trimmedId);
@@ -362,9 +365,10 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
 
       verifying = true;
       try {
-        await API.renamePlayer(oldId, trimmedId);
+        const renamed = await API.renamePlayer(oldId, trimmedId);
         userState.setId(trimmedId);
-        if (saved?.player_key) userState.setPlayerKey(saved.player_key);
+        // A rename keeps the key; the server echoes it, so trust that value if present.
+        if (renamed?.player_key) userState.setPlayerKey(renamed.player_key);
         toast.success("选手 ID 修改成功！");
       } catch (err) {
         toast.error("修改选手 ID 失败: " + err.message);
