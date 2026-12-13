@@ -84,12 +84,35 @@ export function PlayerRepo(db) {
   }
 
   /** The session lookup: internal identity in, public row out. */
+  /** Record where a merged or deleted player's key should now point. */
+  async function rememberKey(client, playerKey, playerId) {
+    await client.query(
+      `INSERT INTO axsuck.player_key_aliases (player_key, player_id) VALUES ($1, $2)
+       ON CONFLICT (player_key) DO UPDATE SET player_id = EXCLUDED.player_id`,
+      [playerKey, playerId],
+    );
+  }
+
   async function byKey(playerKey) {
     const res = await db.query(
       'SELECT id, player_key, flag, team, main_race FROM axsuck.players WHERE player_key::text = $1',
       [playerKey]
     );
-    return res.rows[0] || null;
+    if (res.rows[0]) return res.rows[0];
+
+    // The key may belong to a player that was merged away or deleted. An empty
+    // player_id means deleted: answer nothing rather than resurrecting the name.
+    const alias = await db.query(
+      'SELECT player_id FROM axsuck.player_key_aliases WHERE player_key = $1',
+      [playerKey]
+    );
+    const target = alias.rows[0]?.player_id;
+    if (!target) return null;
+    const moved = await db.query(
+      'SELECT id, player_key, flag, team, main_race FROM axsuck.players WHERE id = $1',
+      [target]
+    );
+    return moved.rows[0] || null;
   }
 
   async function matchAppearances(id) {
@@ -123,6 +146,7 @@ export function PlayerRepo(db) {
 
   return {
     getById,
+    rememberKey,
     upsert,
     touch,
     getTournaments,

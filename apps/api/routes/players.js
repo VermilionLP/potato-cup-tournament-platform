@@ -113,6 +113,10 @@ export default async function playersRoutes(fastify) {
     }
 
     await withTransaction(fastify.db, async (client) => {
+      // The device that logged in as this player still holds its key; record that
+      // the key is dead so the next whoami answers nothing instead of resurrecting
+      // the name through a touch.
+      if (p.player_key) await repo.rememberKey(client, p.player_key, null);
       await client.query('DELETE FROM axsuck.tournament_players WHERE player_id = $1', [id]);
       await client.query('DELETE FROM axsuck.time_votes WHERE player_id = $1', [id]);
       await client.query('DELETE FROM axsuck.custom_votes WHERE player_id = $1', [id]);
@@ -139,6 +143,10 @@ export default async function playersRoutes(fastify) {
     if (oldId === targetId) throw fastify.httpErrors.badRequest('Cannot merge a player into themselves');
 
     await withTransaction(fastify.db, async (client) => {
+      // A device logged in as the source keeps that key after the row is gone; it
+      // must resolve to the target, and the old name must never mint a new player.
+      if (oldPlayer.player_key) await repo.rememberKey(client, oldPlayer.player_key, targetId);
+      await rememberRename(client, oldId, targetId);
 
       // 1. Merge tournament_players
       const oldRegistrations = (await client.query('SELECT tournament_id, seed, registered_at FROM axsuck.tournament_players WHERE player_id = $1', [oldId])).rows;
