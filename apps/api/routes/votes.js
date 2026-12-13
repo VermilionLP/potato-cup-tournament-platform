@@ -2,6 +2,7 @@ import { VoteRepo } from '../repositories/vote-repo.js';
 import { CustomVoteRepo } from '../repositories/custom-vote-repo.js';
 import { TournamentRepo } from '../repositories/tournament-repo.js';
 import { PlayerRepo } from '../repositories/player-repo.js';
+import { resolvePlayerId } from '../lib/identity.js';
 
 export default async function votesRoutes(fastify) {
   const repo = VoteRepo(fastify.db);
@@ -16,10 +17,11 @@ export default async function votesRoutes(fastify) {
   });
 
   fastify.post('/tournaments/:id/vote', async (req) => {
-    const { player_id, proposed_time } = req.body;
-    if (!player_id || !proposed_time) {
+    const { player_id: rawPlayerId, proposed_time } = req.body;
+    if (!rawPlayerId || !proposed_time) {
       throw fastify.httpErrors.badRequest('player_id and proposed_time are required');
     }
+    const player_id = await resolvePlayerId(fastify, req, rawPlayerId);
     const t = await tourneyRepo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     if (t.status !== 'voting' && t.status !== 'registration') {
@@ -56,8 +58,9 @@ export default async function votesRoutes(fastify) {
   });
 
   fastify.delete('/tournaments/:id/vote', async (req) => {
-    const { player_id, proposed_time } = req.body;
-    if (!player_id) throw fastify.httpErrors.badRequest('player_id is required');
+    const { player_id: rawPlayerId, proposed_time } = req.body;
+    if (!rawPlayerId) throw fastify.httpErrors.badRequest('player_id is required');
+    const player_id = await resolvePlayerId(fastify, req, rawPlayerId);
     await repo.removeVote(req.params.id, player_id, proposed_time || null);
 
     // Trigger real-time broadcast
@@ -67,10 +70,11 @@ export default async function votesRoutes(fastify) {
   });
 
   fastify.post('/tournaments/:id/custom-vote', async (req) => {
-    const { player_id, topic, value } = req.body;
-    if (!player_id || !topic || !value) {
+    const { player_id: rawPlayerId, topic, value } = req.body;
+    if (!rawPlayerId || !topic || !value) {
       throw fastify.httpErrors.badRequest('player_id, topic and value are required');
     }
+    const player_id = await resolvePlayerId(fastify, req, rawPlayerId);
     const t = await tourneyRepo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     if (t.status !== 'voting' && t.status !== 'registration') {
@@ -97,8 +101,8 @@ export default async function votesRoutes(fastify) {
   });
 
   fastify.delete('/tournaments/:id/custom-vote', async (req) => {
-    const { player_id, topic, value } = req.body;
-    if (!player_id || !topic || !value) {
+    const { player_id: rawPlayerId, topic, value } = req.body;
+    if (!rawPlayerId || !topic || !value) {
       throw fastify.httpErrors.badRequest('player_id, topic and value are required');
     }
     await customRepo.removeVote(req.params.id, player_id, topic, value);
