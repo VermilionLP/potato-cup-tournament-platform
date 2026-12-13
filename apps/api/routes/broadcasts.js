@@ -1,6 +1,7 @@
 import { BroadcastRepo } from '../repositories/broadcast-repo.js';
 import { initStreamSecret, signStreamKey, verifyStreamKey } from '../lib/stream-key.js';
 import { isAllowedQQGroup } from '../lib/qq-groups.js';
+import { resolveRequester } from '../lib/identity.js';
 
 // Identity for broadcast writes is a stateless HS256 stream key whose subject is
 // the player id. Reads are public so an OBS browser source needs no credentials.
@@ -86,7 +87,9 @@ export default async function broadcastsRoutes(fastify) {
   // Claim (or re-claim) a long-lived key for the caller. Re-claiming is harmless:
   // the old key stays valid until it expires, which keeps OBS sources working.
   fastify.post('/broadcasts/key', async (req) => {
-    const playerId = header(req, 'x-player-id');
+    // The caster is a player identity: resolve it, or a renamed caster binds to a
+    // name that no longer exists.
+    const playerId = await resolveRequester(fastify, req);
     if (!playerId) throw fastify.httpErrors.badRequest('x-player-id header is required');
     if (!isAllowedQQGroup(header(req, 'x-qq-group'))) {
       throw fastify.httpErrors.forbidden('Invalid QQ Group. Access denied.');

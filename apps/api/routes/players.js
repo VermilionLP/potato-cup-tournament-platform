@@ -10,7 +10,7 @@ import {
 } from '../lib/podium.js';
 import { normalizeMainRace } from '../lib/main-races.js';
 import { withTransaction } from '../lib/transaction.js';
-import { resolvePlayerId, followRenames, rememberRename } from '../lib/identity.js';
+import { resolvePlayerId, resolveRequester, followRenames, rememberRename } from '../lib/identity.js';
 import { statisticsResponseSchema } from '../lib/schemas/statistics.js';
 import { ResponseCache } from '../lib/response-cache.js';
 
@@ -234,8 +234,7 @@ export default async function playersRoutes(fastify) {
       battleTagsStr = typeof battle_tags === 'string' ? battle_tags : JSON.stringify(battle_tags);
     }
 
-    const requesterIdRaw = req.headers['x-player-id'];
-    const requesterId = requesterIdRaw ? decodeURIComponent(requesterIdRaw) : undefined;
+    const requesterId = await resolveRequester(fastify, req);
     const lastIp = (requesterId === id) ? req.ip : null;
     const updatedPlayer = await repo.upsert(id, flag, team, link, battleTagsStr, lastIp);
 
@@ -281,8 +280,7 @@ export default async function playersRoutes(fastify) {
     if (t.status !== 'registration') throw fastify.httpErrors.badRequest('Registration is closed');
 
     const existingPlayer = await repo.getById(player_id);
-    const requesterIdRaw = req.headers['x-player-id'];
-    const requesterId = requesterIdRaw ? decodeURIComponent(requesterIdRaw) : undefined;
+    const requesterId = await resolveRequester(fastify, req);
     const lastIp = (requesterId === player_id) ? req.ip : null;
 
     if (!existingPlayer) {

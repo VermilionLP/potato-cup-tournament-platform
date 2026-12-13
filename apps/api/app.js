@@ -124,6 +124,13 @@ await fastify.addHook('onRequest', async (request, reply) => {
   }
 });
 
+// A device that still shows an old name gets the current one back on any response,
+// so it can correct itself without asking again.
+await fastify.addHook('onSend', async (request, reply, payload) => {
+  if (request.playerRenamedTo) reply.header('x-player-id-current', encodeURIComponent(request.playerRenamedTo));
+  return payload;
+});
+
 // Cheap hardening: the API answers JSON, so it never needs to be framed or sniffed.
 await fastify.addHook('onSend', async (request, reply, payload) => {
   reply.header('x-content-type-options', 'nosniff');

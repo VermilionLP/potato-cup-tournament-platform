@@ -27,6 +27,18 @@ async function request(path, options = {}) {
     ...options,
     headers
   });
+  // A rename changes the id but not the key. The server answers with the current
+  // name on any request that carried a stale one, so the device corrects itself
+  // here instead of polling whoami.
+  const currentId = res.headers.get('x-player-id-current');
+  if (currentId) {
+    const id = decodeURIComponent(currentId);
+    if (id && id !== localStorage.getItem('suck_player_id')) {
+      localStorage.setItem('suck_player_id', id);
+      window.dispatchEvent(new CustomEvent('suck:player-id', { detail: id }));
+    }
+  }
+
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
     const error = new Error(err.error || err.message || 'Request failed');

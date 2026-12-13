@@ -10,6 +10,7 @@ import { requireOrganizer } from '../lib/organizer.js';
 import { qualityResponseSchema } from '../lib/schemas/draw.js';
 import { tournamentResponseSchema } from '../lib/schemas/tournament.js';
 import { withTransaction } from '../lib/transaction.js';
+import { resolveRequester } from '../lib/identity.js';
 import { DrawVersionRepo } from '../repositories/draw-version-repo.js';
 import {
   DEFAULT_REPEAT_PENALTY,
@@ -368,7 +369,7 @@ export default async function tournamentsRoutes(fastify) {
         if (players.length < 2) return null;
         return analyzeDraw(players, { loserAdvances: true }).bracket;
       })(),
-      createdBy: req.headers['x-player-id'] ? decodeURIComponent(req.headers['x-player-id']) : null,
+      createdBy: await resolveRequester(fastify, req),
       source: 'adopt',
     });
     
@@ -406,7 +407,7 @@ export default async function tournamentsRoutes(fastify) {
         score: seeded?.score ?? null,
         novelty: seeded?.novelty ?? null,
         repeats: seeded?.repeats ?? null,
-        createdBy: req.headers['x-player-id'] ? decodeURIComponent(req.headers['x-player-id']) : null,
+        createdBy: await resolveRequester(fastify, req),
         source: 'draw',
       });
     }

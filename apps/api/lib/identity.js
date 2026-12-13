@@ -16,12 +16,20 @@ export async function resolvePlayerId(fastify, req, rawId) {
   if (header) {
     try {
       const player = await fastify.playerRepo?.byKey?.(decodeURIComponent(String(header)));
-      if (player?.id) return player.id;
+      if (player?.id) {
+        // Tell the device its name changed, so it stops sending the old one.
+        const believed = req.headers['x-player-id'] ? decodeURIComponent(String(req.headers['x-player-id'])) : given;
+        if (believed && believed !== player.id) req.playerRenamedTo = player.id;
+        return player.id;
+      }
     } catch (_) {
       // A malformed key must not block the request.
     }
   }
-  return followRenames(fastify, given);
+  const followed = await followRenames(fastify, given);
+  const believed = req.headers['x-player-id'] ? decodeURIComponent(String(req.headers['x-player-id'])) : null;
+  if (believed && followed && believed !== followed) req.playerRenamedTo = followed;
+  return followed;
 }
 
 /** Walk the rename history so an old name lands on the current one. */
@@ -44,4 +52,28 @@ export async function rememberRename(client, oldId, newId) {
      ON CONFLICT (old_id) DO UPDATE SET new_id = EXCLUDED.new_id, renamed_at = NOW()`,
     [oldId, newId],
   );
+}
+/**
+ * Who is asking, according to the credentials they sent.
+ *
+ * Used for attribution (last_ip, caster binding, draw author), where the raw
+ * x-player-id header would record a name that no longer exists. Marks the request
+ * when the header disagreed, so the response can carry the current name back and
+ * the device corrects itself without polling.
+ */
+export async function resolveRequester(fastify, req) {
+  const raw = req.headers['x-player-id'] ? decodeURIComponent(String(req.headers['x-player-id'])) : null;
+  const header = req.headers['x-player-key'];
+  let current = null;
+  if (header) {
+    try {
+      const player = await fastify.playerRepo?.byKey?.(decodeURIComponent(String(header)));
+      current = player?.id || null;
+    } catch (_) {
+      current = null;
+    }
+  }
+  if (!current && raw) current = await followRenames(fastify, raw);
+  if (current && raw && current !== raw) req.playerRenamedTo = current;
+  return current || raw || null;
 }

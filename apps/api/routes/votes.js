@@ -2,7 +2,7 @@ import { VoteRepo } from '../repositories/vote-repo.js';
 import { CustomVoteRepo } from '../repositories/custom-vote-repo.js';
 import { TournamentRepo } from '../repositories/tournament-repo.js';
 import { PlayerRepo } from '../repositories/player-repo.js';
-import { resolvePlayerId } from '../lib/identity.js';
+import { resolvePlayerId, resolveRequester } from '../lib/identity.js';
 
 export default async function votesRoutes(fastify) {
   const repo = VoteRepo(fastify.db);
@@ -28,8 +28,7 @@ export default async function votesRoutes(fastify) {
       throw fastify.httpErrors.badRequest('Voting is not open');
     }
     const existingPlayer = await playerRepo.getById(player_id);
-    const requesterIdRaw = req.headers['x-player-id'];
-    const requesterId = requesterIdRaw ? decodeURIComponent(requesterIdRaw) : undefined;
+    const requesterId = await resolveRequester(fastify, req);
     const lastIp = (requesterId === player_id) ? req.ip : null;
 
     if (!existingPlayer) {
@@ -81,8 +80,7 @@ export default async function votesRoutes(fastify) {
       throw fastify.httpErrors.badRequest('Voting is not open');
     }
     const existingPlayer = await playerRepo.getById(player_id);
-    const requesterIdRaw = req.headers['x-player-id'];
-    const requesterId = requesterIdRaw ? decodeURIComponent(requesterIdRaw) : undefined;
+    const requesterId = await resolveRequester(fastify, req);
     const lastIp = (requesterId === player_id) ? req.ip : null;
 
     if (!existingPlayer) {

@@ -176,14 +176,11 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
         checkProfileCompleteness(userState.id);
       })();
     }
-    // A rename (or a merge) can happen while this tab is open. Re-asking on focus
-    // keeps the name honest without forcing anyone to reload.
-    const recheck = () => {
-      if (document.visibilityState === "hidden") return;
-      userState.whoami().catch(() => {});
-    };
-    window.addEventListener("focus", recheck);
-    document.addEventListener("visibilitychange", recheck);
+    // A rename (or a merge) can happen while this tab is open. The API hands the
+    // current name back on any response that carried a stale one, so no polling is
+    // needed for a tab that is in use.
+    const onPlayerId = (event) => userState.setId(event.detail);
+    window.addEventListener("suck:player-id", onPlayerId);
 
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker
