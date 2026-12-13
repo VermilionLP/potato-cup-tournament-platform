@@ -1,9 +1,26 @@
-import { sveltekit } from '@sveltejs/kit/vite';
+import adapter from '@sveltejs/adapter-static';
 import tailwindcss from '@tailwindcss/vite';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
 
-/** @type {import('vite').UserConfig} */
-const config = {
-  plugins: [tailwindcss(), sveltekit()],
+export default defineConfig({
+  plugins: [
+    tailwindcss(),
+    sveltekit({
+      adapter: adapter({
+        pages: 'build',
+        assets: 'build',
+        fallback: 'index.html',
+        strict: false
+      }),
+      // SvelteKit 3 renamed the built-in `$lib` alias to `#lib`; keep the
+      // existing `$lib` imports (and shadcn-svelte conventions) working.
+      alias: {
+        $lib: 'src/lib'
+      },
+      compilerOptions: { runes: true }
+    })
+  ],
   server: {
     port: 5175,
     proxy: {
@@ -13,6 +30,4 @@ const config = {
       }
     }
   }
-};
-
-export default config;
+});

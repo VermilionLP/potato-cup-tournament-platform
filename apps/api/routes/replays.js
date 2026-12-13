@@ -7,7 +7,7 @@ import zlib from 'zlib';
 import os from 'os';
 import { getPlayerDisplayName } from '../repositories/player-repo.js';
 import { TournamentAccountRepo } from '../repositories/tournament-account-repo.js';
-import { liquipediaBracketId, liquipediaBracketTemplate } from '../lib/bracket.js';
+import { analyzeBracketShape, isByeMatch, liquipediaBracketId } from '../lib/bracket.js';
 import { computeReplaySeriesStats, summarizeSeries } from '../lib/replay-score.js';
 import { ALLOWED_QQ_GROUPS } from '../lib/qq-groups.js';
 import {
@@ -185,8 +185,14 @@ export default async function replaysRoutes(fastify) {
         // 4. Save to database
         await db.query(`
           INSERT INTO axsuck.match_replays (
-            match_id, filename, compressed_data, parsed_data, winner, map_name, game_length
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+            match_id, filename, compressed_data, parsed_data, winner, map_name, game_length,
+            start_time
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7,
+            CASE
+              WHEN ($4::jsonb ? 'start_time')
+               AND (($4::jsonb->>'start_time') ~ '^[0-9]+$')
+              THEN to_timestamp(($4::jsonb->>'start_time')::bigint)
+            END)
         `, [
           matchId,
           filename,
@@ -463,8 +469,14 @@ export default async function replaysRoutes(fastify) {
         // Save replay to database
         await db.query(`
           INSERT INTO axsuck.match_replays (
-            match_id, filename, compressed_data, parsed_data, winner, map_name, game_length
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+            match_id, filename, compressed_data, parsed_data, winner, map_name, game_length,
+            start_time
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7,
+            CASE
+              WHEN ($4::jsonb ? 'start_time')
+               AND (($4::jsonb->>'start_time') ~ '^[0-9]+$')
+              THEN to_timestamp(($4::jsonb->>'start_time')::bigint)
+            END)
         `, [
           match.id,
           filename,
@@ -884,7 +896,16 @@ export default async function replaysRoutes(fastify) {
       } catch (_) {}
     }
 
-    let wikiScript = `{{DISPLAYTITLE:StarCraft Ultra Chicken King #{{SUBPAGENAME}}}}\n`;
+    // The stored bracket - not the registration count - decides the template name
+    // and whether a standard single-elimination layout can be trusted at all.
+    // The comment lists the structural defects first, then each misplaced line.
+    const shape = analyzeBracketShape(matches);
+    let wikiScript = '';
+    const shapeWarnings = [...shape.problems, ...shape.miswired];
+    if (shapeWarnings.length) {
+      wikiScript += `<!-- 该对阵形状与 Liquipedia 单败模板不一致：${shapeWarnings.join('；')}。请人工核对连线。 -->\n`;
+    }
+    wikiScript += `{{DISPLAYTITLE:StarCraft Ultra Chicken King #{{SUBPAGENAME}}}}\n`;
     wikiScript += `{{SUCK_Navbox}}\n`;
     wikiScript += `{{Infobox league\n`;
     wikiScript += `|name=S.U.C.K #{{SUBPAGENAME}}\n`;
@@ -977,29 +998,28 @@ export default async function replaysRoutes(fastify) {
 
     wikiScript += `==Results==\n`;
 
-    const matchCount = matches.length;
-    const bracketTemplate =
-      liquipediaBracketTemplate(playerCount) ||
-      liquipediaBracketTemplate(matchCount + 1) ||
-      "Bracket/16";
-    wikiScript += `{{Bracket|${bracketTemplate}|id=${liquipediaBracketId(tournamentId, tournament.name)}\n`;
+    wikiScript += `{{Bracket|${shape.template}|id=${liquipediaBracketId(tournamentId, tournament.name)}\n`;
 
-    // Group matches by round for bracket structure rendering
-    const maxDbRound = Math.max(...matches.map(m => m.round), 1);
-    const rounds = {};
+    // Each match is written to the slot the analysed template gives it (R1 is the
+    // first round); round 0, the third-place match, is not part of the bracket.
+    const matchesByRound = new Map();
     matches.forEach(m => {
-      // Skip bye rounds (where one opponent is null/TBD and the match was skipped/walkover/never played)
-      const isBye = (!m.player1_id && m.player2_id) || (m.player1_id && !m.player2_id);
-      if (isBye) return;
-
-      const lpRound = maxDbRound - m.round + 1;
-      rounds[lpRound] = rounds[lpRound] || [];
-      rounds[lpRound].push(m);
+      const dbRound = Number(m.round);
+      if (!(dbRound >= 1)) return;
+      if (!matchesByRound.has(dbRound)) matchesByRound.set(dbRound, []);
+      matchesByRound.get(dbRound).push(m);
     });
 
-    const roundKeys = Object.keys(rounds).sort((a, b) => parseInt(a) - parseInt(b));
-    roundKeys.forEach(rKey => {
-      const roundMatches = rounds[rKey];
+    for (const { round: dbRound } of shape.rounds) {
+      const roundMatches = (matchesByRound.get(dbRound) || [])
+        // Only real byes are skipped (single player, 0:0, auto-completed): a normal
+        // match still waiting for its feeder keeps one player set and must be
+        // written out with TBD, otherwise the Liquipedia bracket loses the match.
+        .filter(m => !isByeMatch(m))
+        // Rounds already run R1..Rk in template order, so ordering inside a round by
+        // the template slot keeps the generated wikitext readable as R1M1..R2M1..
+        .sort((a, b) => (shape.placement.get(a.id)?.m ?? 0) - (shape.placement.get(b.id)?.m ?? 0)
+          || Number(a.position) - Number(b.position));
       roundMatches.forEach((m, idx) => {
         const matchReplays = replaysByMatchId[m.id] || [];
         const numGames = matchReplays.length;
@@ -1009,7 +1029,11 @@ export default async function replaysRoutes(fastify) {
         const p1Name = m.player1_name || 'TBD';
         const p2Name = m.player2_name || 'TBD';
 
-        const matchIdx = idx + 1;
+        // The template catalog decides the slot each match is written to; without
+        // a template with this wiring the old position-order numbering stands in.
+        const slot = shape.placement.get(m.id);
+        const rKey = slot ? slot.r : shape.firstRound - dbRound + 1;
+        const matchIdx = slot ? slot.m : idx + 1;
         wikiScript += `|R${rKey}M${matchIdx}={{Match\n`;
 
         if (isWalkover) {
@@ -1116,7 +1140,7 @@ export default async function replaysRoutes(fastify) {
         }
         wikiScript += `}}\n`;
       });
-    });
+    }
     wikiScript += `}}\n\n`;
 
     wikiScript += `==Racial Distribution==\n`;
@@ -1126,6 +1150,17 @@ export default async function replaysRoutes(fastify) {
     wikiScript += `===VODs===\n`;
     wikiScript += `*[https://space.bilibili.com/10130071/lists/5654276?type=season VODs on Bilibili]\n`;
 
-    return { wikiScript };
+    return {
+      wikiScript,
+      bracket: {
+        template: shape.template,
+        aliases: shape.aliases,
+        standard: shape.standard,
+        players: shape.players,
+        byes: shape.byes,
+        problems: shape.problems,
+        miswired: shape.miswired,
+      },
+    };
   });
 }

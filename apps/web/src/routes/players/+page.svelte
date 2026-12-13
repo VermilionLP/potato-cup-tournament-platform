@@ -55,6 +55,7 @@
   let editFlag = $state("cn");
   let editTeam = $state("");
   let editLink = $state("");
+  let editMainRace = $state("");
   let editBattleTags = $state({ cn: [], global: [] });
   let editBnetIds = $state([]); // read-only list of [{ id, url }] from replay
   let mergeTargetId = $state("");
@@ -84,6 +85,7 @@
     editFlag = "cn";
     editTeam = "";
     editLink = "";
+    editMainRace = "";
     editBattleTags = { cn: [], global: [] };
     editBnetIds = [];
     mergeTargetId = "";
@@ -102,6 +104,7 @@
     editFlag = p.flag || "cn";
     editTeam = p.team || "";
     editLink = p.link || "";
+    editMainRace = p.main_race || "";
 
     let parsedTags = {};
     if (p.battle_tags) {
@@ -173,6 +176,7 @@
         flag: editFlag,
         team: editTeam,
         link: editLink,
+        main_race: editMainRace || null,
         battle_tags: editBattleTags,
         bnet_ids: editBnetIds,
       });
@@ -882,6 +886,26 @@
             class="text-xs h-8"
           />
         </div>
+      </div>
+
+      <!-- Main race -->
+      <div class="space-y-1">
+        <label for="edit-main-race" class="text-xs font-bold text-muted-foreground"
+          >主族</label
+        >
+        <select
+          id="edit-main-race"
+          bind:value={editMainRace}
+          class="h-8 w-full rounded-md border border-input bg-card px-2 text-xs"
+        >
+          <option value="">不指定（按比赛推断）</option>
+          <option value="P">Protoss</option>
+          <option value="T">Terran</option>
+          <option value="Z">Zerg</option>
+        </select>
+        <p class="text-[11px] text-muted-foreground/60">
+          自报优先；不指定时按「对强手的选族倾向」推断。内战回避会用这个值。
+        </p>
       </div>
 
       <!-- Wiki Link -->

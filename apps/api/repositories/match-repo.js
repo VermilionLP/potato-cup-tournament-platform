@@ -1,4 +1,4 @@
-import { describeBracket, findLateEntrySlot } from '../lib/bracket.js';
+import { describeBracket, findLateEntrySlot, getSeedingOrder } from '../lib/bracket.js';
 
 function httpError(statusCode, message) {
   const err = new Error(message);
@@ -179,9 +179,11 @@ export function MatchRepo(db) {
    * Add a player mid-tournament without regenerating the bracket.
    *
    * The only safe slot is a first-round bye whose downstream match has not been
-   * played. The new player takes the empty side, the bye becomes a real match,
-   * and the lone player's pre-filled downstream slot is cleared until the result
-   * is reported (advanceWinner then fills it normally).
+   * played and whose pair mate (same ceil(position / 2)) is also a bye - see
+   * findLateEntrySlot. The new player takes the empty side, the bye becomes a
+   * real match, and the lone player's pre-filled downstream slot is cleared until
+   * the result is reported (advanceWinner then fills it normally). Without such a
+   * pair this returns 409 instead of bending the bracket shape.
    */
   async function addLateEntry(tournamentId, playerId) {
     const client = await db.connect();
@@ -282,18 +284,35 @@ export function MatchRepo(db) {
     };
   }
 
-  return { getById, getByTournament, create, submitResult, generateBracket, advanceWinner, clearMatches, addLateEntry };
-}
-
-function getSeedingOrder(size) {
-  if (size <= 2) return [1, 2];
-  const half = getSeedingOrder(size / 2);
-  const result = [];
-  for (let i = 0; i < half.length; i++) {
-    result.push(half[i]);
-    result.push(size + 1 - half[i]);
+  /** Does this match belong to that tournament? Used to validate overlay pointers. */
+  async function belongsTo(matchId, tournamentId) {
+    const res = await db.query(
+      'SELECT id FROM axsuck.matches WHERE id = $1 AND tournament_id = $2',
+      [matchId, tournamentId]
+    );
+    return res.rowCount > 0;
   }
-  return result;
+
+  /** Walkover: no games were played, the named side advances. */
+  async function markWalkover(matchId, winnerId) {
+    await db.query(`
+      UPDATE axsuck.matches SET status = 'walkover', winner_id = $1, score1 = 0, score2 = 0, completed_at = NOW()
+      WHERE id = $2
+    `, [winnerId, matchId]);
+  }
+
+  return {
+    getById,
+    getByTournament,
+    create,
+    submitResult,
+    generateBracket,
+    advanceWinner,
+    clearMatches,
+    addLateEntry,
+    markWalkover,
+    belongsTo,
+  };
 }
 
 function isBranchEmpty(slots, round, pos, branchNum, totalRounds) {

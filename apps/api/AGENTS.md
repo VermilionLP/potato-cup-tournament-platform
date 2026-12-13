@@ -18,6 +18,7 @@ Follow the root `AGENTS.md` first. State lives at the repo root: read `feature_l
 - Use parameterized SQL only.
 - All tables live in the `axsuck` schema. Qualify table names as `axsuck.<table>` in SQL.
 - Routes are plain async functions and must not be wrapped with `fastify-plugin`.
+- 昂贵的读接口要缓存并在启动时预热：`app.js` 在根实例上 `decorate` `statisticsCache`（`lib/response-cache.js`）和 `ladderRepo`，路由用 `fastify.statisticsCache.get(compute)`；根上的 `onResponse` 钩子对任何 POST/PUT/PATCH/DELETE 自动 `invalidate`，新增写接口不必手动记。`decorate` 必须挂在根实例，写在路由插件里会被 Fastify 封装隐藏，钩子拿不到。
 - `plugins/database.js` is the shared plugin; it decorates `fastify.db` (aliased to `fastify.pg`) and runs migrations on startup.
 - Repositories are factory functions named `XxxRepo(db)` under `repositories/`.
 - Add `do` and `undo` migrations together for every schema change.

@@ -57,13 +57,15 @@ export default async function broadcastsRoutes(fastify) {
   }
 
   async function requirePlayer(playerId) {
-    const res = await fastify.db.query('SELECT id FROM axsuck.players WHERE id = $1', [playerId]);
-    if (!res.rowCount) throw fastify.httpErrors.notFound('Player not found');
+    if (!(await fastify.playerRepo.exists(playerId))) {
+      throw fastify.httpErrors.notFound('Player not found');
+    }
   }
 
   async function requireTournament(tournamentId) {
-    const res = await fastify.db.query('SELECT id FROM axsuck.tournaments WHERE id = $1', [tournamentId]);
-    if (!res.rowCount) throw fastify.httpErrors.notFound('Tournament not found');
+    if (!(await fastify.tournamentRepo.exists(tournamentId))) {
+      throw fastify.httpErrors.notFound('Tournament not found');
+    }
   }
 
   // null / '' / undefined all mean "no specific match yet".
@@ -71,11 +73,9 @@ export default async function broadcastsRoutes(fastify) {
     if (value === null || value === undefined || value === '') return null;
     const matchId = Number(value);
     if (!Number.isInteger(matchId)) throw fastify.httpErrors.badRequest('match_id must be an integer');
-    const res = await fastify.db.query(
-      'SELECT id FROM axsuck.matches WHERE id = $1 AND tournament_id = $2',
-      [matchId, tournamentId]
-    );
-    if (!res.rowCount) throw fastify.httpErrors.badRequest('match_id does not belong to this tournament');
+    if (!(await fastify.matchRepo.belongsTo(matchId, tournamentId))) {
+      throw fastify.httpErrors.badRequest('match_id does not belong to this tournament');
+    }
     return matchId;
   }
 

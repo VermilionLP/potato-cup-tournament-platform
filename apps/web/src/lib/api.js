@@ -16,6 +16,11 @@ async function request(path, options = {}) {
     if (playerId) {
       headers['x-player-id'] = encodeURIComponent(playerId);
     }
+    // The stable identity: survives a rename, where the id does not.
+    const playerKey = localStorage.getItem('suck_player_key');
+    if (playerKey) {
+      headers['x-player-key'] = encodeURIComponent(playerKey);
+    }
   }
 
   const res = await fetch(`${BASE}${path}`, {
@@ -55,6 +60,13 @@ export const API = {
   setSeeds: (id, player_ids) => request(`/tournaments/${enc(id)}/seeds`, { method: 'POST', body: JSON.stringify({ player_ids }) }),
   autoSeeds: (id) => request(`/tournaments/${enc(id)}/seeds/auto`, { method: 'POST', body: JSON.stringify({}) }),
   randomizeSeeds: (id, opts = {}) => request(`/tournaments/${enc(id)}/seeds/randomize`, { method: 'POST', body: JSON.stringify(opts) }),
+  drawSeeds: (id) => request(`/tournaments/${enc(id)}/seeds/draw`, { method: 'POST', body: JSON.stringify({}) }),
+  // Bracket quality of the stored seed order (read-only), and the scored
+  // random-draw candidate list the organizer picks from.
+  seedQuality: (id) => request(`/tournaments/${enc(id)}/seeds/quality`),
+  drawCandidates: (id, opts = {}) => request(`/tournaments/${enc(id)}/seeds/draw-candidates`, { method: 'POST', body: JSON.stringify(opts) }),
+  listDrawVersions: (id, limit = 30) => request(`/tournaments/${enc(id)}/seeds/draw-versions?limit=${limit}`),
+  adoptDrawVersion: (id, versionId) => request(`/tournaments/${enc(id)}/seeds/draw-versions/${versionId}/adopt`, { method: 'POST', body: JSON.stringify({}) }),
   generateBracket: (id) => request(`/tournaments/${enc(id)}/bracket`, { method: 'POST' }),
   getBracket: (id) => request(`/tournaments/${enc(id)}/bracket`),
   setActiveMatch: (id, active_match_id) => request(`/tournaments/${enc(id)}/active-match`, { method: 'POST', body: JSON.stringify({ active_match_id }) }),
@@ -96,7 +108,10 @@ export const API = {
   getPlayer: (id) => request(`/players/${enc(id)}`),
   updatePlayer: (id, data) => request('/players', { method: 'POST', body: JSON.stringify({ id, ...data }) }),
   touchPlayer: (id) => request(`/players/${enc(id)}/touch`, { method: 'POST', body: JSON.stringify({}) }),
-  renamePlayer: (oldId, newId) => request(`/players/${enc(oldId)}/change-id`, { method: 'POST', body: JSON.stringify({ newId }) }),
+  renamePlayer: (oldId, newId) => request(`/players/${enc(oldId)}/rename`, { method: 'POST', body: JSON.stringify({ newId }) }),
+  whoami: () => request('/session/whoami'),
+  ratingLab: () => request('/rating-lab'),
+  refreshRatingLab: () => request('/rating-lab/refresh', { method: 'POST', body: JSON.stringify({}) }),
   deletePlayer: (id) => request(`/players/${enc(id)}`, { method: 'DELETE' }),
   mergePlayer: (id, targetId) => request(`/players/${enc(id)}/merge`, { method: 'POST', body: JSON.stringify({ targetId }) }),
   register: (tournamentId, player_id) => request(`/tournaments/${enc(tournamentId)}/register`, { method: 'POST', body: JSON.stringify({ player_id }) }),

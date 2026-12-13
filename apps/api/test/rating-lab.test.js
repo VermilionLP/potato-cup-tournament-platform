@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { computeRatingLab } from "../lib/rating-lab.js";
+import { computeRatingLab, inferMainRaces } from "../lib/rating-lab.js";
 
 function baseInput(overrides = {}) {
   const players = new Map([
@@ -95,4 +95,34 @@ test("main race override and minimum race samples feed best race", () => {
   assert.equal(result.best_race[0].id, "a");
   assert.equal(result.best_race[0].race, "T");
   assert.equal(result.best_race[0].games, 5);
+});
+test("the main race is the one a player picks against the top of the field", () => {
+  // Buqun's shape: Terran most of the time, Protoss when the opponent is strong.
+  const games = [];
+  const races = new Map();
+  for (let index = 0; index < 12; index += 1) {
+    const id = index + 1;
+    const strong = index >= 9;
+    games.push({ id, player1_id: "buqun", player2_id: "opp" + index });
+    races.set(id, new Map([
+      ["buqun", { pick_race: strong ? "P" : "T" }],
+      ["opp" + index, { pick_race: "T" }],
+    ]));
+  }
+  const ratings = new Map([["buqun", 3200]]);
+  for (let index = 0; index < 12; index += 1) {
+    ratings.set("opp" + index, index >= 9 ? 3300 : 2700);
+  }
+
+  // Terran is picked 9 times, Protoss 3 - yet Protoss is what he brings to the
+  // strongest third, so that is the main race.
+  const main = inferMainRaces(games, races, {}, ratings);
+  assert.equal(main.get("buqun"), "P");
+
+  // An explicit declaration still wins.
+  assert.equal(inferMainRaces(games, races, { buqun: "T" }, ratings).get("buqun"), "T");
+
+  // Without a strength yardstick nothing can be sliced, so it falls back to the
+  // plurality instead of guessing.
+  assert.equal(inferMainRaces(games, races, {}, null).get("buqun"), "T");
 });

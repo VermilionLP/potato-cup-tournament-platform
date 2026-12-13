@@ -6,7 +6,7 @@
   import { API } from "$lib/api.js";
 import { isRecentlyActive, activityLabel } from "$lib/players.js";
   import { timeZoneOverride, setTimeZoneOverride } from "$lib/timezone.svelte.js";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { ModeWatcher, toggleMode } from "mode-watcher";
   import * as Accordion from "$lib/components/ui/accordion/index.js";
   import * as Dialog from "$lib/components/ui/dialog/index.js";
@@ -159,6 +159,9 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
 
   onMount(() => {
     if (userState.id) {
+      // Ask who this device is before anything else uses the stored id: a rename
+      // changes the id but not the key.
+      userState.whoami().catch(() => {});
       API.touchPlayer(userState.id).catch((e) => {
         console.warn("touch player failed:", e);
       });
@@ -293,6 +296,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
         }
         userState.setQQGroup(trimmedQQ);
         userState.setId(trimmedId);
+        if (saved?.player_key) userState.setPlayerKey(saved.player_key);
         openIdDialog = false;
         toast.success("身份配置已保存并激活权限！");
         checkProfileCompleteness(trimmedId);
@@ -360,6 +364,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
       try {
         await API.renamePlayer(oldId, trimmedId);
         userState.setId(trimmedId);
+        if (saved?.player_key) userState.setPlayerKey(saved.player_key);
         toast.success("选手 ID 修改成功！");
       } catch (err) {
         toast.error("修改选手 ID 失败: " + err.message);
@@ -410,7 +415,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
 
 <ModeWatcher defaultMode="dark" />
 
-{#if $page.url.pathname.includes('/overlay')}
+{#if page.url.pathname.includes('/overlay')}
   {#if children}
     {@render children()}
   {/if}
@@ -445,7 +450,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             href="/"
             title="赛事大厅"
             class="flex items-center gap-1 px-2 sm:px-3 h-8 rounded-md text-xs sm:text-sm font-medium transition-colors shrink-0 whitespace-nowrap
-              {$page.url.pathname === '/'
+              {page.url.pathname === '/'
               ? 'text-primary font-semibold bg-primary/8'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'}"
           >
@@ -456,7 +461,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             href="/players"
             title="选手列表"
             class="flex items-center gap-1 px-2 sm:px-3 h-8 rounded-md text-xs sm:text-sm font-medium transition-colors shrink-0 whitespace-nowrap
-              {$page.url.pathname === '/players'
+              {page.url.pathname === '/players'
               ? 'text-primary font-semibold bg-primary/8'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'}"
           >
@@ -467,7 +472,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             href="/rating-lab"
             title="评分实验室"
             class="flex items-center gap-1 px-2 sm:px-3 h-8 rounded-md text-xs sm:text-sm font-medium transition-colors shrink-0 whitespace-nowrap
-              {$page.url.pathname === '/rating-lab'
+              {page.url.pathname === '/rating-lab'
               ? 'text-primary font-semibold bg-primary/8'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'}"
           >
@@ -478,7 +483,7 @@ import { isRecentlyActive, activityLabel } from "$lib/players.js";
             href="/stats"
             title="数据统计"
             class="flex items-center gap-1 px-2 sm:px-3 h-8 rounded-md text-xs sm:text-sm font-medium transition-colors shrink-0 whitespace-nowrap
-              {$page.url.pathname === '/stats'
+              {page.url.pathname === '/stats'
               ? 'text-primary font-semibold bg-primary/8'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'}"
           >

@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import { sendNotification, setVapidDetails } from 'web-push';
 import { reminderPayload, reminderWindow, REMINDER_KIND } from './push.js';
 
 export function startPushScheduler(fastify) {
@@ -9,7 +9,7 @@ export function startPushScheduler(fastify) {
     fastify.log.warn('VAPID keys are not configured; web push is disabled.');
     return;
   }
-  webpush.setVapidDetails(subject, publicKey, privateKey);
+  setVapidDetails(subject, publicKey, privateKey);
 
   let running = false;
   const tick = async () => {
@@ -44,7 +44,7 @@ export function startPushScheduler(fastify) {
         const payload = JSON.stringify(reminderPayload(tournament));
         for (const subscription of subscriptions) {
           try {
-            await webpush.sendNotification({
+            await sendNotification({
               endpoint: subscription.endpoint,
               keys: { p256dh: subscription.p256dh, auth: subscription.auth },
             }, payload);

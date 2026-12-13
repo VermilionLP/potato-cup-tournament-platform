@@ -244,9 +244,16 @@ export function computeLadder(games = []) {
   return { players: tiered, history };
 }
 
+// Seed sorting treats a player without a ladder rating as a BASE_MMR player, so
+// newcomers land next to the 3000-rated field instead of being parked at the end.
+function seedRatingOf(player) {
+  const rating = Number(player?.rating);
+  return Number.isFinite(rating) ? rating : BASE_MMR;
+}
+
 /**
- * Seed order: rated players by MMR (provisional included), then unrated players by
- * registration time. `registered_at` is only a tiebreaker.
+ * Seed order: everyone by MMR (provisional and unrated included; an unrated
+ * player counts as BASE_MMR). `registered_at` is only a tiebreaker.
  *
  * `descending` (default) puts the highest MMR at seed 1, which is the right
  * direction when the match winner advances. In a loser-advances (SUCK) bracket
@@ -255,11 +262,10 @@ export function computeLadder(games = []) {
  */
 export function sortForSeeds(players = [], { descending = true } = {}) {
   return [...players].sort((a, b) => {
-    const aRated = (a.games || 0) > 0;
-    const bRated = (b.games || 0) > 0;
-    if (aRated !== bRated) return aRated ? -1 : 1;
-    if (a.rating !== b.rating) {
-      return descending ? b.rating - a.rating : a.rating - b.rating;
+    const aRating = seedRatingOf(a);
+    const bRating = seedRatingOf(b);
+    if (aRating !== bRating) {
+      return descending ? bRating - aRating : aRating - bRating;
     }
     if ((a.games || 0) !== (b.games || 0)) return (b.games || 0) - (a.games || 0);
     const at = timestampOf(a.last_game_at);
@@ -276,7 +282,7 @@ function jitterSortInPlace(list, jitter, rng, descending = true) {
   const keyed = list.map((player, index) => ({
     player,
     index,
-    key: (player.rating || 0) + (rng() * 2 - 1) * jitter,
+    key: seedRatingOf(player) + (rng() * 2 - 1) * jitter,
   }));
   keyed.sort((a, b) =>
     descending ? b.key - a.key || a.index - b.index : a.key - b.key || a.index - b.index
@@ -288,23 +294,22 @@ function jitterSortInPlace(list, jitter, rng, descending = true) {
  * Randomly jitter players whose MMR is within a bounded band, keeping the top and
  * bottom `keepTop`/`keepBottom` positions fixed. A small rating jitter is used
  * instead of a full shuffle, so nearby players can trade places while the list
- * stays roughly ordered. Large rating gaps (and all unrated players) stay put.
+ * stays roughly ordered. Large rating gaps stay put; unrated players are grouped
+ * with the 3000-rated field because that is the MMR they are seeded at.
  */
 export function randomizeSeedOrder(
   players = [],
   { band = 80, keepTop = 2, keepBottom = 2, maxGroup = 4, descending = true, rng = Math.random } = {}
 ) {
   const ordered = sortForSeeds(players, { descending });
-  const rated = ordered.filter((p) => (p.games || 0) > 0);
-  const unrated = ordered.filter((p) => !(p.games || 0));
 
   const groups = [];
   let current = [];
-  for (const player of rated) {
+  for (const player of ordered) {
     if (
       current.length > 0 &&
       (current.length >= maxGroup ||
-        Math.abs(current[0].rating - player.rating) > band)
+        Math.abs(seedRatingOf(current[0]) - seedRatingOf(player)) > band)
     ) {
       groups.push(current);
       current = [];
@@ -314,12 +319,10 @@ export function randomizeSeedOrder(
   if (current.length > 0) groups.push(current);
 
   const total = ordered.length;
-  const groupsWithUnrated = [...groups];
-  if (unrated.length > 0) groupsWithUnrated.push(unrated);
 
   const result = [];
   let index = 0;
-  for (const group of groupsWithUnrated) {
+  for (const group of groups) {
     const start = index;
     const end = index + group.length;
     // Keep the guards fixed; a group that straddles a guard is only partly shuffled.

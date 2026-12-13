@@ -3,6 +3,7 @@
   import { API } from "$lib/api.js";
   import RaceIcon from "$lib/components/RaceIcon.svelte";
   import { Badge } from "$lib/components/ui/badge/index.js";
+  import { Button } from "$lib/components/ui/button/index.js";
 
   const RACES = ["P", "T", "Z"];
   const RACE_NAMES = { P: "Protoss", T: "Terran", Z: "Zerg" };
@@ -12,15 +13,31 @@
   let error = $state("");
   let raceTab = $state("P");
 
+  let refreshing = $state(false);
+
   async function load() {
     loading = true;
     error = "";
     try {
+      // Reads the snapshot the draw already keeps - milliseconds.
       data = await API.getRatingLab();
     } catch (e) {
       error = e.message;
     } finally {
       loading = false;
+    }
+  }
+
+  /** Recompute from scratch: the only path that pays for the fit. */
+  async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      data = await API.refreshRatingLab();
+    } catch (e) {
+      error = e.message;
+    } finally {
+      refreshing = false;
     }
   }
 
@@ -41,6 +58,12 @@
       这里不参与赛事种子、对阵或现有 MMR。总榜是加权 Bradley-Terry，副榜是按 actual race 拆分的 Glicko；
       Random 不单独成榜，按实际打出的种族计入 P/T/Z。
     </p>
+    <div class="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+      <Button size="sm" variant="outline" class="h-7 text-[11px]" disabled={refreshing} onclick={refresh}>
+        {refreshing ? "重算中…" : "重新计算"}
+      </Button>
+      <span>默认读取后台快照（毫秒级）；「重新计算」才会现场跑一次完整拟合（约 1 秒）。</span>
+    </div>
   </div>
 
   {#if loading}
@@ -112,8 +135,7 @@
                 <th class="px-2 py-2 text-left font-medium">选手</th>
                 <th class="px-2 py-2 text-left font-medium">最高族</th>
                 <th class="px-2 py-2 text-right font-medium">MMR</th>
-                <th class="px-2 py-2 text-right font-medium">场次</th>
-                <th class="px-3 py-2 text-right font-medium">RD</th>
+                <th class="px-3 py-2 text-right font-medium">场次</th>
               </tr>
             </thead>
             <tbody>
@@ -127,9 +149,12 @@
                       <span class="text-muted-foreground">{RACE_NAMES[p.race] || p.race}</span>
                     </span>
                   </td>
-                  <td class="px-2 py-2 text-right font-mono font-bold text-primary">{num(p.mmr)}</td>
-                  <td class="px-2 py-2 text-right font-mono text-muted-foreground">{p.games}</td>
-                  <td class="px-3 py-2 text-right font-mono text-muted-foreground">{num(p.rd)}</td>
+                  <td class="px-2 py-2 text-right font-mono font-bold text-primary"
+                    >{num(p.mmr)}<span class="ml-1 text-[11px] font-normal text-muted-foreground"
+                      >±{num(p.rd)}</span
+                    ></td
+                  >
+                  <td class="px-3 py-2 text-right font-mono text-muted-foreground">{p.games}</td>
                 </tr>
               {/each}
             </tbody>
@@ -167,7 +192,6 @@
               <th class="px-3 py-2 text-left font-medium">#</th>
               <th class="px-2 py-2 text-left font-medium">选手</th>
               <th class="px-2 py-2 text-right font-medium">MMR</th>
-              <th class="px-2 py-2 text-right font-medium">RD</th>
               <th class="px-2 py-2 text-right font-medium">场次</th>
               <th class="px-2 py-2 text-right font-medium">W-L</th>
               <th class="px-3 py-2 text-left font-medium">样本</th>
@@ -178,8 +202,11 @@
               <tr class="border-t border-border/40 hover:bg-muted/20">
                 <td class="px-3 py-2 font-mono text-muted-foreground">{p.rank}</td>
                 <td class="px-2 py-2 font-semibold truncate max-w-48">{p.display_name}</td>
-                <td class="px-2 py-2 text-right font-mono font-bold text-primary">{num(p.mmr)}</td>
-                <td class="px-2 py-2 text-right font-mono text-muted-foreground">{num(p.rd)}</td>
+                <td class="px-2 py-2 text-right font-mono font-bold text-primary"
+                  >{num(p.mmr)}<span class="ml-1 text-[11px] font-normal text-muted-foreground"
+                    >±{num(p.rd)}</span
+                  ></td
+                >
                 <td class="px-2 py-2 text-right font-mono text-muted-foreground">{p.games}</td>
                 <td class="px-2 py-2 text-right font-mono text-muted-foreground">{p.wins}-{p.losses}</td>
                 <td class="px-3 py-2">
@@ -196,6 +223,64 @@
       </div>
     </section>
 
+    <section class="rounded-xl border border-border bg-card overflow-hidden">
+      <div class="border-b border-border/60 px-4 py-3">
+        <h2 class="text-sm font-bold">主族与可用副族</h2>
+        <p class="text-[11px] text-muted-foreground mt-0.5">
+          主族＝对强手的选族倾向（可自报）；副族要 ≥{data.meta.min_race_games} 场、评级在主族 {data.meta.off_race_gap} 分内、且 rd ≤ 160 才算「可用」
+        </p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs">
+          <thead class="text-[11px] text-muted-foreground bg-muted/30">
+            <tr>
+              <th class="px-3 py-2 text-left font-medium">选手</th>
+              <th class="px-2 py-2 text-left font-medium">主族</th>
+              <th class="px-2 py-2 text-left font-medium">可用副族</th>
+              <th class="px-2 py-2 text-left font-medium">各族强度</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each (data.race_profiles || []).slice(0, 30) as p}
+              <tr class="border-t border-border/40 hover:bg-muted/20">
+                <td class="px-3 py-2 font-semibold truncate max-w-40">{p.display_name}</td>
+                <td class="px-2 py-2">
+                  {#if p.main_race}
+                    <span class="inline-flex items-center gap-1">
+                      <RaceIcon race={p.main_race} size={12} />
+                      <span class="text-muted-foreground">{RACE_NAMES[p.main_race] || p.main_race}</span>
+                    </span>
+                  {:else}
+                    <span class="text-muted-foreground">—</span>
+                  {/if}
+                </td>
+                <td class="px-2 py-2">
+                  {#if p.alternates.length}
+                    <span class="inline-flex items-center gap-1">
+                      {#each p.alternates as race}
+                        <RaceIcon race={race} size={12} />
+                      {/each}
+                      <span class="text-muted-foreground">{p.alternates.join(' / ')}</span>
+                    </span>
+                  {:else}
+                    <span class="text-muted-foreground">无</span>
+                  {/if}
+                </td>
+                <td class="px-2 py-2 font-mono text-[11px]">
+                  {#each p.races as row}
+                    <span
+                      class="mr-2 {row.usable_off_race ? 'text-primary font-bold' : 'text-muted-foreground'}"
+                      title="原始 {row.mmr} ± {row.rd}（{row.games} 场）"
+                      >{row.race} {row.effective}{#if row.excess != null}<span class="{row.excess > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground/70'}" title="实际胜 − 按对手算的期望胜，每场；括号内为 z"> {row.excess > 0 ? '+' : ''}{row.excess.toFixed(2)}</span>{/if}<span class="text-muted-foreground/50">/{row.mmr}</span></span
+                    >
+                  {/each}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </section>
     <details class="rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
       <summary class="cursor-pointer font-semibold text-foreground">实验说明与参数</summary>
       <div class="mt-3 space-y-2 leading-relaxed">

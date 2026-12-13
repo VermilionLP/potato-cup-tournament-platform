@@ -6,22 +6,56 @@ import { Readable } from 'stream';
 import { getPlayerInfoFromReplay, bnetEntryKey } from './replays.js';
 import { buildCalendarFeed, buildTournamentIcs } from '../lib/calendar.js';
 import { computeMatchRaces } from '../lib/match-races.js';
+import { requireOrganizer } from '../lib/organizer.js';
+import { qualityResponseSchema } from '../lib/schemas/draw.js';
+import { tournamentResponseSchema } from '../lib/schemas/tournament.js';
+import { withTransaction } from '../lib/transaction.js';
+import { DrawVersionRepo } from '../repositories/draw-version-repo.js';
+import {
+  DEFAULT_REPEAT_PENALTY,
+  analyzeDraw,
+  bracketKeyOf,
+  candidateAttemptsFor,
+  drawCandidates,
+  firstRoundPairs,
+} from '../lib/draw-quality.js';
+
+function clampNumber(value, fallback, min, max) {
+  const number = Math.floor(Number(value));
+  if (!Number.isFinite(number)) return fallback;
+  return Math.max(min, Math.min(max, number));
+}
+
+function sameSeedOrder(a, b) {
+  return Boolean(a && b) && a.seedOrder.join('|') === b.seedOrder.join('|');
+}
 
 export default async function tournamentsRoutes(fastify) {
   const repo = TournamentRepo(fastify.db);
   const matches = MatchRepo(fastify.db);
   const accountRepo = TournamentAccountRepo(fastify.db);
   const ladderRepo = LadderRepo(fastify.db);
+  const drawVersions = DrawVersionRepo(fastify.db);
 
   fastify.get('/tournaments', async () => {
     return await repo.list();
   });
 
-  fastify.get('/tournaments/:id', async (req) => {
+  fastify.get('/tournaments/:id', { schema: { response: { 200: tournamentResponseSchema } } }, async (req) => {
     const t = await repo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     
     const players = await repo.getPlayers(req.params.id);
+    // Fill in the main race the draw uses (self-report, else the top-third inference)
+    // so the bracket can colour rows without asking the lab per player.
+    try {
+      const mainRaces = ladderRepo.mainRacesPeek();
+      for (const player of players) {
+        if (!player.main_race) player.main_race = mainRaces.get(player.id)?.main || null;
+      }
+    } catch (_) {
+      // A tournament response must not fail because the lab could not be computed.
+    }
     const ms = await repo.getMatches(req.params.id);
     const votes = await repo.getVotes(req.params.id);
     const custom_votes = await repo.getCustomVotes(req.params.id);
@@ -34,9 +68,7 @@ export default async function tournamentsRoutes(fastify) {
 
     // Dynamically retrieve player races from uploaded replays
     const matchIds = ms.map(m => m.id);
-    const replays = matchIds.length > 0
-      ? (await fastify.db.query('SELECT * FROM axsuck.match_replays WHERE match_id = ANY($1::int[])', [matchIds])).rows
-      : [];
+    const replays = await repo.replaysForMatches(matchIds);
 
     // Race evidence per match. `race` stays the actual race for compatibility;
     // the bracket uses pick (Random stays R) plus the actual play race.
@@ -157,6 +189,7 @@ export default async function tournamentsRoutes(fastify) {
   });
 
   fastify.post('/tournaments/:id/accounts', async (req) => {
+    requireOrganizer(fastify, req);
     const { id: tournamentId } = req.params;
     const { player_id, accounts } = req.body;
     if (!player_id) throw fastify.httpErrors.badRequest('player_id is required');
@@ -182,6 +215,7 @@ export default async function tournamentsRoutes(fastify) {
   });
 
   fastify.delete('/tournaments/:id/accounts', async (req) => {
+    requireOrganizer(fastify, req);
     const { id: tournamentId } = req.params;
     const { account_key } = req.body || {};
     if (!account_key) throw fastify.httpErrors.badRequest('account_key is required');
@@ -191,6 +225,7 @@ export default async function tournamentsRoutes(fastify) {
   });
 
   fastify.post('/tournaments', async (req) => {
+    requireOrganizer(fastify, req);
     const { id, name, description, player_capacity, hold_third_place, loser_advances, best_of } = req.body;
     if (!id || !name) throw fastify.httpErrors.badRequest('id and name are required');
     const existing = await repo.getById(id);
@@ -210,12 +245,7 @@ export default async function tournamentsRoutes(fastify) {
   });
 
   fastify.get('/calendar.ics', async (req, reply) => {
-    const tournaments = (await fastify.db.query(`
-      SELECT id, name, scheduled_time
-      FROM axsuck.tournaments
-      WHERE status <> 'completed' AND scheduled_time <> ''
-      ORDER BY created_at ASC
-    `)).rows;
+    const tournaments = await repo.scheduledUpcoming();
     const ics = buildCalendarFeed(tournaments);
     reply.header('Content-Type', 'text/calendar; charset=utf-8');
     reply.header('Content-Disposition', 'attachment; filename="suck-calendar.ics"');
@@ -237,6 +267,7 @@ export default async function tournamentsRoutes(fastify) {
   });
 
   fastify.patch('/tournaments/:id', async (req) => {
+    requireOrganizer(fastify, req);
     const name = String(req.body?.name || '').trim();
     if (!name) throw fastify.httpErrors.badRequest('name is required');
     const updated = await repo.rename(req.params.id, name);
@@ -246,29 +277,25 @@ export default async function tournamentsRoutes(fastify) {
   });
 
   fastify.post('/tournaments/:id/status', async (req) => {
+    requireOrganizer(fastify, req);
     const { status, scheduled_time, created_at, updated_at } = req.body;
     const valid = ['registration', 'voting', 'in_progress', 'completed'];
     if (!valid.includes(status)) throw fastify.httpErrors.badRequest('Invalid status');
     const t = await repo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     const wasVoting = t.status === 'voting';
+    // 回退到投票等于比赛时间尚未确定：清空 scheduled_time，否则投票页、日历订阅和开赛提醒
+    // 会继续沿用上一轮已被作废的时间（updateStatus 把 undefined 当作"不要动这一列"）。
+    const nextScheduledTime = status === 'voting' ? '' : scheduled_time;
 
-    const client = await fastify.db.connect();
-    try {
-      await client.query('BEGIN');
+    await withTransaction(fastify.db, async (client) => {
       if (status === 'registration' || status === 'voting') {
         await client.query('UPDATE axsuck.tournaments SET active_match_id = NULL WHERE id = $1', [req.params.id]);
         await client.query('DELETE FROM axsuck.matches WHERE tournament_id = $1', [req.params.id]);
       }
-      await client.query('COMMIT');
-    } catch (e) {
-      await client.query('ROLLBACK');
-      throw e;
-    } finally {
-      client.release();
-    }
+    });
 
-    await repo.updateStatus(req.params.id, status, scheduled_time, created_at, updated_at);
+    await repo.updateStatus(req.params.id, status, nextScheduledTime, created_at, updated_at);
 
     let autoRegistered = [];
     if (wasVoting && status === 'registration') {
@@ -297,6 +324,7 @@ export default async function tournamentsRoutes(fastify) {
   });
 
   fastify.post('/tournaments/:id/overlay-state', async (req) => {
+    requireOrganizer(fastify, req);
     const { overlay_scene, overlay_round } = req.body;
     const valid = ['auto', 'intro', 'ingame', 'intermission', 'hybrid'];
     if (overlay_scene && !valid.includes(overlay_scene)) throw fastify.httpErrors.badRequest('Invalid overlay_scene');
@@ -312,13 +340,37 @@ export default async function tournamentsRoutes(fastify) {
     return updated;
   });
 
-  fastify.post('/tournaments/:id/seeds', async (req) => {
+  fastify.post('/tournaments/:id/seeds', {
+    schema: {
+      body: {
+        type: 'object',
+        required: ['player_ids'],
+        properties: {
+          player_ids: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1 },
+        },
+        additionalProperties: true,
+      },
+    },
+  }, async (req) => {
+    requireOrganizer(fastify, req);
     const { player_ids } = req.body;
-    if (!Array.isArray(player_ids)) throw fastify.httpErrors.badRequest('player_ids array required');
     const t = await repo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     await repo.setSeeds(req.params.id, player_ids);
     await ladderRepo.setSeedMode(req.params.id, 'manual');
+    // Only adopted draws are kept: the history is what the group actually chose,
+    // including two different ones adopted in the same round.
+    await drawVersions.record(req.params.id, {
+      seedOrder: player_ids,
+      bracket: (() => {
+        const byId = new Map(context?.current?.map((player) => [player.id, player]) || []);
+        const players = player_ids.map((id) => byId.get(id)).filter(Boolean);
+        if (players.length < 2) return null;
+        return analyzeDraw(players, { loserAdvances: true }).bracket;
+      })(),
+      createdBy: req.headers['x-player-id'] ? decodeURIComponent(req.headers['x-player-id']) : null,
+      source: 'adopt',
+    });
     
     // Trigger real-time broadcast
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'seeds_updated' });
@@ -327,6 +379,7 @@ export default async function tournamentsRoutes(fastify) {
   });
 
   fastify.post('/tournaments/:id/seeds/auto', async (req) => {
+    requireOrganizer(fastify, req);
     const t = await repo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     const seeded = await ladderRepo.autoSeeds(req.params.id);
@@ -334,7 +387,35 @@ export default async function tournamentsRoutes(fastify) {
     return seeded;
   });
 
+  /**
+   * Re-draw the seeds with the scored draw and leave the tournament on the
+   * automatic mode, so later registrations keep re-drawing the same way.
+   */
+  fastify.post('/tournaments/:id/seeds/draw', async (req) => {
+    requireOrganizer(fastify, req);
+    const t = await repo.getById(req.params.id);
+    if (!t) throw fastify.httpErrors.notFound('Tournament not found');
+    const seeded = await ladderRepo.drawSeeds(req.params.id);
+    const order = (seeded?.players || seeded || [])
+      .filter((player) => player && player.id && player.seed != null)
+      .sort((a, b) => a.seed - b.seed)
+      .map((player) => player.id);
+    if (order.length) {
+      await drawVersions.record(req.params.id, {
+        seedOrder: order,
+        score: seeded?.score ?? null,
+        novelty: seeded?.novelty ?? null,
+        repeats: seeded?.repeats ?? null,
+        createdBy: req.headers['x-player-id'] ? decodeURIComponent(req.headers['x-player-id']) : null,
+        source: 'draw',
+      });
+    }
+    fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'seeds_updated' });
+    return seeded;
+  });
+
   fastify.post('/tournaments/:id/seeds/randomize', async (req) => {
+    requireOrganizer(fastify, req);
     const t = await repo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     const body = req.body || {};
@@ -353,7 +434,154 @@ export default async function tournamentsRoutes(fastify) {
     return seeded;
   });
 
+  /**
+   * Bracket quality of the stored seed order, plus the pure MMR order for
+   * comparison. Read-only: nothing is written and no draw is made.
+   */
+  // The tournament page asks for this several times per load and again after every
+  // mutation; each call re-runs the bracket analysis. A short cache turns a burst
+  // into one computation - the global write hook already invalidates on change.
+  const qualityCache = new Map();
+  function qualityFor(tournamentId, compute) {
+    const hit = qualityCache.get(tournamentId);
+    if (hit && Date.now() - hit.at < 10_000) return hit.promise;
+    const promise = compute().catch((error) => {
+      qualityCache.delete(tournamentId);
+      throw error;
+    });
+    qualityCache.set(tournamentId, { at: Date.now(), promise });
+    return promise;
+  }
+
+  fastify.get('/tournaments/:id/seeds/quality', { schema: { response: { 200: qualityResponseSchema } } }, async (req) => qualityFor(req.params.id, async () => {
+    const t = await repo.getById(req.params.id);
+    if (!t) throw fastify.httpErrors.notFound('Tournament not found');
+    const context = await ladderRepo.drawContext(req.params.id);
+    if (context.current.length < 2) {
+      throw fastify.httpErrors.badRequest('At least 2 registered players are required');
+    }
+    const analysis = (order) =>
+      analyzeDraw(order, {
+        loserAdvances: context.loserAdvances,
+        headToHead: context.headToHead,
+      });
+    const current = analysis(context.current);
+    const auto = analysis(context.auto);
+    return {
+      playerCount: context.current.length,
+      loserAdvances: context.loserAdvances,
+      gapThreshold: current.gapThreshold,
+      current,
+      auto: sameSeedOrder(current, auto) ? null : auto,
+    };
+  }));
+
+  /**
+   * Random draw candidates for the organizer to pick from: `attempts` uniform
+   * shuffles are scored and the best `keep` distinct ones are returned. Applying
+   * one is the ordinary POST /tournaments/:id/seeds with that seed order.
+   */
+  fastify.post('/tournaments/:id/seeds/draw-candidates', async (req) => {
+    requireOrganizer(fastify, req);
+    const t = await repo.getById(req.params.id);
+    if (!t) throw fastify.httpErrors.notFound('Tournament not found');
+    const body = req.body || {};
+    const keep = clampNumber(body.keep, 5, 1, 10);
+
+    const context = await ladderRepo.drawContext(req.params.id);
+    if (context.current.length < 2) {
+      throw fastify.httpErrors.badRequest('At least 2 registered players are required');
+    }
+    const fatigueOf = await ladderRepo.fatigueLookup(req.params.id);
+    const analysis = (order) =>
+      analyzeDraw(order, {
+        loserAdvances: context.loserAdvances,
+        headToHead: context.headToHead,
+        fatigueOf,
+      });
+    const attempts = clampNumber(
+      body.attempts,
+      candidateAttemptsFor(context.players.length),
+      20,
+      5000
+    );
+    const drawn = drawCandidates(context.players, {
+      attempts,
+      keep,
+      loserAdvances: context.loserAdvances,
+      headToHead: context.headToHead,
+      fatigueOf,
+    });
+    const current = analysis(context.current);
+    const auto = analysis(context.auto);
+    // The stored bracket is shown as its own card, so a sample that happens to
+    // draw it again would only duplicate it.
+    const currentKey = bracketKeyOf(current.seedOrder);
+    // The list ranks on the same scale the automatic draw uses: quality minus the
+    // rematch penalty. Ranking on quality alone is what made five cards all show
+    // the same first-round rematch.
+    const recentPairs = await ladderRepo.recentOpponentPairs(req.params.id);
+    const pairKey = (left, right) =>
+      String(left) < String(right) ? left + '|' + right : right + '|' + left;
+    const withRepeats = (candidate) => {
+      let repeats = 0;
+      for (const [left, right] of firstRoundPairs(candidate.seedOrder)) {
+        if (left && right && recentPairs.has(pairKey(left, right))) repeats += 1;
+      }
+      return { ...candidate, repeats, utility: candidate.score - DEFAULT_REPEAT_PENALTY * repeats };
+    };
+    const candidates = drawn.candidates
+      .filter((candidate) => bracketKeyOf(candidate.seedOrder) !== currentKey)
+      .map(withRepeats)
+      .sort((a, b) => (b.funScore ?? b.utility) - (a.funScore ?? a.utility));
+
+    return {
+      playerCount: context.current.length,
+      loserAdvances: context.loserAdvances,
+      gapThreshold: drawn.gapThreshold,
+      attempts: drawn.attempts,
+      considered: drawn.considered,
+      current,
+      auto: sameSeedOrder(current, auto) ? null : auto,
+      candidates,
+    };
+  });
+
+  fastify.get('/tournaments/:id/seeds/draw-versions', async (req) => {
+    const t = await repo.getById(req.params.id);
+    if (!t) throw fastify.httpErrors.notFound('Tournament not found');
+    const context = await ladderRepo.drawContext(req.params.id);
+    const byId = new Map(context.current.map((player) => [player.id, player]));
+    const versions = await drawVersions.list(req.params.id, req.query?.limit);
+    // Ship the projected bracket with each stored order: a row of numbers says
+    // nothing, the bracket is what an organizer actually compares.
+    return {
+      versions: versions.map((version) => {
+        const order = Array.isArray(version.seed_order) ? version.seed_order : JSON.parse(version.seed_order);
+        // A stored bracket is a frozen historical fact; only rows written before
+        // migration 017 need the projection recomputed.
+        if (version.bracket) return { ...version, seed_order: order };
+        const players = order.map((id) => byId.get(id)).filter(Boolean);
+        if (players.length < 2) return { ...version, bracket: null };
+        const analysis = analyzeDraw(players, {
+          loserAdvances: context.loserAdvances,
+          headToHead: context.headToHead,
+        });
+        return { ...version, bracket: analysis.bracket, seed_order: order };
+      }),
+    };
+  });
+
+  fastify.post('/tournaments/:id/seeds/draw-versions/:versionId/adopt', async (req) => {
+    requireOrganizer(fastify, req);
+    const adopted = await drawVersions.adopt(req.params.id, req.params.versionId);
+    if (!adopted) throw fastify.httpErrors.notFound('Draw version not found');
+    fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'seeds_adopted', versionId: adopted.id });
+    return { adopted: adopted.id, seedOrder: adopted.seed_order };
+  });
+
   fastify.post('/tournaments/:id/bracket', async (req) => {
+    requireOrganizer(fastify, req);
     const t = await repo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     const bracket = await matches.generateBracket(req.params.id);
@@ -371,13 +599,12 @@ export default async function tournamentsRoutes(fastify) {
   });
 
   fastify.post('/tournaments/:id/active-match', async (req) => {
+    requireOrganizer(fastify, req);
     const { active_match_id } = req.body;
     const t = await repo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
     
-    await fastify.db.query(`
-      UPDATE axsuck.tournaments SET active_match_id = $1 WHERE id = $2
-    `, [active_match_id || null, req.params.id]);
+    await repo.setActiveMatch(req.params.id, active_match_id);
 
     // Trigger real-time broadcast
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'active_match_updated', active_match_id });
@@ -386,6 +613,7 @@ export default async function tournamentsRoutes(fastify) {
   });
 
   fastify.post('/tournaments/:id/import', async (req) => {
+    requireOrganizer(fastify, req);
     const { id } = req.params;
     const { name, description, status, player_capacity, hold_third_place, loser_advances, best_of, scheduled_time, created_at, updated_at, players, matches: rawMatches } = req.body;
     if (player_capacity != null && (!Number.isInteger(Number(player_capacity)) || Number(player_capacity) < 2 || Number(player_capacity) > 128)) {
@@ -400,10 +628,7 @@ export default async function tournamentsRoutes(fastify) {
       importedBestOf = n;
     }
 
-    const client = await fastify.db.connect();
-    try {
-      await client.query('BEGIN');
-
+    await withTransaction(fastify.db, async (client) => {
       // 1. Upsert tournament
       await client.query(`
         INSERT INTO axsuck.tournaments (id, name, description, status, player_capacity, hold_third_place, loser_advances, best_of, scheduled_time, created_at, updated_at)
@@ -576,13 +801,7 @@ export default async function tournamentsRoutes(fastify) {
         ]);
       }
 
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
 
     // Trigger real-time broadcast
     fastify.tournamentEvents.emit(`update:${id}`, { type: 'imported' });

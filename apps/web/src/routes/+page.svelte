@@ -4,6 +4,7 @@
   import { API } from "$lib/api.js";
   import { goto } from "$app/navigation";
   import { userState } from "$lib/user.svelte.js";
+  import { isOrganizer } from "$lib/organizer.js";
   import * as Card from "$lib/components/ui/card/index.js";
   import * as Dialog from "$lib/components/ui/dialog/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
@@ -215,6 +216,9 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
     tournaments.filter((t) => t.status === "completed"),
   );
 
+  // Organizer-only actions: hidden, never rendered, for non-organizers.
+  let canManage = $derived(isOrganizer(userState.qqGroup));
+
   onMount(load);
 
   async function load() {
@@ -337,13 +341,15 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
       </p>
     </div>
     <div class="flex items-center gap-2 shrink-0">
-      <Button
-        onclick={openCreateDialog}
-        class="gap-1.5 font-bold hover:scale-[1.02] transition-transform text-xs"
-      >
-        <PlusIcon class="w-4 h-4" />
-        创建赛事
-      </Button>
+      {#if canManage}
+        <Button
+          onclick={openCreateDialog}
+          class="gap-1.5 font-bold hover:scale-[1.02] transition-transform text-xs"
+        >
+          <PlusIcon class="w-4 h-4" />
+          创建赛事
+        </Button>
+      {/if}
     </div>
   </div>
 
@@ -377,13 +383,15 @@ import BracketBoard from "$lib/components/BracketBoard.svelte";
             </div>
           {/if}
         </div>
-        <Button
-          onclick={openCreateDialog}
-          class="gap-1.5 font-bold text-xs shrink-0"
-        >
-          <PlusIcon class="w-4 h-4" />
-          发起下一届时间投票
-        </Button>
+        {#if canManage}
+          <Button
+            onclick={openCreateDialog}
+            class="gap-1.5 font-bold text-xs shrink-0"
+          >
+            <PlusIcon class="w-4 h-4" />
+            发起下一届时间投票
+          </Button>
+        {/if}
       </div>
     {:else}
       <div class="divide-y divide-border border border-border bg-card/30 rounded-2xl overflow-hidden shadow-sm">

@@ -5,6 +5,7 @@
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { userState } from "$lib/user.svelte.js";
+  import { isOrganizer } from "$lib/organizer.js";
   import { startBroadcast, updateBroadcastMatch, endBroadcast, hasStreamKey } from "$lib/broadcast.js";
   import * as Accordion from "$lib/components/ui/accordion/index.js";
   import { Calendar } from "$lib/components/ui/calendar/index.js";
@@ -17,7 +18,7 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import { Input } from "$lib/components/ui/input/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
-  import { accountRegionLabel, accountKey } from "$lib/utils.js";
+  import { accountRegionLabel, accountKey, cn } from "$lib/utils.js";
   import {
     maxRound,
     roundLabel,
@@ -25,12 +26,16 @@
     recommendPendingMatches,
     liquipediaPagePath,
   } from "$lib/bracket.js";
+  import { bracketPositions, bracketSpecsFor } from "$lib/bracket-layout.js";
   import TierBadge from "$lib/components/TierBadge.svelte";
 import RaceIcon from "$lib/components/RaceIcon.svelte";
   import PlayerDetail from "$lib/components/PlayerDetail.svelte";
+  import BracketPreview from "$lib/components/BracketPreview.svelte";
   import { isRecentlyActive, activityLabel } from "$lib/players.js";
+  import { formatInZone } from "$lib/datetime.js";
   import MatchTime from "$lib/components/MatchTime.svelte";
   import { coalescedRefresh } from "$lib/coalesced-refresh.js";
+  import { tick } from "svelte";
   import * as Card from "$lib/components/ui/card/index.js";
   import * as Dialog from "$lib/components/ui/dialog/index.js";
   import { CalendarDate } from "@internationalized/date";
@@ -70,6 +75,8 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
 
   let tid = $derived(page.params.id);
+  // Organizer-only controls: hidden, never rendered, for non-organizers.
+  let canManage = $derived(isOrganizer(userState.qqGroup));
   let tournament = $state(null);
   let totalRounds = $derived(maxRound(tournament?.matches || []));
   let matchOrder = $derived(buildMatchOrder(tournament?.matches || []));
@@ -309,6 +316,14 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   // Registration states
   let regInput = $state("");
   let seedOrder = $state([]);
+  // Draw quality panel state (organizer-only).
+  let seedQuality = $state(null);
+  let showDrawDialog = $state(false);
+  let drawLoading = $state(false);
+  let drawResult = $state(null);
+  let drawVersions = $state([]);
+  let adoptingVersion = $state(null);
+  let adoptingSeed = $state(false);
   let obsIntroRound = $state(1);
 
   // Time voting states
@@ -1018,34 +1033,368 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   }
 
   // Seeding setup
-  async function autoSeed() {
+  // Re-draw now and stay on the automatic mode: the same draw a registration
+  // would produce for this entry list, applied on demand.
+  async function autoOptimize() {
     if (!userState.qqGroup || !userState.id) {
       toast.error("此操作需要先验证 QQ 群号与选手 ID。已为您打开配置面板！");
       document.getElementById("header-profile-button")?.click();
       return;
     }
+    const before = seedOrder.join("|");
     try {
-      await API.autoSeeds(tid);
+      await API.drawSeeds(tid);
       await load();
-      toast.success("已按天梯 MMR 自动重排种子");
+      await refreshSeedQuality();
+      const score = seedQuality?.current?.score;
+      const unchanged = seedOrder.join("|") === before;
+      const suffix = score == null ? "" : `（评分 ${score.toFixed(1)}）`;
+      toast.success(
+        unchanged
+          ? `当前名单已经是评分最高的抽签${suffix}`
+          : `已按评分重新抽签${suffix}，报名时会继续自动抽签`,
+      );
     } catch (e) {
-      toast.error("自动排序失败: " + e.message);
+      toast.error("自动优化失败: " + e.message);
     }
   }
 
-  async function randomizeSeed() {
+  const DRAW_ATTEMPTS = 200;
+  const DRAW_KEEP = 8;
+
+  // Score line under the seed-mode badge. Failure is silent: the line simply
+  // does not render.
+  let qualityInFlight = null;
+  /** One request at a time: the page used to fire a dozen of these per load. */
+  async function refreshSeedQuality() {
+    if (qualityInFlight) return qualityInFlight;
+    qualityInFlight = (async () => {
+      try {
+        seedQuality = await API.seedQuality(tid);
+      } catch {
+        seedQuality = null;
+      } finally {
+        qualityInFlight = null;
+      }
+    })();
+    return qualityInFlight;
+  }
+
+  let seedQualityLine = $derived.by(() => {
+    const current = seedQuality?.current;
+    if (!current?.final) return null;
+    const warn = (current.final.blowoutProb ?? 0) >= 0.3;
+    return {
+      warn,
+      text:
+        `当前签评分 ${(current.score ?? 0).toFixed(0)} · 决赛预计差 ` +
+        `${(current.final.expectedGap ?? 0).toFixed(0)} 分` +
+        (warn ? " · 决赛可能悬殊，建议重新抽签" : ""),
+    };
+  });
+
+  // Same window as the seeding panel: it only renders while the status is
+  // "registration", so only then is the quality request worth making.
+  $effect(() => {
+    if (
+      !canManage ||
+      tournament?.status !== "registration" ||
+      (tournament?.players?.length || 0) < 2
+    ) {
+      seedQuality = null;
+      return;
+    }
+    refreshSeedQuality();
+  });
+
+  async function openDrawDialog() {
+    showDrawDialog = true;
+    await runDraw();
+  }
+
+  async function runDraw() {
+    drawLoading = true;
+    try {
+      // The server sizes the sample to the field (candidateAttemptsFor); sending a
+      // fixed 200 here would overrule that.
+      drawResult = await API.drawCandidates(tid, { keep: DRAW_KEEP });
+      await loadDrawVersions();
+    } catch (e) {
+      drawResult = null;
+      toast.error("抽签失败: " + e.message);
+    } finally {
+      drawLoading = false;
+    }
+  }
+
+  async function loadDrawVersions() {
+    try {
+      const res = await API.listDrawVersions(tid, 20);
+      drawVersions = res?.versions || [];
+    } catch (_) {
+      drawVersions = [];
+    }
+  }
+
+  async function adoptVersion(version) {
+    if (["in_progress", "completed"].includes(tournament.status)) {
+      toast.error("已经开赛，不能再换签");
+      return;
+    }
+    if (adoptingVersion) return;
+    adoptingVersion = version.id;
+    try {
+      await API.adoptDrawVersion(tid, version.id);
+      const matches = await API.generateBracket(tid);
+      tournament = { ...tournament, matches };
+      await load();
+      await loadDrawVersions();
+      await refreshSeedQuality();
+      toast.success("已采纳历史版本 #" + version.id);
+      showDrawDialog = false;
+    } catch (e) {
+      toast.error("采纳失败: " + e.message);
+    } finally {
+      adoptingVersion = null;
+    }
+  }
+
+  async function adoptCandidate(candidate) {
+    // generateBracket deletes every match of the tournament first, so a draw
+    // adopted after the start would wipe the played bracket.
+    if (["in_progress", "completed"].includes(tournament.status)) {
+      toast.error("已经开赛，不能再重新抽签");
+      return;
+    }
+    if (adoptingSeed) return;
+    adoptingSeed = true;
+    try {
+      await API.setSeeds(tid, candidate.seedOrder);
+      const matches = await API.generateBracket(tid);
+      tournament = { ...tournament, matches };
+      await load();
+      await refreshSeedQuality();
+      toast.success(`已采用评分 ${candidate.score.toFixed(1)} 的签`);
+      showDrawDialog = false;
+    } catch (e) {
+      toast.error("采用签失败: " + e.message);
+    } finally {
+      adoptingSeed = false;
+    }
+  }
+
+  function gapLabel(value) {
+    return value == null ? "—" : `${value.toFixed(0)} 分`;
+  }
+
+
+  function candidatePlayer(pid) {
+    if (!pid) return { name: "轮空", mmr: null };
+    const p = tournament?.players?.find((x) => x.id === pid);
+    return { name: p?.display_name || pid, mmr: p?.ladder_mmr ?? 3000 };
+  }
+
+
+  // The likely final pair plus its historical head-to-head: an MMR coin flip
+  // between two players whose past record is 4:0 is not a coin flip.
+  function finalPairingLine(pairing) {
+    if (!pairing) return null;
+    const a = candidatePlayer(pairing.a);
+    const b = candidatePlayer(pairing.b);
+    const wins = pairing.headToHead?.wins;
+    if (!wins) return `决赛预估  ${a.name} vs ${b.name}`;
+    return `决赛预估  ${a.name} vs ${b.name} · 交手 ${wins[pairing.a] ?? 0}:${wins[pairing.b] ?? 0}`;
+  }
+
+  // Local re-ordering of the seed list: write the new order, then reload so
+  // the panel picks up server-side seed numbers and the bracket follows.
+  async function sortSeeds(mode) {
     if (!userState.qqGroup || !userState.id) {
       toast.error("此操作需要先验证 QQ 群号与选手 ID。已为您打开配置面板！");
       document.getElementById("header-profile-button")?.click();
       return;
     }
-    if (!confirm("随机微调会打乱 MMR 相近的选手（保留前 2 和后 2 名），继续？")) return;
+    const byId = new Map((tournament?.players || []).map((p) => [p.id, p]));
+    const registeredAt = (id) => {
+      const at = Date.parse(byId.get(id)?.registered_at ?? "");
+      return Number.isFinite(at) ? at : Number.POSITIVE_INFINITY;
+    };
+    const mmr = (id) => byId.get(id)?.ladder_mmr ?? 3000;
+    const games = (id) => byId.get(id)?.ladder_games ?? 0;
+    const next = [...seedOrder].sort((a, b) => {
+      if (mode === "registered") return registeredAt(a) - registeredAt(b);
+      const byMmr = mode === "mmr-desc" ? mmr(b) - mmr(a) : mmr(a) - mmr(b);
+      return byMmr !== 0 ? byMmr : games(b) - games(a);
+    });
+    seedOrder = next;
     try {
-      await API.randomizeSeeds(tid, { band: 80, keep_top: 2, keep_bottom: 2 });
+      await API.setSeeds(tid, seedOrder);
       await load();
-      toast.success("已在相近分段内随机微调种子");
+      toast.success(
+        mode === "registered"
+          ? "已按报名时间重排种子（早报名在前）"
+          : mode === "mmr-desc"
+            ? "已按 MMR 降序重排种子"
+            : "已按 MMR 升序重排种子",
+      );
     } catch (e) {
-      toast.error("随机微调失败: " + e.message);
+      toast.error("保存种子排序失败: " + e.message);
+    }
+  }
+
+  function registeredLabel(iso) {
+    const at = new Date(iso ?? "");
+    return Number.isNaN(at.getTime()) ? null : formatInZone(at);
+  }
+
+  // Pointer-driven sorting. The HTML5 drag ghost cannot be confined to the list and
+  // hangs below the cursor, so the row itself follows the pointer with a transform
+  // while its neighbours slide aside; the order is written on release.
+  let dragIndex = $state(null);
+  let dragOffset = $state(0);
+  let dragTarget = $state(null);
+  let dragRowHeight = 60;
+  let dragPointerStart = 0;
+  // While the final order is applied the rows must snap, not glide: animating from the
+  // dragged offsets to zero made everything visibly move a second time on release.
+  let seedSettling = $state(false);
+
+  function seedPointerDown(event, index) {
+    if (event.button !== 0) return;
+    if (!userState.qqGroup || !userState.id) {
+      toast.error("此操作需要先验证 QQ 群号与选手 ID。");
+      document.getElementById("header-profile-button")?.click();
+      return;
+    }
+    const row = event.currentTarget;
+    dragIndex = index;
+    dragOffset = 0;
+    dragTarget = index;
+    dragPointerStart = event.clientY;
+    dragRowHeight = (row.offsetHeight || 56) + 6;
+    row.setPointerCapture?.(event.pointerId);
+  }
+
+  function seedPointerMove(event) {
+    if (dragIndex == null) return;
+    dragOffset = event.clientY - dragPointerStart;
+    const steps = Math.round(dragOffset / dragRowHeight);
+    dragTarget = Math.max(0, Math.min(seedOrder.length - 1, dragIndex + steps));
+  }
+
+  function seedRowShift(index) {
+    if (dragIndex == null || dragTarget == null || index === dragIndex) return 0;
+    if (dragIndex < dragTarget && index > dragIndex && index <= dragTarget) return -dragRowHeight;
+    if (dragIndex > dragTarget && index >= dragTarget && index < dragIndex) return dragRowHeight;
+    return 0;
+  }
+
+  async function seedPointerUp() {
+    if (dragIndex == null) return;
+    const from = dragIndex;
+    const to = dragTarget;
+    if (from === to || to == null) {
+      dragIndex = null;
+      dragTarget = null;
+      dragOffset = 0;
+      return;
+    }
+    const next = [...seedOrder];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    // FLIP: remember where every row sat on screen, reorder for real, then put each row
+    // back where it was and let it glide to its new place. Snapping instead is what made
+    // the list look like it moved a second time.
+    // Measure while the drag transforms are still applied, otherwise the frame the
+    // browser has not painted yet is measured and everything jitters by one row.
+    const rowsBefore = [...document.querySelectorAll('[data-seed-pid]')];
+    const topBefore = new Map(
+      rowsBefore.map((element) => [element.dataset.seedPid, Math.round(element.getBoundingClientRect().top)]),
+    );
+    seedSettling = true;
+    dragIndex = null;
+    dragTarget = null;
+    dragOffset = 0;
+    seedOrder = next;
+    await tick();
+    const settlingRows = [];
+    for (const element of document.querySelectorAll('[data-seed-pid]')) {
+      // Integer translate only: fractional offsets make the text render blurry.
+      const delta = Math.round((topBefore.get(element.dataset.seedPid) ?? 0) - element.getBoundingClientRect().top);
+      if (!delta) continue;
+      element.style.transition = 'none';
+      element.style.transform = `translateY(${delta}px)`;
+      settlingRows.push(element);
+    }
+    if (!settlingRows.length) {
+      seedSettling = false;
+      await persistSeedOrder();
+      return;
+    }
+    requestAnimationFrame(() => {
+      for (const element of settlingRows) {
+        element.style.transition = 'transform 180ms ease-out';
+        element.style.transform = 'translateY(0px)';
+      }
+      seedSettling = false;
+    });
+    await persistSeedOrder();
+  }
+
+  /** Bracket drag: swap two players outright (the list drag inserts instead). */
+  async function swapSeedsById(a, b) {
+    const from = seedOrder.indexOf(a);
+    const to = seedOrder.indexOf(b);
+    if (from < 0 || to < 0 || from === to) return;
+    if (!userState.qqGroup || !userState.id) {
+      toast.error("此操作需要先验证 QQ 群号与选手 ID。");
+      document.getElementById("header-profile-button")?.click();
+      return;
+    }
+    if (["in_progress", "completed"].includes(tournament.status)) {
+      toast.error("已经开赛，不能再换签");
+      return;
+    }
+    const next = [...seedOrder];
+    [next[from], next[to]] = [next[to], next[from]];
+    seedOrder = next;
+    try {
+      await API.setSeeds(tid, seedOrder);
+      await load();
+      await refreshSeedQuality();
+      toast.success("已换位");
+    } catch (e) {
+      toast.error("换位失败: " + e.message);
+    }
+  }
+
+  async function persistSeedOrder() {
+    try {
+      await API.setSeeds(tid, seedOrder);
+      await load();
+      await refreshSeedQuality();
+    } catch (e) {
+      toast.error("保存种子排序失败: " + e.message);
+    }
+  }
+
+  /** Kept for callers that still move one place at a time (arrow buttons). */
+  async function moveSeedTo(from, to) {
+    if (from == null || to == null || from === to) return;
+    if (!userState.qqGroup || !userState.id) {
+      toast.error("此操作需要先验证 QQ 群号与选手 ID。");
+      document.getElementById("header-profile-button")?.click();
+      return;
+    }
+    const next = [...seedOrder];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    seedOrder = next;
+    try {
+      await API.setSeeds(tid, seedOrder);
+      await load();
+    } catch (e) {
+      toast.error("保存种子排序失败: " + e.message);
     }
   }
 
@@ -2274,96 +2623,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     displayRounds[0]?.matches?.length || 0,
   );
 
-  let bracketSpecs = $derived.by(() => {
-    const count = displayFirstRoundCount;
-    if (count >= 8) {
-      // 16 players or more
-      return {
-        H: 64,
-        g: 12,
-        G: 24,
-        cardWidth: "w-40",
-        colGap: "gap-6",
-        slotOffset: 16,
-        connMid: 12,
-        connWidth: 12,
-        connGap: 24,
-      };
-    } else {
-      // 8 players or fewer
-      return {
-        H: 64,
-        g: 20,
-        G: 40,
-        cardWidth: "w-40",
-        colGap: "gap-8",
-        slotOffset: 16,
-        connMid: 16,
-        connWidth: 16,
-        connGap: 32,
-      };
-    }
-  });
-
-  let matchPositions = $derived.by(() => {
-    const rs = displayRounds;
-    if (!rs.length)
-      return { positions: {}, centers: {}, totalHeight: 600 };
-
-    const H = bracketSpecs.H; // Card height
-    const g = bracketSpecs.g; // Intra-pair gap
-    const G = bracketSpecs.G; // Inter-pair gap
-
-    const positions = {}; // map of matchId -> { top, height }
-    const centers = {}; // map of matchId -> center px
-
-    const localMaxRound = Math.max(...rs.map((r) => r.round));
-    const firstRound = rs.find((r) => r.round === localMaxRound);
-    if (!firstRound) return { positions: {}, centers: {}, totalHeight: 600 };
-
-    const firstRoundMatches = firstRound.matches;
-    firstRoundMatches.forEach((m, idx) => {
-      const pairIdx = Math.floor(idx / 2);
-      const isEven = idx % 2 === 0;
-      const top = isEven
-        ? pairIdx * (2 * H + g + G)
-        : pairIdx * (2 * H + g + G) + H + g;
-
-      positions[m.id] = { top, height: H };
-      centers[m.id] = top + H / 2;
-    });
-
-    for (let rNum = localMaxRound - 1; rNum >= 1; rNum--) {
-      const roundData = rs.find((r) => r.round === rNum);
-      const prevRoundData = rs.find((r) => r.round === rNum + 1);
-      if (!roundData || !prevRoundData) continue;
-
-      roundData.matches.forEach((m, idx) => {
-        const parent1 = prevRoundData.matches[idx * 2];
-        const parent2 = prevRoundData.matches[idx * 2 + 1];
-
-        let center = 0;
-        if (parent1 && parent2) {
-          center = (centers[parent1.id] + centers[parent2.id]) / 2;
-        } else if (parent1) {
-          center = centers[parent1.id];
-        } else {
-          center = idx * 300 + 150;
-        }
-
-        const top = center - H / 2;
-        positions[m.id] = { top, height: H };
-        centers[m.id] = center;
-      });
-    }
-
-    const totalHeight =
-      firstRoundMatches.length > 0
-        ? Math.ceil(firstRoundMatches.length / 2) * (2 * H + g + G) - G
-        : 600;
-
-    return { positions, centers, totalHeight };
-  });
+  // Geometry lives in $lib/bracket-layout.js so the predicted-bracket preview
+  // in the draw dialog lines up with this bracket exactly.
+  let bracketSpecs = $derived(bracketSpecsFor(displayFirstRoundCount));
+  let matchPositions = $derived(bracketPositions(displayRounds, bracketSpecs));
 
   let adjustedTotalHeight = $derived.by(() => {
     let base = matchPositions.totalHeight;
@@ -2679,6 +2942,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               直播设置（对局 / 大屏 / 源链接）
             </Accordion.Trigger>
             <Accordion.Content class="pt-2 pb-0">
+        {#if canManage}
         <div class="space-y-2">
           <span class="font-semibold text-muted-foreground block">当前直播对局:</span>
           {#if tournament?.matches?.length > 0}
@@ -2737,7 +3001,9 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             <p class="text-muted-foreground text-[11px]">暂无对局，请先生成 Bracket</p>
           {/if}
         </div>
+        {/if}
 
+        {#if canManage}
         <div class="border-t border-border/40 pt-3 space-y-3">
           <span class="font-semibold text-muted-foreground block">直播大屏控制 (Overlay Control):</span>
           <div class="flex flex-col gap-2.5 bg-primary/5 p-3 rounded-xl border border-primary/20">
@@ -2791,6 +3057,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             {/if}
           </div>
         </div>
+        {/if}
 
         <div class="border-t border-border/40 pt-3 space-y-3">
           <span class="font-semibold text-muted-foreground block">OBS 浏览器源链接:</span>
@@ -2995,6 +3262,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               <UploadCloudIcon class="w-3.5 h-3.5" />
               <span>批量导入录像</span>
             </label>
+            {#if canManage}
             <Button
               variant="outline"
               size="sm"
@@ -3005,6 +3273,8 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               <RefreshCwIcon class="w-3.5 h-3.5 {reparsing ? 'animate-spin' : ''}" />
               <span>{reparsing ? '解析中...' : '重新解析录像'}</span>
             </Button>
+            {/if}
+            {#if canManage}
             <Button
               variant="outline"
               size="sm"
@@ -3017,6 +3287,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               <LinkIcon class="w-3.5 h-3.5" />
               <span>账号关联</span>
             </Button>
+            {/if}
           </div>
         {/if}
       </Card.Header>
@@ -3459,7 +3730,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             >
               {tournament.name}
             </h1>
-            {#if userState.id}
+            {#if userState.id && canManage}
               <button
                 type="button"
                 onclick={startTitleEdit}
@@ -3511,6 +3782,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       </div>
 
       <!-- Admin Status Stepper Controls -->
+      {#if canManage}
       <div class="flex items-center gap-2 flex-wrap">
         {#if tournament.status === "voting"}
           <Button
@@ -3581,6 +3853,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           </Button>
         {/if}
       </div>
+      {/if}
     </div>
 
     <!-- Phase Stepper Graphic -->
@@ -3882,7 +4155,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           </Card.Root>
 
           <!-- Seeding Panel -->
-          {#if (tournament.players?.length || 0) >= 2}
+          {#if canManage && (tournament.players?.length || 0) >= 2}
             <Card.Root class="border-border bg-card/40">
               <Card.Header class="p-6">
                 <div>
@@ -3893,19 +4166,28 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                     种子排序配置
                   </Card.Title>
                   <Card.Description class="text-xs">
-                    {tournament.loser_advances
-                      ? "败者晋级：按天梯 MMR 从低到高排序，MMR 最低者为种子 1 并优先轮空。"
-                      : "胜者晋级：按天梯 MMR 从高到低排序，MMR 最高者为种子 1 并优先轮空。"}
-                    手动调整或随机微调后会切换为手动模式。
+                    自动模式：有人报名或取消报名时按评分择优抽签排阵，种子 1 优先轮空；同一份名单抽出的结果固定，人数变了才会重算。未定级选手按基准 3000 分参与抽签。「自动优化」立即按当前名单重抽一次并保持自动模式；手动调整、手动排序或采用某份候选签会切换为手动模式。
                   </Card.Description>
                   <div class="mt-2">
                     <Badge variant="outline" class="text-[11px] px-1.5 py-0 uppercase tracking-wider
                       {tournament.seed_mode === 'manual'
                         ? 'border-amber-500/30 bg-amber-500/10 text-amber-500'
                         : 'border-primary/30 bg-primary/10 text-primary'}">
-                      {tournament.seed_mode === 'manual' ? '手动模式' : '自动按天梯排序'}
+                      {tournament.seed_mode === 'manual' ? '手动模式' : '自动抽签'}
                     </Badge>
                   </div>
+                  {#if seedQualityLine}
+                    <div
+                      class={cn(
+                        "mt-1.5 font-mono text-[11px]",
+                        seedQualityLine.warn
+                          ? "text-primary"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {seedQualityLine.text}
+                    </div>
+                  {/if}
                 </div>
               </Card.Header>
               <Card.Content class="p-6 pt-0 space-y-4">
@@ -3913,43 +4195,85 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                   <Button
                     variant="outline"
                     size="sm"
-                    onclick={autoSeed}
-                    class="h-7 text-[11px] cursor-pointer gap-1"
+                    onclick={autoOptimize}
+                    class="cursor-pointer text-[11px]"
                   >
-                    <RefreshCwIcon class="w-3 h-3" />
-                    按天梯分重排
+                    <RefreshCwIcon data-icon="inline-start" />
+                    自动优化
                   </Button>
                   <Button
                     variant="outline"
                     size="sm"
-                    onclick={randomizeSeed}
-                    class="h-7 text-[11px] cursor-pointer gap-1"
+                    onclick={() => sortSeeds("registered")}
+                    class="cursor-pointer text-[11px]"
                   >
-                    <ShuffleIcon class="w-3 h-3" />
-                    随机微调
+                    报名时间
                   </Button>
-                  <span class="text-[11px] text-muted-foreground">
-                    随机只打乱 MMR 相近的选手，前 2 / 后 2 名不动
-                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onclick={() => sortSeeds("mmr-desc")}
+                    class="cursor-pointer text-[11px]"
+                  >
+                    MMR 降序
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onclick={() => sortSeeds("mmr-asc")}
+                    class="cursor-pointer text-[11px]"
+                  >
+                    MMR 升序
+                  </Button>
+                  {#if !["in_progress", "completed"].includes(tournament.status)}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onclick={openDrawDialog}
+                      class="cursor-pointer text-[11px]"
+                    >
+                      <ShuffleIcon data-icon="inline-start" />
+                      随机抽签
+                    </Button>
+                    <span class="text-[11px] text-muted-foreground">
+                      按决赛优先的评分从一批随机签里择优，你选用其中一份
+                    </span>
+                  {/if}
                 </div>
-                <div class="space-y-1.5 max-h-75 overflow-y-auto pr-1">
-                  {#each seedOrder as pid, idx}
+                <div class="flex max-h-75 flex-col gap-1.5 overflow-y-auto pr-1">
+                  {#each seedOrder as pid, idx (pid)}
                     {@const p = tournament.players?.find((x) => x.id === pid)}
                     <div
-                      class="flex items-center gap-3 bg-background/50 border border-border rounded-xl px-4 py-2 text-xs"
+                      class="flex items-center gap-3 rounded-xl border border-border bg-background/50 px-4 py-2 text-xs {dragIndex === idx
+                        ? 'relative z-20 cursor-grabbing border-primary/60 bg-card shadow-lg'
+                        : (seedSettling ? '' : 'transition-transform duration-150 ease-out')}"
+                      style={dragIndex === idx
+                        ? `transform: translateY(${dragOffset}px)`
+                        : `transform: translateY(${seedRowShift(idx)}px)`}
+                      role="button"
+                      tabindex="0"
+                      data-seed-pid={pid}
+                      title="上下拖动可换位"
+                      onpointerdown={(event) => seedPointerDown(event, idx)}
+                      onpointermove={seedPointerMove}
+                      onpointerup={seedPointerUp}
+                      onpointercancel={seedPointerUp}
                     >
-                      <span class="text-amber-500 font-bold w-6"
-                        >#{idx + 1}</span
-                      >
+                      <span class="w-6 font-bold text-primary">#{idx + 1}</span>
                       <div class="flex-1 min-w-0">
                         <div class="font-semibold truncate">{playerName(pid)}</div>
-                        <div class="flex items-center gap-1.5 mt-0.5">
+                        <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <TierBadge tier={p?.ladder_tier} className="text-[11px]" />
-                          <span class="text-[11px] font-mono text-muted-foreground">
+                          <span class="whitespace-nowrap font-mono text-[11px] text-muted-foreground">
                             {p?.ladder_mmr ?? 3000} MMR · {p?.ladder_games ?? 0} 场
                           </span>
                           {#if p?.ladder_active === false}
-                            <span class="text-[11px] text-amber-500/80">不活跃</span>
+                            <span class="whitespace-nowrap text-[11px] text-amber-500/80">不活跃</span>
+                          {/if}
+                          {#if registeredLabel(p?.registered_at)}
+                            <span class="whitespace-nowrap text-[11px] text-muted-foreground"
+                              >报名 {registeredLabel(p?.registered_at)}</span
+                            >
                           {/if}
                         </div>
                       </div>
@@ -4902,6 +5226,176 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>
+
+{#snippet drawCard(candidate, label, adoptable)}
+  <div class="flex flex-col gap-3 rounded-xl border border-border bg-background/50 p-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-baseline gap-2">
+        <span class="text-[11px] text-muted-foreground">{label}</span>
+        <span class="font-mono text-base font-bold text-primary"
+          >{(candidate.score ?? 0).toFixed(1)}</span
+        >
+        <span class="text-[11px] text-muted-foreground">分</span>
+      </div>
+      {#if adoptable}
+        <Button
+          size="sm"
+          onclick={() => adoptCandidate(candidate)}
+          disabled={adoptingSeed}
+          class="cursor-pointer text-[11px] font-bold"
+        >
+          采用这份签
+        </Button>
+      {:else}
+        <span class="text-[11px] font-bold text-muted-foreground">正在使用</span>
+      {/if}
+    </div>
+
+    <div class="text-[11px] font-mono text-muted-foreground">
+      决赛 {gapLabel(candidate?.final?.expectedGap)}（悬殊 {Math.round(
+        (candidate?.final?.blowoutProb ?? 0) * 100,
+      )}%）· 半决赛 {gapLabel(candidate?.semifinal?.expectedGap)} · 首轮 {gapLabel(
+        candidate?.rounds?.[0]?.expectedGap,
+      )}
+    </div>
+
+    {#if finalPairingLine(candidate.finalPairing)}
+      <div class="text-[11px] text-muted-foreground">
+        {finalPairingLine(candidate.finalPairing)}
+      </div>
+    {/if}
+
+    {#if candidate.bracket?.length}
+      <div class="text-[11px] text-muted-foreground">
+        <span class="font-bold text-foreground/80">预测预览 · 不写入赛程</span>
+      </div>
+      <div class="overflow-x-auto">
+        <BracketPreview
+          bracket={candidate.bracket}
+          seedOrder={candidate.seedOrder || []}
+          players={tournament.players || []}
+          editable={!adoptable}
+          onswap={swapSeedsById}
+          dense
+        />
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#if canManage}
+  <!-- Random draw: scored shuffles, candidates ranked by final-first bracket balance -->
+  <Dialog.Root bind:open={showDrawDialog}>
+    <Dialog.Content
+      class="w-[96vw] sm:max-w-[1680px] h-[92vh] max-h-[92vh] overflow-y-auto bg-card border border-border p-5 flex flex-col gap-3"
+    >
+      <Dialog.Header>
+        <Dialog.Title
+          class="text-lg font-bold tracking-tight text-foreground flex items-center gap-2"
+        >
+          <ShuffleIcon class="w-5 h-5 text-primary" />
+          随机抽签（评分择优）
+        </Dialog.Title>
+        <Dialog.Description class="text-xs text-muted-foreground">
+          从 {drawResult?.attempts ?? DRAW_ATTEMPTS} 份随机签里按评分留前 {DRAW_KEEP} 份。
+        </Dialog.Description>
+      </Dialog.Header>
+
+      {#if drawResult?.auto}
+        <div class="text-xs text-muted-foreground">
+          按天梯标准排序的评分
+          <span class="font-mono font-bold text-foreground"
+            >{(drawResult.auto.score ?? 0).toFixed(1)}</span
+          >
+        </div>
+      {/if}
+
+      {#if drawResult?.current?.bracket?.length}
+        {@render drawCard(drawResult.current, "当前签", false)}
+      {/if}
+
+      {#if drawLoading}
+        <div class="py-10 text-center text-xs text-muted-foreground">
+          正在抽取并评分…
+        </div>
+      {:else if !(drawResult?.candidates?.length > 0)}
+        <div class="py-10 text-center text-xs text-muted-foreground">
+          没有可用的候选签，请点「重新抽签」重试。
+        </div>
+      {:else}
+        <div class="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+          {#each drawResult.candidates as candidate, index}
+            {@render drawCard(candidate, `#${index + 1}`, true)}
+          {/each}
+        </div>
+      {/if}
+
+      {#if drawVersions.length}
+        <div class="mt-3 rounded-lg border border-border/60">
+          <div class="flex items-center justify-between border-b border-border/40 px-3 py-2">
+            <span class="text-[11px] font-bold text-muted-foreground">历次抽签（可回头采纳）</span>
+            <span class="text-[11px] text-muted-foreground/60">{drawVersions.length} 条</span>
+          </div>
+          <div class="max-h-[46vh] overflow-y-auto">
+            {#each drawVersions as version}
+              <div class="border-t border-border/30 px-3 py-2">
+                <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <span class="font-mono text-muted-foreground">#{version.id}</span>
+                  <span class="text-muted-foreground">{new Date(version.created_at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span class="font-mono">分 {version.score == null ? '—' : Number(version.score).toFixed(1)}</span>
+                  <span class="font-mono {Number(version.repeats) > 0 ? 'text-amber-500' : 'text-muted-foreground'}"
+                    >重复 {version.repeats ?? '—'}</span
+                  >
+                  {#if version.adopted}
+                    <span class="text-emerald-500">已采纳</span>
+                  {:else}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      class="h-6 px-2 text-[11px]"
+                      disabled={adoptingVersion === version.id}
+                      onclick={() => adoptVersion(version)}
+                      >{adoptingVersion === version.id ? '采纳中…' : '采纳'}</Button
+                    >
+                  {/if}
+                </div>
+                {#if version.bracket?.length}
+                  <div class="mt-1.5 rounded-md border border-border/40 bg-background/40 p-1">
+                    <BracketPreview
+                      bracket={version.bracket}
+                      seedOrder={version.seed_order}
+                      players={tournament.players}
+                      dense
+                    />
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
+      <Dialog.Footer class="flex flex-col sm:flex-row gap-2 mt-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onclick={() => (showDrawDialog = false)}
+          class="w-full sm:w-auto text-xs"
+        >
+          关闭
+        </Button>
+        <Button
+          size="sm"
+          onclick={runDraw}
+          disabled={drawLoading}
+          class="w-full sm:w-auto text-xs font-bold gap-1"
+        >
+          <ShuffleIcon data-icon="inline-start" />
+          {drawLoading ? "抽签中…" : "重新抽签"}
+        </Button>
+      </Dialog.Footer>
+    </Dialog.Content>
+  </Dialog.Root>
+{/if}
 
 <!-- Match Replay Details Dialog -->
 <Dialog.Root bind:open={showMatchDetailsDialog}>

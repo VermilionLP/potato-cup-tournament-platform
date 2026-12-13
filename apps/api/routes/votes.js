@@ -34,7 +34,7 @@ export default async function votesRoutes(fastify) {
       await playerRepo.upsert(player_id, 'cn', '', '', '{}', lastIp);
     } else {
       if (requesterId === player_id) {
-        await fastify.db.query('UPDATE axsuck.players SET last_ip = $1, last_seen_at = NOW() WHERE id = $2', [req.ip, player_id]);
+        await fastify.playerRepo.setLastIp(player_id, req.ip);
       }
     }
     const result = await repo.upsert(req.params.id, player_id, proposed_time);
@@ -85,7 +85,7 @@ export default async function votesRoutes(fastify) {
       await playerRepo.upsert(player_id, 'cn', '', '', '{}', lastIp);
     } else {
       if (requesterId === player_id) {
-        await fastify.db.query('UPDATE axsuck.players SET last_ip = $1, last_seen_at = NOW() WHERE id = $2', [req.ip, player_id]);
+        await fastify.playerRepo.setLastIp(player_id, req.ip);
       }
     }
     const result = await customRepo.upsert(req.params.id, player_id, topic, value);

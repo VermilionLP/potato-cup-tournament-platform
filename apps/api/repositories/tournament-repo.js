@@ -87,6 +87,7 @@ export function TournamentRepo(db) {
         COALESCE(NULLIF(tp.team, ''), p.team, '') AS team, 
         COALESCE(NULLIF(tp.link, ''), p.link, '') AS link, 
         p.bnet_ids,
+        p.main_race,
         tp.seed, 
         tp.registered_at
       FROM axsuck.tournament_players tp
@@ -285,5 +286,57 @@ export function TournamentRepo(db) {
     return getById(id);
   }
 
-  return { list, getById, create, rename, updateStatus, updateOverlayState, getPlayers, addPlayer, autoRegisterVoters, removePlayer, setSeeds, getMatches, getVotes, getCustomVotes };
+  /** Every replay attached to one of these matches (races come from them). */
+  async function replaysForMatches(matchIds) {
+    if (!Array.isArray(matchIds) || matchIds.length === 0) return [];
+    const res = await db.query(
+      'SELECT * FROM axsuck.match_replays WHERE match_id = ANY($1::int[])',
+      [matchIds]
+    );
+    return res.rows;
+  }
+
+  /** Events with a scheduled time, oldest first - what the calendar feed needs. */
+  async function scheduledUpcoming() {
+    const res = await db.query(`
+      SELECT id, name, scheduled_time
+      FROM axsuck.tournaments
+      WHERE status <> 'completed' AND scheduled_time <> ''
+      ORDER BY created_at ASC
+    `);
+    return res.rows;
+  }
+
+  async function setActiveMatch(tournamentId, matchId) {
+    await db.query('UPDATE axsuck.tournaments SET active_match_id = $1 WHERE id = $2', [
+      matchId || null,
+      tournamentId,
+    ]);
+  }
+
+  async function exists(id) {
+    const res = await db.query('SELECT id FROM axsuck.tournaments WHERE id = $1', [id]);
+    return res.rowCount > 0;
+  }
+
+  return {
+    list,
+    exists,
+    replaysForMatches,
+    scheduledUpcoming,
+    setActiveMatch,
+    getById,
+    create,
+    rename,
+    updateStatus,
+    updateOverlayState,
+    getPlayers,
+    addPlayer,
+    autoRegisterVoters,
+    removePlayer,
+    setSeeds,
+    getMatches,
+    getVotes,
+    getCustomVotes,
+  };
 }

@@ -109,7 +109,7 @@ test("percentile tiers follow the LotV league distribution", () => {
   assert.equal(small[small.length - 1].tier.group, "bronze");
 });
 
-test("sortForSeeds puts rated players first by MMR, unrated last by registration", () => {
+test("sortForSeeds orders everyone by MMR, counting unrated at base MMR", () => {
   const players = [
     { id: "u2", rating: 3000, games: 0, registered_at: "2026-01-02" },
     { id: "low", rating: 2900, games: 5, last_game_at: "2026-01-01" },
@@ -119,11 +119,11 @@ test("sortForSeeds puts rated players first by MMR, unrated last by registration
   ];
   assert.deepEqual(
     sortForSeeds(players).map((p) => p.id),
-    ["high", "tie", "low", "u1", "u2"]
+    ["high", "u1", "u2", "tie", "low"]
   );
 });
 
-test("sortForSeeds inverts the rated order for loser-advances brackets", () => {
+test("sortForSeeds inverts the whole order for loser-advances brackets", () => {
   const players = [
     { id: "high", rating: 3200, games: 5, last_game_at: "2026-01-01" },
     { id: "mid", rating: 3000, games: 5, last_game_at: "2026-01-01" },
@@ -132,7 +132,19 @@ test("sortForSeeds inverts the rated order for loser-advances brackets", () => {
   ];
   assert.deepEqual(
     sortForSeeds(players, { descending: false }).map((p) => p.id),
-    ["low", "mid", "high", "u1"]
+    ["low", "mid", "u1", "high"]
+  );
+});
+
+test("sortForSeeds counts a missing rating as base MMR", () => {
+  const players = [
+    { id: "unspecified", games: 0 },
+    { id: "above", rating: 3010, games: 5, last_game_at: "2026-01-01" },
+    { id: "below", rating: 2900, games: 5, last_game_at: "2026-01-01" },
+  ];
+  assert.deepEqual(
+    sortForSeeds(players).map((p) => p.id),
+    ["above", "unspecified", "below"]
   );
 });
 
@@ -172,17 +184,21 @@ test("randomizeSeedOrder is a permutation that keeps guards and rating bands", (
     [...result.map((p) => p.id)].sort(),
     [...players.map((p) => p.id)].sort()
   );
-  // Guards: top 2 and bottom 2 stay put (the unrated pair is at the bottom).
+  // Guards: top 2 and bottom 2 stay put.
   assert.deepEqual(result.slice(0, 2).map((p) => p.id), ["a", "b"]);
-  assert.deepEqual(result.slice(-2).map((p) => p.id), ["u1", "u2"]);
+  assert.deepEqual(result.slice(-2).map((p) => p.id), ["i", "j"]);
   // The d/e/f band (positions 3..5) may shuffle, but must stay that band.
   assert.deepEqual(
     new Set(result.slice(3, 6).map((p) => p.id)),
     new Set(["d", "e", "f"])
   );
-  // Unrated players never move ahead of rated players.
-  const firstUnrated = result.findIndex((p) => p.games === 0);
-  assert.equal(firstUnrated, 10);
+  // The 3000 cluster keeps the unrated pair (positions 6..9): they are seeded at
+  // base MMR, so they trade places with the 3000-rated player instead of sitting
+  // at the bottom of the list.
+  assert.deepEqual(
+    new Set(result.slice(6, 10).map((p) => p.id)),
+    new Set(["g", "u1", "u2", "h"])
+  );
 });
 
 test("randomizeSeedOrder can shuffle an all-unrated field between the guards", () => {

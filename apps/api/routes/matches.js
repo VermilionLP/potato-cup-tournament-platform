@@ -1,13 +1,23 @@
 import { MatchRepo } from '../repositories/match-repo.js';
+import { withTransaction } from '../lib/transaction.js';
 
 export default async function matchesRoutes(fastify) {
   const repo = MatchRepo(fastify.db);
 
-  fastify.post('/tournaments/:id/matches/:matchId/result', async (req) => {
+  fastify.post('/tournaments/:id/matches/:matchId/result', {
+    schema: {
+      body: {
+        type: 'object',
+        required: ['score1', 'score2'],
+        properties: {
+          score1: { type: 'integer', minimum: 0, maximum: 99 },
+          score2: { type: 'integer', minimum: 0, maximum: 99 },
+        },
+        additionalProperties: false,
+      },
+    },
+  }, async (req) => {
     const { score1, score2 } = req.body;
-    if (score1 == null || score2 == null) {
-      throw fastify.httpErrors.badRequest('score1 and score2 are required');
-    }
     const match = await repo.getById(parseInt(req.params.matchId));
     if (!match) throw fastify.httpErrors.notFound('Match not found');
 
@@ -27,10 +37,7 @@ export default async function matchesRoutes(fastify) {
     const match = await repo.getById(parseInt(req.params.matchId));
     if (!match) throw fastify.httpErrors.notFound('Match not found');
 
-    await fastify.db.query(`
-      UPDATE axsuck.matches SET status = 'walkover', winner_id = $1, score1 = 0, score2 = 0, completed_at = NOW()
-      WHERE id = $2
-    `, [winner_id, match.id]);
+    await repo.markWalkover(match.id, winner_id);
 
     const updated = await repo.getById(match.id);
     const advanced = await repo.advanceWinner(req.params.id, match.id);
@@ -90,9 +97,9 @@ export default async function matchesRoutes(fastify) {
     const match = await repo.getById(matchId);
     if (!match) throw fastify.httpErrors.notFound('Match not found');
 
-    const client = await fastify.db.connect();
-    try {
-      await client.query('BEGIN');
+    // The recursive rollback closes over this client, so it runs inside the same
+    // transaction without any change to its own logic.
+    await withTransaction(fastify.db, async (client) => {
 
       async function recursiveRollback(mId) {
         const mRes = await client.query('SELECT * FROM axsuck.matches WHERE id = $1', [mId]);
@@ -128,13 +135,7 @@ export default async function matchesRoutes(fastify) {
       }
 
       await recursiveRollback(matchId);
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
 
     // Trigger real-time broadcast
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'match_rolled_back', matchId });

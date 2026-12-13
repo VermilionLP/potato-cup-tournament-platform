@@ -11,7 +11,13 @@ function makeDb({ games, players, registrations, tournament = { id: "t1", loser_
     if (text.startsWith("SELECT") && text.includes("FROM axsuck.matches m")) {
       return { rows: games };
     }
-    if (text.startsWith("SELECT id, flag, team FROM axsuck.players")) {
+    if (text.startsWith("SELECT player_id, overall_rating")) {
+      return { rows: [], rowCount: 0 };
+    }
+    if (text.startsWith("SELECT codemeta") || text.startsWith("SELECT computed_at")) {
+      return { rows: [], rowCount: 0 };
+    }
+    if (text.startsWith("SELECT id, flag, team, main_race FROM axsuck.players")) {
       return { rows: players };
     }
     if (text.startsWith("SELECT") && text.includes("FROM axsuck.match_replays r")) {
@@ -142,25 +148,26 @@ test("player detail reports whether the player is still active", async () => {
   assert.equal(stale.active, false);
 });
 
-test("suggestSeeds puts rated players first, unrated last", async () => {
+test("suggestSeeds seats unrated players at base MMR instead of last", async () => {
   const { db } = makeDb({ games, players, registrations });
   const order = await LadderRepo(db).suggestSeeds("t1");
-  assert.deepEqual(order.map((p) => p.id), ["p1", "p2", "p3", "p4"]);
+  // p4 never played a game (BASE_MMR 3000) and now sits between p2 (3008) and p3 (2820).
+  assert.deepEqual(order.map((p) => p.id), ["p1", "p2", "p4", "p3"]);
   assert.equal(order[0].seed, 1);
   assert.equal(order[3].seed, 4);
-  assert.equal(order[3].games, 0);
-  assert.equal(order[3].tier.name, "未定级");
+  assert.equal(order[2].games, 0);
+  assert.equal(order[2].tier.name, "未定级");
 });
 
 test("autoSeeds writes 1..N seeds and switches the tournament to auto", async () => {
   const { db, seedWrites, modeWrites } = makeDb({ games, players, registrations });
   const order = await LadderRepo(db).autoSeeds("t1");
-  assert.deepEqual(order.map((p) => p.id), ["p1", "p2", "p3", "p4"]);
+  assert.deepEqual(order.map((p) => p.id), ["p1", "p2", "p4", "p3"]);
   assert.deepEqual(seedWrites, [
     [1, "t1", "p1"],
     [2, "t1", "p2"],
-    [3, "t1", "p3"],
-    [4, "t1", "p4"],
+    [3, "t1", "p4"],
+    [4, "t1", "p3"],
   ]);
   assert.deepEqual(modeWrites, [["auto", "t1"]]);
 });
@@ -173,7 +180,41 @@ test("suggestSeeds gives the lowest MMR the top seed in loser-advances tournamen
     tournament: { id: "t1", loser_advances: 1 },
   });
   const order = await LadderRepo(db).suggestSeeds("t1");
-  assert.deepEqual(order.map((p) => p.id), ["p3", "p2", "p1", "p4"]);
+  assert.deepEqual(order.map((p) => p.id), ["p3", "p4", "p2", "p1"]);
   assert.equal(order[0].seed, 1);
   assert.equal(order[3].seed, 4);
+});
+test("drawSeeds is deterministic for one entry list and seats everyone", async () => {
+  const first = makeDb({ games, players, registrations });
+  const one = await LadderRepo(first.db).drawSeeds("t1");
+  const second = makeDb({ games, players, registrations });
+  const two = await LadderRepo(second.db).drawSeeds("t1");
+  assert.equal(one.length, registrations.length);
+  assert.deepEqual(
+    one.map((p) => p.id),
+    two.map((p) => p.id)
+  );
+  assert.deepEqual([...one.map((p) => p.id)].sort(), registrations.map((r) => r.id).sort());
+  // Seeds are written 1..N and the mode stays automatic.
+  assert.deepEqual(first.seedWrites.map((params) => params[0]), [1, 2, 3, 4]);
+  assert.deepEqual(first.modeWrites.at(-1), ["auto", "t1"]);
+});
+
+test("drawSeeds needs at least two entries", async () => {
+  const { db, seedWrites } = makeDb({
+    games: [],
+    players,
+    registrations: [registrations[1]],
+  });
+  const order = await LadderRepo(db).drawSeeds("t1");
+  assert.deepEqual(order, []);
+  assert.deepEqual(seedWrites, []);
+});
+test("drawSeeds ignores the order the registration rows come back in", async () => {
+  const shuffled = [registrations[2], registrations[0], registrations[3], registrations[1]];
+  const a = makeDb({ games, players, registrations });
+  const b = makeDb({ games, players, registrations: shuffled });
+  const one = await LadderRepo(a.db).drawSeeds("t1");
+  const two = await LadderRepo(b.db).drawSeeds("t1");
+  assert.deepEqual(one.map((p) => p.id), two.map((p) => p.id));
 });

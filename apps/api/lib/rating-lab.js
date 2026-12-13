@@ -8,9 +8,8 @@
 // 3. Best race: each player's highest race rating with a minimum sample.
 
 import { glickoUpdate, inflateRd } from './glicko.js';
-import { MAIN_RACE_OVERRIDES } from './main-races.js';
+import { computeLadder } from './ladder.js';
 
-export { MAIN_RACE_OVERRIDES } from './main-races.js';
 
 export const BT_SCALE = 173.7178;
 export const BT_LAMBDA = 1;
@@ -48,20 +47,34 @@ function countBy(values) {
   return counts;
 }
 
-function inferMainRaces(games, races, overrides = MAIN_RACE_OVERRIDES) {
+/**
+ * Main race from what a player picks when the opponent is strong.
+ *
+ * Counting picks over everything mostly measures who the player happens to be
+ * matched against. A player with a serious race and a fun one picks the serious
+ * one against the top of the field and the fun one against the bottom, which is
+ * visible in the top third of their games: Buqun plays Protoss in 64% of his
+ * games against the strongest third (avg opponent 3240) and Terran in 86% of the
+ * middle third, so Protoss is his main race even though Terran is his most played.
+ *
+ * `ratings` is id -> rating, used only as the opponent-strength yardstick.
+ */
+export const MAIN_RACE_TOP_SHARE = 1 / 3;
+
+export function inferMainRaces(games, races, overrides = {}, ratings = null) {
   const picks = new Map();
   for (const game of games) {
     const byPlayer = races.get(game.id);
+    const opponentOf = { [game.player1_id]: game.player2_id, [game.player2_id]: game.player1_id };
     for (const id of [game.player1_id, game.player2_id]) {
       const race = pickRace(byPlayer?.get(id));
       if (!race) continue;
       if (!picks.has(id)) picks.set(id, []);
-      picks.get(id).push(race);
+      picks.get(id).push({ race, opponent: ratings?.get(opponentOf[id]) ?? null });
     }
   }
-  const main = new Map();
-  for (const [id, values] of picks) {
-    const counts = countBy(values);
+  const plurality = (list) => {
+    const counts = countBy(list.map((pick) => pick.race));
     let best = null;
     let bestCount = -1;
     for (const [race, count] of counts) {
@@ -70,7 +83,18 @@ function inferMainRaces(games, races, overrides = MAIN_RACE_OVERRIDES) {
         bestCount = count;
       }
     }
-    main.set(id, best);
+    return best;
+  };
+  const main = new Map();
+  for (const [id, list] of picks) {
+    const known = list.filter((pick) => pick.opponent != null);
+    if (known.length >= 6) {
+      const ranked = [...known].sort((a, b) => b.opponent - a.opponent);
+      const slice = ranked.slice(0, Math.max(3, Math.ceil(known.length * MAIN_RACE_TOP_SHARE)));
+      main.set(id, plurality(slice));
+      continue;
+    }
+    main.set(id, plurality(list));
   }
   for (const [id, race] of Object.entries(overrides || {})) {
     if (race) main.set(id, race);
@@ -239,11 +263,16 @@ export function computeRatingLab({
   games = [],
   races = new Map(),
   players = new Map(),
-  mainRaceOverrides = MAIN_RACE_OVERRIDES
+  mainRaceOverrides = {}
 } = {}) {
   const labGames = buildGames(games, races);
   const ids = [...new Set(labGames.flatMap((game) => [game.a, game.b]))];
-  const mainRaces = inferMainRaces(games, races, mainRaceOverrides);
+  // Opponent strength for the main-race inference: a plain Elo pass is enough,
+  // it only has to rank opponents, not to be the lab's own number.
+  const strengthYardstick = new Map(
+    computeLadder(games).players.map((player) => [player.id, player.rating]),
+  );
+  const mainRaces = inferMainRaces(games, races, mainRaceOverrides, strengthYardstick);
 
   let ratings = fitBT(labGames, ids);
   const firstWeights = btWeights(labGames, mainRaces, ratings);
