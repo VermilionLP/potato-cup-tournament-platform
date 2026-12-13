@@ -1,5 +1,6 @@
 import { PlayerRepo } from '../repositories/player-repo.js';
 import { bnetEntryKey } from './replays.js';
+import { resolvePlayerId } from '../lib/identity.js';
 
 /**
  * Battle.net account links. Split out of routes/players.js, which had grown past
@@ -10,7 +11,7 @@ export default async function playerAccountsRoutes(fastify) {
   const repo = fastify.playerRepo || PlayerRepo(fastify.db);
 
   fastify.post('/players/:id/accounts', async (req) => {
-    const { id } = req.params;
+    const id = await resolvePlayerId(fastify, req, req.params.id);
     const { accounts } = req.body;
     if (!Array.isArray(accounts) || accounts.length === 0) {
       throw fastify.httpErrors.badRequest('accounts array is required');
@@ -62,7 +63,7 @@ export default async function playerAccountsRoutes(fastify) {
   });
 
   fastify.delete('/players/:id/accounts', async (req) => {
-    const { id } = req.params;
+    const id = await resolvePlayerId(fastify, req, req.params.id);
     const { account_key, name } = req.body || {};
     if (!account_key && !name) throw fastify.httpErrors.badRequest('account_key or name is required');
     const p = await repo.getById(id);

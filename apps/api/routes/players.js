@@ -30,12 +30,14 @@ export default async function playersRoutes(fastify) {
     }));
   });
 
+  // Reads follow renames too: an OBS link or a bookmark can still hold the old name.
   fastify.get('/players/:id', async (req) => {
-    const p = await repo.getById(req.params.id);
+    const id = await followRenames(fastify, req.params.id);
+    const p = await repo.getById(id);
     if (!p) throw fastify.httpErrors.notFound('Player not found');
     return {
       ...p,
-      tournaments: await repo.getTournaments(req.params.id)
+      tournaments: await repo.getTournaments(id),
     };
   });
 
