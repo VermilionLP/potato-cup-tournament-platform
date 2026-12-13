@@ -3478,7 +3478,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               下一场
             </Card.Title>
             <Card.Description class="text-[11px]">
-              {#if canManage}由你指定；其他人只能看。{:else}由管理员指定。{/if}
+              仅组委
             </Card.Description>
           </div>
         </Card.Header>
@@ -3537,7 +3537,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         </Card.Content>
       </Card.Root>
 
-      <Card.Root class="border-border bg-card">
+      <Card.Root class="gap-2 border-border bg-card">
         <Card.Header class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
           <Card.Title class="text-sm font-bold">OBS 画面</Card.Title>
           <Button
@@ -3584,17 +3584,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
               style="width: 1920px; height: 1080px; transform: scale({obsPreviewWidth ? Math.min(1, obsPreviewWidth / 1920) : 0.15});"
             ></iframe>
           </div>
-          <p class="text-[11px] text-muted-foreground">
-            {#if obsPreviewSource === "personal"}
-              {#if userState.id}
-                已绑定你的主播画面；未开播时显示占位。
-              {:else}
-                先在右上角配置 Gamer ID 才能看自己的画面。
-              {/if}
-            {:else}
-              与 OBS 浏览式源同源；点「打开」可看完整大屏。
-            {/if}
-          </p>
         </Card.Content>
       </Card.Root>
     {/if}
