@@ -18,6 +18,7 @@ import { PlayerRepo } from './repositories/player-repo.js';
 import { PushRepo } from './repositories/push-repo.js';
 import { TournamentRepo } from './repositories/tournament-repo.js';
 import { computeRatingLab } from './lib/rating-lab.js';
+import { currentIdForKey } from './lib/identity.js';
 import { MatchRepo } from './repositories/match-repo.js';
 import { ResponseCache } from './lib/response-cache.js';
 import tournamentsRoutes from './routes/tournaments.js';
@@ -122,6 +123,18 @@ await fastify.addHook('onRequest', async (request, reply) => {
       message: 'too many requests, retry in ' + verdict.retryAfterSeconds + 's',
     });
   }
+});
+
+// Every request from a signed-in device can carry the current name back, not just
+// the writes: a page load is enough for a tab to notice that it was renamed. The
+// lookup is a Map hit until an identity write bumps the version.
+await fastify.addHook('onRequest', async (request) => {
+  const keyHeader = request.headers['x-player-key'];
+  if (!keyHeader) return;
+  const believed = request.headers['x-player-id'] ? decodeURIComponent(String(request.headers['x-player-id'])) : null;
+  if (!believed) return;
+  const current = await currentIdForKey(fastify, decodeURIComponent(String(keyHeader)));
+  if (current && current !== believed) request.playerRenamedTo = current;
 });
 
 // A device that still shows an old name gets the current one back on any response,

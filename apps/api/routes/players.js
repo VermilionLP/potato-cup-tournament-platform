@@ -10,7 +10,7 @@ import {
 } from '../lib/podium.js';
 import { normalizeMainRace } from '../lib/main-races.js';
 import { withTransaction } from '../lib/transaction.js';
-import { resolvePlayerId, resolveRequester, followRenames, rememberRename } from '../lib/identity.js';
+import { resolvePlayerId, resolveRequester, followRenames, rememberRename, bumpIdentityVersion } from '../lib/identity.js';
 import { statisticsResponseSchema } from '../lib/schemas/statistics.js';
 import { ResponseCache } from '../lib/response-cache.js';
 
@@ -90,6 +90,7 @@ export default async function playersRoutes(fastify) {
       await client.query('UPDATE axsuck.match_replays SET winner = $2 WHERE winner = $1', [oldId, newId]);
       await client.query('UPDATE axsuck.players SET id = $2 WHERE id = $1', [oldId, newId]);
     });
+    bumpIdentityVersion();
     fastify.tournamentEvents?.emit('update', { type: 'player_id_changed', oldId, newId });
     return repo.getById(newId);
   });
@@ -125,6 +126,7 @@ export default async function playersRoutes(fastify) {
       await client.query('DELETE FROM axsuck.players WHERE id = $1', [id]);
     });
 
+    bumpIdentityVersion();
     const activeTournaments = await repo.activeTournamentIds();
     activeTournaments.forEach(t => {
       fastify.tournamentEvents.emit(`update:${t.id}`, { type: 'player_deleted', id });
@@ -213,6 +215,7 @@ export default async function playersRoutes(fastify) {
 
     });
 
+    bumpIdentityVersion();
     const activeTournaments = await repo.activeTournamentIds();
     activeTournaments.forEach(t => {
       fastify.tournamentEvents.emit(`update:${t.id}`, { type: 'player_merged', oldId, targetId });

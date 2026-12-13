@@ -1,4 +1,31 @@
 /**
+ * key -> current id, valid until something renames/merges/deletes a player.
+ *
+ * A read request has no reason to consult the database for identity, but it still
+ * has to tell a device its name changed. Bumping a version on every identity write
+ * keeps the lookup honest without paying for a query per request.
+ */
+const keyCache = new Map();
+let identityVersion = 0;
+
+export function bumpIdentityVersion() {
+  identityVersion += 1;
+}
+
+export async function currentIdForKey(fastify, playerKey) {
+  const cached = keyCache.get(playerKey);
+  if (cached && cached.version === identityVersion) return cached.id;
+  let id = null;
+  try {
+    const player = await fastify.playerRepo?.byKey?.(playerKey);
+    id = player?.id || null;
+  } catch (_) {
+    id = null;
+  }
+  keyCache.set(playerKey, { id, version: identityVersion });
+  return id;
+}
+/**
  * Resolve which player a write should act on.
  *
  * Two things can be stale on a device: the display name (an organizer renamed the
