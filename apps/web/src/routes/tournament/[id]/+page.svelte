@@ -3537,9 +3537,20 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         </Card.Content>
       </Card.Root>
 
-      <Card.Root class="gap-2 border-border bg-card">
-        <Card.Header class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
-          <Card.Title class="text-sm font-bold">OBS 画面</Card.Title>
+      <div class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <Tabs.Root bind:value={obsPreviewSource}>
+            <Tabs.List
+              class="h-7 gap-0.5 rounded-lg border border-border/70 bg-background/40 p-0.5 group-data-horizontal/tabs:h-7"
+            >
+              <Tabs.Trigger value="event" class="h-full px-2 text-[11px] font-semibold">
+                赛事画面
+              </Tabs.Trigger>
+              <Tabs.Trigger value="personal" class="h-full px-2 text-[11px] font-semibold">
+                我的画面
+              </Tabs.Trigger>
+            </Tabs.List>
+          </Tabs.Root>
           <Button
             variant="outline"
             size="sm"
@@ -3555,37 +3566,23 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           >
             打开
           </Button>
-        </Card.Header>
-        <Card.Content class="space-y-2 p-4 pt-1">
-          <Tabs.Root bind:value={obsPreviewSource}>
-            <Tabs.List
-              class="h-7 gap-0.5 rounded-lg border border-border/70 bg-background/40 p-0.5 group-data-horizontal/tabs:h-7"
-            >
-              <Tabs.Trigger value="event" class="h-full px-2 text-[11px] font-semibold">
-                赛事画面
-              </Tabs.Trigger>
-              <Tabs.Trigger value="personal" class="h-full px-2 text-[11px] font-semibold">
-                我的画面
-              </Tabs.Trigger>
-            </Tabs.List>
-          </Tabs.Root>
-          <div
-            class="relative w-full overflow-hidden rounded-lg border border-border bg-black"
-            bind:clientWidth={obsPreviewWidth}
-            style="aspect-ratio: 16 / 9;"
-          >
-            <iframe
-              title={obsPreviewSource === "personal" ? "我的大屏预览" : "赛事大屏预览"}
-              src={obsPreviewSource === "personal" && userState.id
-                ? `/overlay?user=${encodeURIComponent(userState.id)}`
-                : `/tournament/${tid}/overlay`}
-              loading="lazy"
-              class="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
-              style="width: 1920px; height: 1080px; transform: scale({obsPreviewWidth ? Math.min(1, obsPreviewWidth / 1920) : 0.15});"
-            ></iframe>
-          </div>
-        </Card.Content>
-      </Card.Root>
+        </div>
+        <div
+          class="relative w-full overflow-hidden rounded-lg border border-border bg-black"
+          bind:clientWidth={obsPreviewWidth}
+          style="aspect-ratio: 16 / 9;"
+        >
+          <iframe
+            title={obsPreviewSource === "personal" ? "我的大屏预览" : "赛事大屏预览"}
+            src={obsPreviewSource === "personal" && userState.id
+              ? `/overlay?user=${encodeURIComponent(userState.id)}`
+              : `/tournament/${tid}/overlay`}
+            loading="lazy"
+            class="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
+            style="width: 1920px; height: 1080px; transform: scale({obsPreviewWidth ? Math.min(1, obsPreviewWidth / 1920) : 0.15});"
+          ></iframe>
+        </div>
+      </div>
     {/if}
   {/snippet}
 
