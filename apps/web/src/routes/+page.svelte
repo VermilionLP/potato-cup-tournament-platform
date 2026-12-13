@@ -19,6 +19,7 @@
   import TrophyIcon from "@lucide/svelte/icons/trophy";
 import BracketBoard from "$lib/components/BracketBoard.svelte";
   import { formatInZone, toInstant } from "$lib/datetime.js";
+  import { statusStyle } from "$lib/status.js";
   import { timeZoneOverride } from "$lib/timezone.svelte.js";
 
   let tournaments = $state([]);
