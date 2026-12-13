@@ -833,10 +833,16 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         obsIntroRound = Math.max(...tournament.matches.map((m) => m.round));
       }
 
-      // Auto-generate/refresh bracket preview on page load in registration phase
+      // Preview only. Generating the bracket is a write (it deletes every existing
+      // match first), so it must not happen on a plain page load: a guest used to
+      // fire it, get a 403 and leave a console error, and an organizer regenerated
+      // the whole bracket every time they opened the page.
+      const canWrite = Boolean(userState.qqGroup && userState.id);
       if (
+        canWrite &&
         tournament.status === "registration" &&
-        tournament.players?.length >= 2
+        (tournament.players?.length || 0) >= 2 &&
+        !tournament.matches?.length
       ) {
         const matches = await API.generateBracket(tid);
         tournament = { ...tournament, matches };
