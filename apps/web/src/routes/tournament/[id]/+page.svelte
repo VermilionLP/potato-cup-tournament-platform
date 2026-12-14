@@ -28,6 +28,7 @@
     recommendPendingMatches,
     liquipediaPagePath,
   } from "$lib/bracket.js";
+  import { isRestDay } from "$lib/cn-holidays.js";
   import { bracketPositions, bracketSpecsFor } from "$lib/bracket-layout.js";
   import TierBadge from "$lib/components/TierBadge.svelte";
 import Flag from "$lib/components/Flag.svelte";
@@ -555,34 +556,27 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   // Everything the app recommends, four weeks out. Computed, never stored: nobody has
   // voted for these, they only exist to be clicked.
   let quickVoteOptions = $derived.by(() => {
-    const fallback = [
-      { weekday: 4, hour: 20, minute: 30 },
-      { weekday: 6, hour: 20, minute: 30 },
-      { weekday: 0, hour: 20, minute: 30 },
-      { weekday: 6, hour: 15, minute: 0 },
-      { weekday: 0, hour: 15, minute: 0 },
-    ];
-    const historical = (playTimes?.top_slots || []).slice(0, 3).map((slot) => {
-      const [hour, minute] = String(slot.time).split(":").map(Number);
-      return { weekday: slot.weekday, hour, minute };
-    });
-    const specs = [...historical, ...fallback];
+    // A day off gets an afternoon and two evening slots; a working day keeps 20:30.
+    // "Day off" means a statutory holiday or a weekend that is not a make-up workday.
+    const REST_TIMES = ["15:00", "20:00", "20:30"];
+    const WORK_TIMES = ["20:30"];
     const now = new Date();
-    const seen = new Set();
+    const todayIso = voteIso(now).slice(0, 10);
+    const pad = (value) => String(value).padStart(2, "0");
     const out = [];
-    for (const spec of specs) {
-      let anchor = now;
-      for (let week = 0; week < 4; week += 1) {
-        const date = nextVoteOccurrence(spec.weekday, spec.hour, spec.minute, anchor);
-        const iso = voteIso(date);
-        if (!seen.has(iso)) {
-          seen.add(iso);
-          out.push({ proposed_time: iso, suggested: true });
-        }
-        anchor = new Date(date.getTime() + 7 * 24 * 3600 * 1000);
+
+    for (let offset = 0; offset < 28; offset += 1) {
+      const date = new Date(now);
+      date.setDate(date.getDate() + offset);
+      const iso = voteIso(date).slice(0, 10);
+      for (const time of isRestDay(iso) ? REST_TIMES : WORK_TIMES) {
+        const stamp = `${iso}T${time}`;
+        // Earlier slots today are already gone; the calendar drops them anyway.
+        if (iso === todayIso && time <= voteIso(now).slice(11)) continue;
+        out.push({ proposed_time: stamp, suggested: true });
       }
     }
-    return out.sort((a, b) => a.proposed_time.localeCompare(b.proposed_time));
+    return out;
   });
 
   // Compute votes sorted chronologically by date; merge suggested zero-vote slots.
@@ -2849,7 +2843,20 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       (m) => Number(m.round) === finalRound && m.position === 1,
     );
 
-    matches.forEach((m) => {
+    // A bye row is bracket wiring, not a game: counting it inflated 场次 for everyone who
+    // drew one and handed the auto-advance a free win.
+    const isByeRow = (m) => {
+      const lone = m.player1_id || m.player2_id;
+      return Boolean(
+        lone &&
+          (!m.player1_id || !m.player2_id) &&
+          m.status === "completed" &&
+          String(m.winner_id) === String(lone) &&
+          Number(m.score1) === 0 &&
+          Number(m.score2) === 0,
+      );
+    };
+    matches.filter((m) => !isByeRow(m)).forEach((m) => {
       if (m.player1_id && playersMap[m.player1_id])
         playersMap[m.player1_id].matchesPlayed++;
       if (m.player2_id && playersMap[m.player2_id])
