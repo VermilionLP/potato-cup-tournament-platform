@@ -1463,10 +1463,13 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     }
     const row = event.currentTarget;
     const fromGrip = Boolean(event.target.closest?.("[data-drag-grip]"));
-    if (fromGrip || event.pointerType === "mouse") {
+    // A mouse drags by the grip only: starting from anywhere on the row meant the row
+    // captured the pointer before its own gear and trash buttons ever saw a click.
+    if (fromGrip) {
       beginDrag(event, index, row);
       return;
     }
+    if (event.pointerType === "mouse") return;
     pendingDrag = { index, row, pointerId: event.pointerId, startY: event.clientY };
     longPressTimer = setTimeout(() => {
       if (!pendingDrag) return;
@@ -4333,7 +4336,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                           role="button"
                           tabindex="0"
                           data-seed-pid={pid}
-                          title="拖动手柄或长按整行可换位"
+                          title="拖动手柄换位（触屏可长按整行）"
                           oncontextmenu={(event) => event.preventDefault()}
                           onpointerdown={(event) => seedPointerDown(event, idx)}
                           onpointermove={seedPointerMove}
