@@ -7,9 +7,9 @@
   import { userState } from "$lib/user.svelte.js";
   import { isOrganizer } from "$lib/organizer.js";
   import { startBroadcast, updateBroadcastMatch, endBroadcast, hasStreamKey } from "$lib/broadcast.js";
-  import * as Accordion from "$lib/components/ui/accordion/index.js";
   import { Calendar } from "$lib/components/ui/calendar/index.js";
   import * as Select from "$lib/components/ui/select/index.js";
+  import * as Accordion from "$lib/components/ui/accordion/index.js";
   import {
     Popover,
     PopoverContent,
@@ -22,6 +22,7 @@
   import { accountRegionLabel, accountKey, cn } from "$lib/utils.js";
   import {
     maxRound,
+    displayRound,
     roundLabel,
     buildMatchOrder,
     recommendPendingMatches,
@@ -42,6 +43,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   import { tick } from "svelte";
   import * as Card from "$lib/components/ui/card/index.js";
   import * as Tabs from "$lib/components/ui/tabs/index.js";
+  import UndoIcon from "@lucide/svelte/icons/undo";
   import * as Dialog from "$lib/components/ui/dialog/index.js";
   import { CalendarDate } from "@internationalized/date";
 
@@ -336,6 +338,49 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   let adoptingVersion = $state(null);
   let adoptingSeed = $state(false);
   let obsIntroRound = $state(1);
+  function overlayLink(kind) {
+    const base = window.location.origin;
+    if (kind === "personal") {
+      return userState.id ? `${base}/overlay?user=${encodeURIComponent(userState.id)}` : null;
+    }
+    if (kind === "intro") return `${base}/tournament/${tid}/overlay?scene=intro&round=${obsIntroRound}`;
+    return `${base}/tournament/${tid}/overlay`;
+  }
+
+  function copyOverlayLink(kind) {
+    const url = overlayLink(kind);
+    if (!url) {
+      toast.error("先在右上角设置选手 ID 与 QQ 群号");
+      return;
+    }
+    navigator.clipboard.writeText(url);
+    toast.success("已复制");
+  }
+
+  // A manual scene choice is temporary: the big screen goes back to auto by itself.
+  let sceneAutoTimer = null;
+  let sceneAutoSeconds = $state(0);
+  function clearSceneTimer() {
+    if (sceneAutoTimer) clearInterval(sceneAutoTimer);
+    sceneAutoTimer = null;
+    sceneAutoSeconds = 0;
+  }
+  function armSceneTimer() {
+    clearSceneTimer();
+    sceneAutoSeconds = 30;
+    sceneAutoTimer = setInterval(async () => {
+      sceneAutoSeconds -= 1;
+      if (sceneAutoSeconds > 0) return;
+      clearSceneTimer();
+      try {
+        await API.setOverlayState(tid, "auto", currentOverlayRound());
+        toast.info("已回到自动场景");
+      } catch {
+        /* the next manual change will try again */
+      }
+    }, 1000);
+  }
+
 
   // Time voting states
   const today = new Date();
@@ -430,6 +475,31 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   // Click-to-count scoreboard for the live match: one click a game, and the side that
   // reaches the best-of target ends the match on its own.
   let liveScore = $state({ id: null, a: 0, b: 0 });
+  // Undo works on what was just written to the database, not on the scoreboard digits:
+  // every submitted result lands here, and the newest one can be rolled back.
+  let recentResults = $state([]);
+  const RECENT_RESULT_LIMIT = 10;
+
+  function rememberResult(match, score1, score2) {
+    recentResults = [
+      { matchId: match.id, label: `${playerName(match.player1_id)} ${score1}:${score2} ${playerName(match.player2_id)}` },
+      ...recentResults,
+    ].slice(0, RECENT_RESULT_LIMIT);
+  }
+
+  async function undoRecentResult() {
+    const last = recentResults[0];
+    if (!last) return;
+    try {
+      await API.rollbackResult(tid, last.matchId);
+      toast.success(`已撤销 ${last.label}`);
+      recentResults = recentResults.slice(1);
+      await load();
+    } catch (e) {
+      toast.error("撤销失败: " + e.message);
+    }
+  }
+
   let liveScoreTarget = $derived(bestOf > 1 ? bestOfTarget : 1);
 
   let autoHudActive = $state(false);
@@ -444,12 +514,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       localStorage.getItem("suck_stream_mode") === "1",
   );
   // Non-streamers get a collapsed OBS control card; going live opens it.
-  let obsPanel = $state(
-    typeof window !== "undefined" &&
-      localStorage.getItem("suck_stream_mode") === "1"
-      ? "settings"
-      : "",
-  );
   let showStreamChecklist = $state(false);
   // The caster-owned overlay pointer behind /overlay?user=<id>.
   let broadcastBinding = $state(null);
@@ -722,9 +786,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   );
 
   function currentOverlayRound() {
+    // round 1 is the first round, which is what the intro scene opens on
     return (
       tournament?.overlay_round ||
-      Math.max(...(tournament?.matches?.map((m) => m.round) || [1]))
+      Math.min(...(tournament?.matches?.filter((m) => m.round >= 1).map((m) => m.round) || [1]))
     );
   }
 
@@ -776,6 +841,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     toast.info(`已延后 ${AUTO_HUD_EXTEND} 秒切换到大屏 HUD`);
   }
 
+
   async function bumpLiveScore(match, side) {
     if (!userState.qqGroup || !userState.id) {
       toast.error("此操作需要先验证 QQ 群号与选手 ID。已为您打开配置面板！");
@@ -790,6 +856,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
     try {
       await API.submitResult(tid, match.id, next.a, next.b);
+      rememberResult(match, next.a, next.b);
       toast.success(`已记录 ${next.a}:${next.b}，本场结束`);
       liveScore = { id: null, a: 0, b: 0 };
       await load();
@@ -832,7 +899,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   async function confirmStreamMode() {
     if (!streamChecklistAllDone) return;
     streamMode = true;
-    obsPanel = "settings";
     if (typeof window !== "undefined") {
       localStorage.setItem("suck_stream_mode", "1");
     }
@@ -859,7 +925,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
   function disableStreamMode() {
     streamMode = false;
-    obsPanel = "";
     if (typeof window !== "undefined") {
       localStorage.setItem("suck_stream_mode", "0");
     }
@@ -2191,8 +2256,9 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     let hasPlayed = false;
 
     function check(m) {
-      const nextRound = m.round - 1;
-      if (nextRound >= 1) {
+      // the match a winner feeds into sits one round further along
+      const nextRound = m.round + 1;
+      if (nextRound <= maxRoundNumber) {
         const nextPosition = Math.ceil(m.position / 2);
         const nextMatch = tournament.matches.find(
           (x) => x.round === nextRound && x.position === nextPosition
@@ -2239,6 +2305,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
     try {
       await API.submitResult(tid, selectedMatch.id, score1, score2);
+      rememberResult(selectedMatch, score1, score2);
       const advancerId = loserAdvances
         ? isPlayer1
           ? selectedMatch.player2_id
@@ -2298,6 +2365,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
     try {
       await API.submitResult(tid, selectedMatch.id, score1, score2);
+      rememberResult(selectedMatch, score1, score2);
       toast.success(
         `已记录比分 ${score1}:${score2}，${loserAdvances ? "败者" : "胜者"} ${playerName(advancerId)} 晋级`,
       );
@@ -2724,7 +2792,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         round: parseInt(round),
         matches: ms.sort((a, b) => a.position - b.position),
       }))
-      .sort((a, b) => b.round - a.round);
+      .sort((a, b) => a.round - b.round);
   }
 
   function statusLabel(s) {
@@ -2742,8 +2810,9 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   let podium = $derived.by(() => {
     if (!tournament?.matches?.length || tournament.status !== "completed")
       return null;
+    const finalRound = Math.max(...tournament.matches.map((m) => m.round), 1);
     const finalMatch = tournament.matches.find(
-      (m) => m.round === 1 && m.position === 1,
+      (m) => m.round === finalRound && m.position === 1,
     );
     if (!finalMatch || finalMatch.status !== "completed") return null;
     const champion = finalMatch.winner_id;
@@ -2775,7 +2844,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     });
 
     const matches = tournament.matches || [];
-    const finalMatch = matches.find((m) => m.round === 1 && m.position === 1);
+    const finalRound = Math.max(...matches.map((m) => Number(m.round) || 0), 1);
+    const finalMatch = matches.find(
+      (m) => Number(m.round) === finalRound && m.position === 1,
+    );
 
     matches.forEach((m) => {
       if (m.player1_id && playersMap[m.player1_id])
@@ -2822,17 +2894,16 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         return;
       }
 
-      const r = p.eliminatedRound;
-      if (r === 2) {
-        p.rank = "第 3 - 4 名 (四强)";
-      } else if (r === 3) {
-        p.rank = "第 5 - 8 名 (八强)";
-      } else if (r === 4) {
-        p.rank = "第 9 - 16 名";
-      } else if (r > 4) {
-        const minRank = (1 << (r - 1)) + 1;
-        const maxRank = 1 << r;
-        p.rank = `第 ${minRank} - ${maxRank} 名`;
+      // Round 1 is the first round, so losing in round r leaves the player in the band
+      // that starts one step below the round's size: SF -> 3-4, QF -> 5-8, R1 -> 9-16.
+      const r = Number(p.eliminatedRound);
+      const totalRounds = Math.max(...matches.map((m) => Number(m.round) || 0), 1);
+      if (r >= 1 && r < totalRounds) {
+        const maxRank = 2 ** (totalRounds - r + 1);
+        const minRank = maxRank / 2 + 1;
+        const band =
+          maxRank === 4 ? " (四强)" : maxRank === 8 ? " (八强)" : "";
+        p.rank = `第 ${minRank} - ${maxRank} 名${band}`;
       }
     });
 
@@ -3101,7 +3172,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       <Card.Header class="p-5 pb-3">
         <Card.Title class="text-sm font-bold flex items-center gap-2">
           <SettingsIcon class="w-4 h-4 text-primary" />
-          <span>OBS 直播大屏控制</span>
+          <span>直播大屏</span>
         </Card.Title>
       </Card.Header>
       <Card.Content class="p-5 pt-0 space-y-4 text-xs">
@@ -3121,7 +3192,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                 {streamMode ? "直播状态已激活" : "直播状态未激活"}
               </div>
               <div class="text-[11px] text-muted-foreground leading-normal">
-                激活后本页会强制选择下一场对局并自动切换大屏；仅影响本机，不影响其他访问者。
+                激活后自动切换大屏，只影响本机。
               </div>
             </div>
           </div>
@@ -3135,15 +3206,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           </Button>
         </div>
 
-        <Accordion.Root type="single" collapsible bind:value={obsPanel}>
-          <Accordion.Item value="settings">
-            <Accordion.Trigger class="py-1.5 text-[11px] text-muted-foreground hover:no-underline">
-              直播设置（对局 / 大屏 / 源链接）
-            </Accordion.Trigger>
-            <Accordion.Content class="pt-2 pb-0">
+        <div class="space-y-4">
         {#if canManage}
         <div class="space-y-2">
-          <span class="font-semibold text-muted-foreground block">当前直播对局:</span>
+          <span class="font-semibold text-muted-foreground block">直播对局</span>
           {#if tournament?.matches?.length > 0}
             <div class="flex gap-2">
               <select
@@ -3204,19 +3270,29 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
 
         {#if canManage}
         <div class="border-t border-border/40 pt-3 space-y-3">
-          <span class="font-semibold text-muted-foreground block">直播大屏控制 (Overlay Control):</span>
+          <span class="font-semibold text-muted-foreground block">大屏场景</span>
           <div class="flex flex-col gap-2.5 bg-muted/40 p-3 rounded-xl border border-border">
             <!-- Scene selector -->
             <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-primary block text-[11px] shrink-0">当前显示大屏:</span>
+              <span class="flex items-baseline gap-1.5">
+                <span class="font-bold text-primary block text-[11px] shrink-0">当前</span>
+                {#if sceneAutoSeconds > 0}
+                  <span class="text-[10px] text-muted-foreground">{sceneAutoSeconds}s 后自动</span>
+                {/if}
+              </span>
               <select
                 class="flex h-8 rounded border border-border bg-background px-2 py-1 text-[11px] text-primary font-bold shadow-sm focus-visible:outline-none cursor-pointer"
                 value={tournament.overlay_scene || "auto"}
                 onchange={async (e) => {
                   const val = e.target.value;
                   try {
-                    await API.setOverlayState(tid, val, tournament.overlay_round || Math.max(...(tournament?.matches?.map(m => m.round) || [1])));
+                    await API.setOverlayState(tid, val, tournament.overlay_round || Math.min(...(tournament?.matches?.map(m => m.round) || [1])));
                     clearAutoHudTimer();
+                    if (val === "auto") {
+                      clearSceneTimer();
+                    } else {
+                      armSceneTimer();
+                    }
                     toast.success("大屏显示场景已切换为: " + val.toUpperCase());
                   } catch (err) {
                     toast.error("切换大屏场景失败: " + err.message);
@@ -3234,10 +3310,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             <!-- Round selector (Visible if intro is selected) -->
             {#if tournament.overlay_scene === "intro"}
               <div class="flex items-center justify-between gap-2 pt-2 border-t border-border">
-                <span class="text-[11px] font-semibold text-muted-foreground shrink-0">展示轮次:</span>
+                <span class="text-[11px] font-semibold text-muted-foreground shrink-0">轮次</span>
                 <select
                   class="h-7 rounded border border-input bg-background px-2 text-[11px] cursor-pointer"
-                  value={tournament.overlay_round || Math.max(...(tournament?.matches?.map(m => m.round) || [1]))}
+                  value={tournament.overlay_round || Math.min(...(tournament?.matches?.map(m => m.round) || [1]))}
                   onchange={async (e) => {
                     const val = parseInt(e.target.value);
                     try {
@@ -3248,7 +3324,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                     }
                   }}
                 >
-                  {#each Array.from({length: Math.max(...(tournament?.matches?.map(m => m.round) || [1]))}, (_, i) => i + 1).reverse() as r}
+                  {#each Array.from({length: Math.max(...(tournament?.matches?.map((m) => m.round) || [1]))}, (_, i) => i + 1) as r}
                     <option value={r}>{roundLabel(r, totalRounds)}</option>
                   {/each}
                 </select>
@@ -3258,165 +3334,21 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         </div>
         {/if}
 
-        <div class="border-t border-border/40 pt-3 space-y-3">
-          <span class="font-semibold text-muted-foreground block">OBS 浏览器源链接:</span>
-
-          <div class="space-y-2.5">
-            <!-- Caster-bound link: the one that never changes between events -->
-            <div class="space-y-1.5 p-2.5 rounded-xl border border-border bg-muted/40">
-              <span class="font-bold text-primary block text-[11px]">🎙️ 我的固定直播链接（推荐）</span>
-              <span class="text-[11px] text-muted-foreground block leading-normal mb-1">
-                绑定到你本人：在任意赛事点「我要直播」，这个链接就自动跟过去，OBS 浏览器源不用再改地址。
-              </span>
-              {#if userState.id}
-                <div class="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    readonly
-                    class="flex-1 h-7 px-2 border border-border rounded bg-background text-[11px] select-all cursor-default text-primary font-mono"
-                    value={window.location.origin + `/overlay?user=${encodeURIComponent(userState.id)}`}
-                  />
-                  <Button
-                    size="icon-xs"
-                    class="h-7 w-7 cursor-pointer shrink-0 bg-primary text-primary-foreground hover:bg-primary/90"
-                    onclick={() => {
-                      navigator.clipboard.writeText(window.location.origin + `/overlay?user=${encodeURIComponent(userState.id)}`);
-                      toast.success("已复制固定直播链接");
-                    }}
-                  >
-                    <CopyIcon class="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-                <span class="text-[11px] block {broadcastBinding ? 'text-emerald-500' : 'text-muted-foreground'}">
-                  {#if broadcastBinding}
-                    当前指向：{broadcastBinding.tournament_name || broadcastBinding.tournament_id}
-                  {:else}
-                    当前未绑定任何赛事（点「我要直播」后自动绑定本场）
-                  {/if}
-                </span>
-              {:else}
-                <span class="text-[11px] text-muted-foreground block">
-                  先在右上角设置选手 ID 与 QQ 群号，才能生成你的固定链接。
-                </span>
-              {/if}
-            </div>
-
-            <!-- Unified Auto link -->
-            <div class="space-y-1.5 p-2.5 rounded-xl border border-border bg-muted/40">
-              <span class="font-bold text-primary block text-[11px]">✨ 本场专用：全自动智能切换直播源 (Unified Auto)</span>
-              <span class="text-[11px] text-muted-foreground block leading-normal mb-1">
-                放入 OBS 浏览器源即可。有直播中比赛时自动渲染游戏 HUD（透明底），无直播对局时自动渲染场间统计大屏（深色底，显示待开打对局和本轮详情）。
-              </span>
-              <div class="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  readonly
-                  class="flex-1 h-7 px-2 border border-border rounded bg-background text-[11px] select-all cursor-default text-primary font-mono"
-                  value={window.location.origin + `/tournament/${tid}/overlay`}
-                />
-                <Button
-                  size="icon-xs"
-                  class="h-7 w-7 cursor-pointer shrink-0 bg-primary text-primary-foreground hover:bg-primary/90"
-                  onclick={() => {
-                    navigator.clipboard.writeText(window.location.origin + `/tournament/${tid}/overlay`);
-                    toast.success("已复制全自动智能直播源链接");
-                  }}
-                >
-                  <CopyIcon class="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            </div>
-
-            <div class="h-px bg-border/40 my-2"></div>
-            <span class="text-[11px] font-bold text-muted-foreground block">特定单场景链接 (如有需要手动配置):</span>
-
-            <div class="space-y-1">
-              <div class="flex justify-between items-center">
-                <span class="font-medium">1. 开场对阵 (Intro / 比赛列表)</span>
-                <!-- Round selector for URL -->
-                <div class="flex items-center gap-1">
-                  <span class="text-[11px] text-muted-foreground">轮次:</span>
-                  <select
-                    class="h-5 rounded border border-input bg-background px-1 text-[11px]"
-                    bind:value={obsIntroRound}
-                  >
-                    {#each Array.from({length: Math.max(...(tournament?.matches?.map(m => m.round) || [1]))}, (_, i) => i + 1).reverse() as r}
-                      <option value={r}>{roundLabel(r, totalRounds)}</option>
-                    {/each}
-                  </select>
-                </div>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  readonly
-                  class="flex-1 h-7 px-2 border border-input rounded bg-muted/30 text-[11px] select-all cursor-default"
-                  value={window.location.origin + `/tournament/${tid}/overlay?scene=intro&round=${obsIntroRound}`}
-                />
-                <Button
-                  size="icon-xs"
-                  variant="outline"
-                  class="h-7 w-7 cursor-pointer shrink-0"
-                  onclick={() => {
-                    navigator.clipboard.writeText(window.location.origin + `/tournament/${tid}/overlay?scene=intro&round=${obsIntroRound}`);
-                    toast.success("已复制开场对阵链接");
-                  }}
-                >
-                  <CopyIcon class="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            </div>
-
-            <div class="space-y-1">
-              <span class="font-medium block">2. 游戏内 HUD (右上角选手+滚动比分)</span>
-              <div class="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  readonly
-                  class="flex-1 h-7 px-2 border border-input rounded bg-muted/30 text-[11px] select-all cursor-default"
-                  value={window.location.origin + `/tournament/${tid}/overlay?scene=ingame`}
-                />
-                <Button
-                  size="icon-xs"
-                  variant="outline"
-                  class="h-7 w-7 cursor-pointer shrink-0"
-                  onclick={() => {
-                    navigator.clipboard.writeText(window.location.origin + `/tournament/${tid}/overlay?scene=ingame`);
-                    toast.success("已复制游戏内 HUD 链接");
-                  }}
-                >
-                  <CopyIcon class="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            </div>
-
-            <div class="space-y-1">
-              <span class="font-medium block">3. 场间 Coming Up (可打比赛)</span>
-              <div class="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  readonly
-                  class="flex-1 h-7 px-2 border border-input rounded bg-muted/30 text-[11px] select-all cursor-default"
-                  value={window.location.origin + `/tournament/${tid}/overlay?scene=intermission`}
-                />
-                <Button
-                  size="icon-xs"
-                  variant="outline"
-                  class="h-7 w-7 cursor-pointer shrink-0"
-                  onclick={() => {
-                    navigator.clipboard.writeText(window.location.origin + `/tournament/${tid}/overlay?scene=intermission`);
-                    toast.success("已复制场间 Coming Up 链接");
-                  }}
-                >
-                  <CopyIcon class="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            </div>
-          </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <Button size="sm" variant="outline" class="h-7 cursor-pointer gap-1 text-[11px]" onclick={() => copyOverlayLink("personal")}>
+            <CopyIcon class="h-3.5 w-3.5" />
+            固定链接
+          </Button>
+          <Button size="sm" variant="outline" class="h-7 cursor-pointer gap-1 text-[11px]" onclick={() => copyOverlayLink("unified")}>
+            <CopyIcon class="h-3.5 w-3.5" />
+            本场链接
+          </Button>
+          <Button size="sm" variant="outline" class="h-7 cursor-pointer gap-1 text-[11px]" onclick={() => copyOverlayLink("intro")}>
+            <CopyIcon class="h-3.5 w-3.5" />
+            开场图
+          </Button>
         </div>
-            </Accordion.Content>
-          </Accordion.Item>
-        </Accordion.Root>
+        </div>
       </Card.Content>
     </Card.Root>
   {/snippet}
@@ -3553,6 +3485,17 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             <Card.Title class="flex items-center gap-2 text-sm font-bold">
               <PlayIcon class="h-4 w-4 text-primary" />
               下一场
+              {#if canManage}
+                <button
+                  type="button"
+                  class="ml-1 cursor-pointer rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground disabled:cursor-default disabled:opacity-30"
+                  disabled={!recentResults.length}
+                  title={recentResults.length ? `撤销：${recentResults[0].label}` : "没有可撤销的记录"}
+                  onclick={undoRecentResult}
+                >
+                  <UndoIcon class="h-3.5 w-3.5" />
+                </button>
+              {/if}
             </Card.Title>
             <Card.Description class="text-[11px]">
               仅组委
@@ -3562,11 +3505,17 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         <Card.Content class="space-y-2 p-4 pt-1">
           {#if liveActiveMatch}
             <div class="rounded-lg border border-border bg-muted/40 p-2.5">
-              <p class="text-[11px] font-semibold text-muted-foreground">正在直播</p>
-              <p class="mt-0.5 text-[11px] text-muted-foreground">
-                {roundLabel(liveActiveMatch.round, totalRounds)} · 第 {liveActiveMatch.position} 场 ·
-                BO{Math.max(1, bestOf)}（一方到 {liveScoreTarget} 局结束）
-              </p>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-semibold text-muted-foreground">正在直播</span>
+                <Badge variant="outline" class="border-border font-mono text-[10px]">
+                  {liveActiveMatch.round === 0
+                    ? "3RD"
+                    : `R${displayRound(liveActiveMatch.round, totalRounds)}`}M{liveActiveMatch.position}
+                </Badge>
+                <Badge variant="outline" class="border-border font-mono text-[10px]">
+                  BO{Math.max(1, bestOf)}
+                </Badge>
+              </div>
               <div class="mt-1.5 flex items-center gap-2">
                 <span class="min-w-0 flex-1 truncate text-xs font-bold text-foreground">
                   {playerName(liveActiveMatch.player1_id)}
@@ -3576,7 +3525,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                     type="button"
                     class="grid h-7 w-8 cursor-pointer place-items-center rounded-md border border-border bg-background font-mono text-sm font-bold text-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default disabled:opacity-60"
                     disabled={!canManage}
-                    title={canManage ? "点一下加 1 局" : "仅组委可记分"}
+                    title="+1"
                     onclick={() => bumpLiveScore(liveActiveMatch, "a")}
                   >
                     {liveScore.a}
@@ -3586,7 +3535,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                     type="button"
                     class="grid h-7 w-8 cursor-pointer place-items-center rounded-md border border-border bg-background font-mono text-sm font-bold text-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default disabled:opacity-60"
                     disabled={!canManage}
-                    title={canManage ? "点一下加 1 局" : "仅组委可记分"}
+                    title="+1"
                     onclick={() => bumpLiveScore(liveActiveMatch, "b")}
                   >
                     {liveScore.b}
@@ -3595,16 +3544,9 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                 <span class="min-w-0 flex-1 truncate text-right text-xs font-bold text-foreground">
                   {playerName(liveActiveMatch.player2_id)}
                 </span>
+
               </div>
-              {#if canManage && (liveScore.a > 0 || liveScore.b > 0)}
-                <button
-                  type="button"
-                  class="mt-1 cursor-pointer text-[10px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                  onclick={() => (liveScore = { id: liveActiveMatch.id, a: 0, b: 0 })}
-                >
-                  比分记错了，清零
-                </button>
-              {/if}
+
             </div>
           {/if}
           {#if nextMatchCandidates.length > 0}
@@ -3616,8 +3558,13 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                     onclick={() => chooseNextMatch(m.id)}
                     class="w-full cursor-pointer rounded-lg border border-border px-2.5 py-2 text-left transition-colors hover:border-primary hover:bg-muted/40"
                   >
-                    <span class="block text-[11px] text-muted-foreground">
-                      #{matchOrder.get(m.id)} · {roundLabel(m.round, totalRounds)} · 第 {m.position} 场
+                    <span class="flex flex-wrap items-center gap-1">
+                      <Badge variant="outline" class="border-border font-mono text-[10px]">
+                        #{matchOrder.get(m.id)}
+                      </Badge>
+                      <Badge variant="outline" class="border-border font-mono text-[10px]">
+                        {m.round === 0 ? "3RD" : `R${displayRound(m.round, totalRounds)}`}M{m.position}
+                      </Badge>
                     </span>
                     <span class="mt-0.5 block text-xs font-semibold text-foreground">
                       {playerName(m.player1_id)}
@@ -3631,9 +3578,14 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
             {:else}
               {#each nextMatchCandidates.slice(0, 3) as m (m.id)}
                 <div class="rounded-lg border border-border p-2.5">
-                  <p class="text-[11px] text-muted-foreground">
-                    #{matchOrder.get(m.id)} · {roundLabel(m.round, totalRounds)} · 第 {m.position} 场
-                  </p>
+                  <div class="flex flex-wrap items-center gap-1">
+                    <Badge variant="outline" class="border-border font-mono text-[10px]">
+                      #{matchOrder.get(m.id)}
+                    </Badge>
+                    <Badge variant="outline" class="border-border font-mono text-[10px]">
+                      {m.round === 0 ? "3RD" : `R${displayRound(m.round, totalRounds)}`}M{m.position}
+                    </Badge>
+                  </div>
                   <p class="mt-0.5 text-xs font-semibold text-foreground">
                     {playerName(m.player1_id)}
                     <span class="text-muted-foreground"> vs </span>
@@ -3844,9 +3796,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                                     <RaceIcon race={p1Play} size={10} />
                                   {/if}
                                 {/if}
-                                {#if m.winner_id === m.player1_id && m.winner_id}
-                                  <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-600 dark:text-amber-400 shrink-0" />
-                                {/if}
                                 {#if m.player1_id}
                                   <button
                                     type="button"
@@ -3887,9 +3836,6 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                                   {#if p2Pick === "R" && p2Play && p2Play !== "R"}
                                     <RaceIcon race={p2Play} size={10} />
                                   {/if}
-                                {/if}
-                                {#if m.winner_id === m.player2_id && m.winner_id}
-                                  <CrownIcon class="w-2.5 h-2.5 text-amber-500 dark:text-amber-600 dark:text-amber-400 shrink-0" />
                                 {/if}
                                 {#if m.player2_id}
                                   <button

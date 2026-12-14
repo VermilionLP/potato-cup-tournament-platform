@@ -733,10 +733,10 @@ export default async function tournamentsRoutes(fastify) {
       }
 
       if (maxRound > 0) {
-        const finalMatch = matchInputs.find(m => m.round === 1);
+        const finalMatch = matchInputs.find(m => m.round === maxRound);
         if (finalMatch) {
           reconstructedMatches.push({
-            round: 1,
+            round: maxRound,
             position: 1,
             player1_id: finalMatch.player1_id || null,
             player2_id: finalMatch.player2_id || null,
@@ -747,14 +747,15 @@ export default async function tournamentsRoutes(fastify) {
           });
         }
 
-        for (let r = 1; r < maxRound; r++) {
+        // rounds count up from the first round: walk the tree from the final down
+        for (let r = maxRound; r > 1; r--) {
           const currentRoundMatches = reconstructedMatches.filter(m => m.round === r);
           for (const parent of currentRoundMatches) {
             if (parent.player1_id) {
-              const childMatch = matchInputs.find(m => m.round === r + 1 && (m.player1_id === parent.player1_id || m.player2_id === parent.player1_id));
+              const childMatch = matchInputs.find(m => m.round === r - 1 && (m.player1_id === parent.player1_id || m.player2_id === parent.player1_id));
               if (childMatch) {
                 reconstructedMatches.push({
-                  round: r + 1,
+                  round: r - 1,
                   position: parent.position * 2 - 1,
                   player1_id: childMatch.player1_id || null,
                   player2_id: childMatch.player2_id || null,
@@ -765,7 +766,7 @@ export default async function tournamentsRoutes(fastify) {
                 });
               } else {
                 reconstructedMatches.push({
-                  round: r + 1,
+                  round: r - 1,
                   position: parent.position * 2 - 1,
                   player1_id: parent.player1_id,
                   player2_id: null,
@@ -778,10 +779,10 @@ export default async function tournamentsRoutes(fastify) {
             }
 
             if (parent.player2_id) {
-              const childMatch = matchInputs.find(m => m.round === r + 1 && (m.player1_id === parent.player2_id || m.player2_id === parent.player2_id));
+              const childMatch = matchInputs.find(m => m.round === r - 1 && (m.player1_id === parent.player2_id || m.player2_id === parent.player2_id));
               if (childMatch) {
                 reconstructedMatches.push({
-                  round: r + 1,
+                  round: r - 1,
                   position: parent.position * 2,
                   player1_id: childMatch.player1_id || null,
                   player2_id: childMatch.player2_id || null,
@@ -792,7 +793,7 @@ export default async function tournamentsRoutes(fastify) {
                 });
               } else {
                 reconstructedMatches.push({
-                  round: r + 1,
+                  round: r - 1,
                   position: parent.position * 2,
                   player1_id: parent.player2_id,
                   player2_id: null,

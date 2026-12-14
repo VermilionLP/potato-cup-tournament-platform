@@ -111,7 +111,7 @@ export default async function matchesRoutes(fastify) {
           WHERE id = $1
         `, [mId]);
 
-        const nextRound = m.round - 1;
+        const nextRound = m.round + 1;
         if (nextRound >= 1) {
           const nextPosition = Math.ceil(m.position / 2);
           const nextRes = await client.query(`

@@ -14,7 +14,7 @@ export function MatchRepo(db) {
 
   async function getByTournament(tournamentId, runner = db) {
     const res = await runner.query(`
-      SELECT * FROM axsuck.matches WHERE tournament_id = $1 ORDER BY round DESC, position ASC
+      SELECT * FROM axsuck.matches WHERE tournament_id = $1 ORDER BY round ASC, position ASC
     `, [tournamentId]);
     return res.rows;
   }
@@ -143,8 +143,13 @@ export function MatchRepo(db) {
       throw new Error('Match not completed or no winner');
     }
 
-    const nextRound = match.round - 1;
-    if (nextRound < 1) return null; // final match
+    const nextRound = match.round + 1;
+    const maxRoundRes = await db.query(
+      'SELECT MAX(round) AS max_round FROM axsuck.matches WHERE tournament_id = $1',
+      [tournamentId]
+    );
+    const maxRound = Number(maxRoundRes.rows[0]?.max_round) || 0;
+    if (nextRound > maxRound) return null; // final match
 
     const nextPosition = Math.ceil(match.position / 2);
 
@@ -227,7 +232,7 @@ export function MatchRepo(db) {
       const playerSeeds = new Map(seedRows.map((row) => [row.player_id, row.seed]));
 
       const rows = (await client.query(`
-        SELECT * FROM axsuck.matches WHERE tournament_id = $1 ORDER BY round DESC, position ASC FOR UPDATE
+        SELECT * FROM axsuck.matches WHERE tournament_id = $1 ORDER BY round ASC, position ASC FOR UPDATE
       `, [tournamentId])).rows;
       const firstRound = Math.max(0, ...rows.map((m) => Number(m.round) || 0));
       const bracketSize = firstRound > 0 ? 2 ** firstRound : 0;
@@ -321,7 +326,8 @@ export function MatchRepo(db) {
 }
 
 function isBranchEmpty(slots, round, pos, branchNum, totalRounds) {
-  const len = 1 << (totalRounds - round);
+  // round 1 spans one slot per player pair, each later round halves it
+  const len = 1 << (round - 1);
   const startIdx = (pos - 1) * 2 * len + (branchNum - 1) * len;
   const endIdx = startIdx + len;
   const slice = slots.slice(startIdx, endIdx);
@@ -330,7 +336,7 @@ function isBranchEmpty(slots, round, pos, branchNum, totalRounds) {
 
 async function buildRounds(tournamentId, slots, totalRounds, runner) {
   let current = slots.slice();
-  for (let round = totalRounds; round >= 1; round--) {
+  for (let round = 1; round <= totalRounds; round += 1) {
     const next = [];
     for (let i = 0; i < current.length; i += 2) {
       const p1 = current[i];

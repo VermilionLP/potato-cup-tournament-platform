@@ -11,10 +11,10 @@ export function tournamentFormat(tournament) {
   return Number(value) === 0 ? "winner_advances" : "loser_advances";
 }
 
-function isDecidedFinal(match) {
+function isDecidedFinal(match, maxRound) {
   return (
     match &&
-    match.round === 1 &&
+    match.round === maxRound &&
     match.position === 1 &&
     match.winner_id &&
     (match.status === "completed" || match.status === "walkover")
@@ -28,9 +28,19 @@ function isDecidedFinal(match) {
  * @param {Array} matches rows with tournament_id/round/position/status/winner_id/player1_id/player2_id
  */
 export function computePodiums(tournaments = [], matches = []) {
+  // The final is the last round of each tournament, so the round number has to be
+  // read per tournament rather than assumed to be 1.
+  const maxRoundByTournament = new Map();
+  for (const match of matches) {
+    const round = Number(match.round);
+    if (!(round >= 1)) continue;
+    const current = maxRoundByTournament.get(match.tournament_id) || 0;
+    if (round > current) maxRoundByTournament.set(match.tournament_id, round);
+  }
   const finals = new Map();
   for (const match of matches) {
-    if (isDecidedFinal(match)) finals.set(match.tournament_id, match);
+    const maxRound = maxRoundByTournament.get(match.tournament_id) || 0;
+    if (isDecidedFinal(match, maxRound)) finals.set(match.tournament_id, match);
   }
 
   const podiums = [];

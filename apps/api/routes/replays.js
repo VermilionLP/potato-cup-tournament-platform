@@ -1002,6 +1002,10 @@ export default async function replaysRoutes(fastify) {
 
     // Each match is written to the slot the analysed template gives it (R1 is the
     // first round); round 0, the third-place match, is not part of the bracket.
+    // Stored rows count rounds the way Liquipedia writes them (R1 = first round); the
+    // shape analysis works in its own legacy numbering, so the loop below converts the
+    // round label before looking a stored round up.
+    const totalRounds = shape.firstRound || 0;
     const matchesByRound = new Map();
     matches.forEach(m => {
       const dbRound = Number(m.round);
@@ -1010,7 +1014,8 @@ export default async function replaysRoutes(fastify) {
       matchesByRound.get(dbRound).push(m);
     });
 
-    for (const { round: dbRound } of shape.rounds) {
+    for (const { round: legacyRound } of shape.rounds) {
+      const dbRound = totalRounds + 1 - legacyRound;
       const roundMatches = (matchesByRound.get(dbRound) || [])
         // Only real byes are skipped (single player, 0:0, auto-completed): a normal
         // match still waiting for its feeder keeps one player set and must be
@@ -1031,8 +1036,10 @@ export default async function replaysRoutes(fastify) {
 
         // The template catalog decides the slot each match is written to; without
         // a template with this wiring the old position-order numbering stands in.
+        // The stored round already is the Liquipedia R number (R1 = first round); the
+        // template only decides which slot inside that round a match is written to.
         const slot = shape.placement.get(m.id);
-        const rKey = slot ? slot.r : shape.firstRound - dbRound + 1;
+        const rKey = dbRound;
         const matchIdx = slot ? slot.m : idx + 1;
         wikiScript += `|R${rKey}M${matchIdx}={{Match\n`;
 

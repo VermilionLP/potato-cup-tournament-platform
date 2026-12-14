@@ -39,9 +39,10 @@ function standardBracket(players) {
   const seeds = getSeedingOrder(shape.size);
   const matches = [];
   let id = 0;
-  for (let round = shape.totalRounds; round >= 1; round -= 1) {
-    for (let position = 1; position <= 2 ** (round - 1); position += 1) {
-      if (round !== shape.totalRounds) {
+  // rounds count up from the first round; round 1 holds size / 2 matches
+  for (let round = 1; round <= shape.totalRounds; round += 1) {
+    for (let position = 1; position <= 2 ** (shape.totalRounds - round); position += 1) {
+      if (round !== 1) {
         matches.push(playedMatch(++id, round, position, null, null));
         continue;
       }
@@ -153,9 +154,9 @@ test("findLateEntrySlot only fills a bye whose pair mate is also a bye", () => {
 
   // A 3-player bracket keeps its only bye next to a real match: nothing to fill.
   const threePlayers = [
-    byeMatch(1, 2, 1, "seed1"),
-    playedMatch(2, 2, 2, "seed2", "seed3"),
-    playedMatch(3, 1, 1, "seed1", null),
+    byeMatch(1, 1, 1, "seed1"),
+    playedMatch(2, 1, 2, "seed2", "seed3"),
+    playedMatch(3, 2, 1, "seed1", null),
   ];
   assert.equal(findLateEntrySlot(threePlayers), null);
 
@@ -191,21 +192,21 @@ function playedMatch(id, round, position, p1, p2) {
 // played match plus one bye into the next round.
 function standardTwelvePlayerBracket() {
   return [
-    byeMatch(101, 4, 1, "seed1"),
-    playedMatch(102, 4, 2, "seed8", "seed9"),
-    byeMatch(103, 4, 3, "seed4"),
-    playedMatch(104, 4, 4, "seed5", "seed12"),
-    byeMatch(105, 4, 5, "seed2"),
-    playedMatch(106, 4, 6, "seed7", "seed10"),
-    byeMatch(107, 4, 7, "seed3"),
-    playedMatch(108, 4, 8, "seed6", "seed11"),
-    playedMatch(201, 3, 1, "seed1", null),
-    playedMatch(202, 3, 2, "seed4", null),
-    playedMatch(203, 3, 3, "seed2", null),
-    playedMatch(204, 3, 4, "seed3", null),
-    playedMatch(301, 2, 1, null, null),
-    playedMatch(302, 2, 2, null, null),
-    playedMatch(401, 1, 1, null, null),
+    byeMatch(101, 1, 1, "seed1"),
+    playedMatch(102, 1, 2, "seed8", "seed9"),
+    byeMatch(103, 1, 3, "seed4"),
+    playedMatch(104, 1, 4, "seed5", "seed12"),
+    byeMatch(105, 1, 5, "seed2"),
+    playedMatch(106, 1, 6, "seed7", "seed10"),
+    byeMatch(107, 1, 7, "seed3"),
+    playedMatch(108, 1, 8, "seed6", "seed11"),
+    playedMatch(201, 2, 1, "seed1", null),
+    playedMatch(202, 2, 2, "seed4", null),
+    playedMatch(203, 2, 3, "seed2", null),
+    playedMatch(204, 2, 4, "seed3", null),
+    playedMatch(301, 3, 1, null, null),
+    playedMatch(302, 3, 2, null, null),
+    playedMatch(401, 4, 1, null, null),
   ];
 }
 
@@ -319,21 +320,21 @@ test("a standard 12-player field keeps the old position-order export keys", () =
 // matches - the two sides of the same defect.
 function suck54Bracket() {
   return [
-    byeMatch(101, 4, 1, "seed1"),
-    playedMatch(102, 4, 2, "Starry Sea", "照耀你的日光"),
-    byeMatch(103, 4, 3, "seed4"),
-    byeMatch(104, 4, 4, "seed5"),
-    playedMatch(105, 4, 5, "EthanCheung", "hlq"),
-    playedMatch(106, 4, 6, "Sonde", "wayne80"),
-    byeMatch(107, 4, 7, "seed3"),
-    playedMatch(108, 4, 8, "Vermilion", "十七者"),
-    playedMatch(201, 3, 1, "seed1", null),
-    playedMatch(202, 3, 2, "seed4", "seed5"),
-    playedMatch(203, 3, 3, null, null),
-    playedMatch(204, 3, 4, "seed3", null),
-    playedMatch(301, 2, 1, null, null),
-    playedMatch(302, 2, 2, null, null),
-    playedMatch(401, 1, 1, null, null),
+    byeMatch(101, 1, 1, "seed1"),
+    playedMatch(102, 1, 2, "Starry Sea", "照耀你的日光"),
+    byeMatch(103, 1, 3, "seed4"),
+    byeMatch(104, 1, 4, "seed5"),
+    playedMatch(105, 1, 5, "EthanCheung", "hlq"),
+    playedMatch(106, 1, 6, "Sonde", "wayne80"),
+    byeMatch(107, 1, 7, "seed3"),
+    playedMatch(108, 1, 8, "Vermilion", "十七者"),
+    playedMatch(201, 2, 1, "seed1", null),
+    playedMatch(202, 2, 2, "seed4", "seed5"),
+    playedMatch(203, 2, 3, null, null),
+    playedMatch(204, 2, 4, "seed3", null),
+    playedMatch(301, 3, 1, null, null),
+    playedMatch(302, 3, 2, null, null),
+    playedMatch(401, 4, 1, null, null),
   ];
 }
 
@@ -365,7 +366,7 @@ test("analyzeBracketShape draws suck54 with the template that fits its wires", (
     const feeds = layout[slot.r - 1][slot.m - 1].filter((feed) => feed !== -1).length;
     const children = [match.position * 2 - 1, match.position * 2].filter((position) => {
       const child = bracket.find(
-        (other) => Number(other.round) === Number(match.round) + 1 && Number(other.position) === position
+        (other) => Number(other.round) === Number(match.round) - 1 && Number(other.position) === position
       );
       return Boolean(child) && !isByeRow(child);
     }).length;
@@ -389,21 +390,21 @@ test("analyzeBracketShape draws suck54 with the template that fits its wires", (
 // event must never be reported as a bent bracket.
 function standardTenPlayerBracket() {
   return [
-    byeMatch(101, 4, 1, "seed1"),
-    playedMatch(102, 4, 2, "seed8", "seed9"),
-    byeMatch(103, 4, 3, "seed4"),
-    byeMatch(104, 4, 4, "seed5"),
-    byeMatch(105, 4, 5, "seed2"),
-    playedMatch(106, 4, 6, "seed7", "seed10"),
-    byeMatch(107, 4, 7, "seed3"),
-    byeMatch(108, 4, 8, "seed6"),
-    playedMatch(201, 3, 1, null, null),
-    playedMatch(202, 3, 2, null, null),
-    playedMatch(203, 3, 3, null, null),
-    playedMatch(204, 3, 4, null, null),
-    playedMatch(301, 2, 1, null, null),
-    playedMatch(302, 2, 2, null, null),
-    playedMatch(401, 1, 1, null, null),
+    byeMatch(101, 1, 1, "seed1"),
+    playedMatch(102, 1, 2, "seed8", "seed9"),
+    byeMatch(103, 1, 3, "seed4"),
+    byeMatch(104, 1, 4, "seed5"),
+    byeMatch(105, 1, 5, "seed2"),
+    playedMatch(106, 1, 6, "seed7", "seed10"),
+    byeMatch(107, 1, 7, "seed3"),
+    byeMatch(108, 1, 8, "seed6"),
+    playedMatch(201, 2, 1, null, null),
+    playedMatch(202, 2, 2, null, null),
+    playedMatch(203, 2, 3, null, null),
+    playedMatch(204, 2, 4, null, null),
+    playedMatch(301, 3, 1, null, null),
+    playedMatch(302, 3, 2, null, null),
+    playedMatch(401, 4, 1, null, null),
   ];
 }
 
@@ -424,21 +425,21 @@ test("analyzeBracketShape accepts the standard 10-player bye layout", () => {
 // is unchanged and the bracket must stay accepted.
 function swappedByeTwelvePlayerBracket() {
   return [
-    playedMatch(101, 4, 1, "seed8", "seed9"),
-    byeMatch(102, 4, 2, "seed1"),
-    playedMatch(103, 4, 3, "seed5", "seed12"),
-    byeMatch(104, 4, 4, "seed4"),
-    playedMatch(105, 4, 5, "seed7", "seed10"),
-    byeMatch(106, 4, 6, "seed2"),
-    playedMatch(107, 4, 7, "seed6", "seed11"),
-    byeMatch(108, 4, 8, "seed3"),
-    playedMatch(201, 3, 1, "seed1", null),
-    playedMatch(202, 3, 2, "seed4", null),
-    playedMatch(203, 3, 3, "seed2", null),
-    playedMatch(204, 3, 4, "seed3", null),
-    playedMatch(301, 2, 1, null, null),
-    playedMatch(302, 2, 2, null, null),
-    playedMatch(401, 1, 1, null, null),
+    playedMatch(101, 1, 1, "seed8", "seed9"),
+    byeMatch(102, 1, 2, "seed1"),
+    playedMatch(103, 1, 3, "seed5", "seed12"),
+    byeMatch(104, 1, 4, "seed4"),
+    playedMatch(105, 1, 5, "seed7", "seed10"),
+    byeMatch(106, 1, 6, "seed2"),
+    playedMatch(107, 1, 7, "seed6", "seed11"),
+    byeMatch(108, 1, 8, "seed3"),
+    playedMatch(201, 2, 1, "seed1", null),
+    playedMatch(202, 2, 2, "seed4", null),
+    playedMatch(203, 2, 3, "seed2", null),
+    playedMatch(204, 2, 4, "seed3", null),
+    playedMatch(301, 3, 1, null, null),
+    playedMatch(302, 3, 2, null, null),
+    playedMatch(401, 4, 1, null, null),
   ];
 }
 
@@ -448,21 +449,21 @@ function swappedByeTwelvePlayerBracket() {
 // and therefore the template - is unchanged.
 function reorderedTenPlayerBracket() {
   return [
-    byeMatch(101, 4, 1, "seed1"),
-    byeMatch(102, 4, 2, "seed4"),
-    byeMatch(103, 4, 3, "seed8"),
-    playedMatch(104, 4, 4, "seed5", "seed9"),
-    byeMatch(105, 4, 5, "seed2"),
-    byeMatch(106, 4, 6, "seed6"),
-    byeMatch(107, 4, 7, "seed3"),
-    playedMatch(108, 4, 8, "seed7", "seed10"),
-    playedMatch(201, 3, 1, null, null),
-    playedMatch(202, 3, 2, null, null),
-    playedMatch(203, 3, 3, null, null),
-    playedMatch(204, 3, 4, null, null),
-    playedMatch(301, 2, 1, null, null),
-    playedMatch(302, 2, 2, null, null),
-    playedMatch(401, 1, 1, null, null),
+    byeMatch(101, 1, 1, "seed1"),
+    byeMatch(102, 1, 2, "seed4"),
+    byeMatch(103, 1, 3, "seed8"),
+    playedMatch(104, 1, 4, "seed5", "seed9"),
+    byeMatch(105, 1, 5, "seed2"),
+    byeMatch(106, 1, 6, "seed6"),
+    byeMatch(107, 1, 7, "seed3"),
+    playedMatch(108, 1, 8, "seed7", "seed10"),
+    playedMatch(201, 2, 1, null, null),
+    playedMatch(202, 2, 2, null, null),
+    playedMatch(203, 2, 3, null, null),
+    playedMatch(204, 2, 4, null, null),
+    playedMatch(301, 3, 1, null, null),
+    playedMatch(302, 3, 2, null, null),
+    playedMatch(401, 4, 1, null, null),
   ];
 }
 
@@ -491,8 +492,8 @@ test("analyzeBracketShape names other shape defects", () => {
 
   // A round in the middle of the bracket is missing.
   const gap = [
-    playedMatch(1, 3, 1, "a", "b"),
-    playedMatch(2, 1, 1, null, null),
+    playedMatch(1, 1, 1, "a", "b"),
+    playedMatch(2, 3, 1, null, null),
   ];
   const missingRound = analyzeBracketShape(gap);
   assert.equal(missingRound.standard, false);
@@ -500,10 +501,10 @@ test("analyzeBracketShape names other shape defects", () => {
 
   // A bye outside the first round cannot be drawn by the template.
   const midBye = [
-    playedMatch(1, 3, 1, "a", "b"),
-    playedMatch(2, 3, 2, "c", "d"),
+    playedMatch(1, 1, 1, "a", "b"),
+    playedMatch(2, 1, 2, "c", "d"),
     byeMatch(3, 2, 1, "a"),
-    playedMatch(4, 1, 1, null, null),
+    playedMatch(4, 3, 1, null, null),
   ];
   const midByeShape = analyzeBracketShape(midBye);
   assert.match(midByeShape.problems.join("；"), /第 2 轮有 1 个轮空：轮空只允许出现在第一轮/);
@@ -531,12 +532,12 @@ test("resolveBracketPlacement falls back when no template draws the wiring", () 
   // A shape no template draws: the second round keeps only one of its two
   // feeders, so the tree is missing from the 7-player entries.
   const missingFeeder = [
-    playedMatch(1, 3, 1, "a", "b"),
-    playedMatch(2, 3, 2, "c", "d"),
-    playedMatch(3, 3, 3, "e", "f"),
-    playedMatch(4, 3, 4, "g", "h"),
+    playedMatch(1, 1, 1, "a", "b"),
+    playedMatch(2, 1, 2, "c", "d"),
+    playedMatch(3, 1, 3, "e", "f"),
+    playedMatch(4, 1, 4, "g", "h"),
     playedMatch(5, 2, 1, "a", "b"),
-    playedMatch(6, 1, 1, null, null),
+    playedMatch(6, 3, 1, null, null),
   ];
   assert.equal(bracketTree(missingFeeder), "((L|L)|-)");
   const unmatched = resolveBracketPlacement(missingFeeder);

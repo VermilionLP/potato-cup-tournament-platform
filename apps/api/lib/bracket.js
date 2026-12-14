@@ -165,7 +165,27 @@ function encodeBracketTree(hasMatch) {
 }
 
 /** Wiring tree of the stored bracket; round 0 (third place) is ignored. */
-export function bracketTree(matches = []) {
+
+/**
+ * The stored bracket counts rounds up from the first round (Liquipedia's R1).
+ * The wiring/template helpers below were written when the count ran the other
+ * way, and the catalog of Liquipedia templates is keyed that way too, so the
+ * boundary converts instead of teaching every helper a second direction.
+ */
+function toLegacyRounds(matches = []) {
+  let total = 0;
+  for (const match of matches) {
+    const round = Number(match?.round);
+    if (round > total) total = round;
+  }
+  return matches.map((match) => {
+    const round = Number(match?.round);
+    return round >= 1 ? { ...match, round: total + 1 - round } : match;
+  });
+}
+
+/** Wiring tree of rows that already use the legacy (final = round 1) numbering. */
+function bracketTreeLegacy(matches = []) {
   const bySlot = new Map();
   for (const match of matches || []) {
     const round = Number(match.round);
@@ -175,6 +195,10 @@ export function bracketTree(matches = []) {
     const match = bySlot.get(`${round}:${position}`);
     return Boolean(match) && !isByeMatch(match);
   });
+}
+
+export function bracketTree(rawMatches = []) {
+  return bracketTreeLegacy(toLegacyRounds(rawMatches));
 }
 
 /**
@@ -330,10 +354,10 @@ function matchTemplateSlots(played, entry) {
  * template draws) the result degrades to `exact: false`, the documented name for
  * the player count, and the old position-order placement.
  */
-export function resolveBracketPlacement(matches = []) {
+function resolveBracketPlacementLegacy(matches = []) {
   const played = (matches || []).filter((match) => Number(match.round) >= 1);
   const players = played.filter((match) => !isByeMatch(match)).length + 1;
-  const tree = bracketTree(played);
+  const tree = bracketTreeLegacy(played);
   const fallback = () => ({
     template: liquipediaBracketTemplate(players),
     exact: false,
@@ -357,6 +381,10 @@ export function resolveBracketPlacement(matches = []) {
     placement,
     aliases: [...(entry.aliases || [])],
   };
+}
+
+export function resolveBracketPlacement(rawMatches = []) {
+  return resolveBracketPlacementLegacy(toLegacyRounds(rawMatches));
 }
 
 /**
@@ -455,7 +483,8 @@ function wiringMismatches(played, canonical, firstRound) {
  * a bend is either a misplaced line or a shape no template draws, and neither
  * replaces the other.
  */
-export function analyzeBracketShape(matches = []) {
+export function analyzeBracketShape(rawMatches = []) {
+  const matches = toLegacyRounds(rawMatches);
   const played = (matches || []).filter((m) => Number(m.round) >= 1);
   const totalMatches = played.filter((m) => !isByeMatch(m)).length;
   const players = totalMatches + 1;
@@ -513,7 +542,7 @@ export function analyzeBracketShape(matches = []) {
   // stored wiring tree, so the pair order and the slot order inside a pair never
   // matter. Without such a template the misplaced lines are named against the
   // canonical tree, which is what the export will then be guessed from.
-  const resolved = resolveBracketPlacement(played);
+  const resolved = resolveBracketPlacementLegacy(played);
   let miswired = [];
   if (!resolved.exact) {
     miswired = wiringMismatches(played, canonicalWiring(players), firstRound);

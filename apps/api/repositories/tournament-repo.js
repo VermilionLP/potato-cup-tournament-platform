@@ -246,7 +246,7 @@ export function TournamentRepo(db) {
 
   async function getMatches(tournamentId) {
     const res = await db.query(`
-      SELECT * FROM axsuck.matches WHERE tournament_id = $1 ORDER BY round DESC, position ASC
+      SELECT * FROM axsuck.matches WHERE tournament_id = $1 ORDER BY round ASC, position ASC
     `, [tournamentId]);
     return res.rows;
   }

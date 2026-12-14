@@ -226,7 +226,8 @@ test("bracket projects every round with match probabilities, not results", () =>
   const draw = analyzeDraw(field, { loserAdvances: false });
   assert.equal(draw.bracket.length, 2);
   const first = draw.bracket[0];
-  assert.equal(first.round, 2);
+  // rounds count up from the first round, so the opener is R1 and the final R2
+  assert.equal(first.round, 1);
   assert.equal(first.matches.length, 2);
   for (const match of first.matches) {
     assert.ok(match.a && match.b);
@@ -236,7 +237,7 @@ test("bracket projects every round with match probabilities, not results", () =>
     assert.equal(match.bReach, 1);
   }
   const final = draw.bracket[1];
-  assert.equal(final.round, 1);
+  assert.equal(final.round, 2);
   assert.equal(final.matches.length, 1);
   // The projected final is the one finalPairing names, with the same matchup odds.
   assert.equal(final.matches[0].a, draw.finalPairing.a);

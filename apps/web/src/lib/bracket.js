@@ -1,8 +1,8 @@
 // Bracket display helpers.
 //
-// Internal round numbering is reversed: `round = 1` is the final, `round = max`
-// is the first round. The UI must show rounds the other way around (Round 1,
-// quarterfinals, ... final), which is what the helpers here do.
+// Rounds count up from the first round, the way Liquipedia writes R1/R2/.../F:
+// `round = 1` is the first round, the highest round is the final, and round 0 is
+// the third-place match.
 
 export function maxRound(matches = []) {
   let max = 1;
@@ -12,10 +12,11 @@ export function maxRound(matches = []) {
   return max;
 }
 
-/** 1-based round number counted from the first round (final = totalRounds). */
+/** Round number as shown to people: the stored number already counts from R1. */
 export function displayRound(round, totalRounds) {
   if (round === 0) return 0;
-  return totalRounds - round + 1;
+  if (!totalRounds) return round;
+  return Math.min(round, totalRounds);
 }
 
 export function roundLabel(round, totalRounds) {
@@ -47,7 +48,7 @@ export function buildMatchOrder(matches = []) {
   const order = new Map();
   const main = matches
     .filter((m) => m && m.round > 0 && !isByeMatch(m))
-    .sort((a, b) => b.round - a.round || a.position - b.position || a.id - b.id);
+    .sort((a, b) => a.round - b.round || a.position - b.position || a.id - b.id);
   const third = matches
     .filter((m) => m && m.round === 0 && !isByeMatch(m))
     .sort((a, b) => a.position - b.position || a.id - b.id);
@@ -64,7 +65,7 @@ export function buildMatchOrder(matches = []) {
 
   const byesBefore = (match) => {
     if (!match || match.round <= 0) return 0;
-    const childRound = match.round + 1;
+    const childRound = match.round - 1;
     const positions = [match.position * 2 - 1, match.position * 2];
     return positions.reduce((count, position) => {
       const child = matches.find(
@@ -77,7 +78,7 @@ export function buildMatchOrder(matches = []) {
   const pendingMain = main.filter((m) => !settledIds.has(m.id));
   const pendingThird = third.filter((m) => !settledIds.has(m.id));
   const ordered = [...pendingMain].sort((a, b) => {
-    if (a.round !== b.round) return b.round - a.round;
+    if (a.round !== b.round) return a.round - b.round;
     const aByes = byesBefore(a);
     const bByes = byesBefore(b);
     if (aByes !== bByes) return bByes - aByes;

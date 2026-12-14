@@ -229,9 +229,10 @@ export function analyzeDraw(seeds = [], options = {}) {
       );
       next.push(merged);
     }
-    bracketLevels.push({ round, matches: matchRows });
+    // the preview numbers rounds the Liquipedia way: R1 is the first round
+    bracketLevels.push({ round: shape.totalRounds - round + 1, matches: matchRows });
     levels.push({
-      round,
+      round: shape.totalRounds - round + 1,
       matches,
       expectedGap: matches ? gapSum / matches : 0,
       blowoutProb: matches ? blowSum / matches : 0,

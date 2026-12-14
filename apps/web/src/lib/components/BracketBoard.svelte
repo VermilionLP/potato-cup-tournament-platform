@@ -30,6 +30,7 @@
   });
 
   const firstRoundCount = $derived(rounds[0]?.matches?.length || 0);
+  const maxRoundNumber = $derived(Math.max(...rounds.map((r) => r.round), 1));
 
   const bracketSpecs = $derived.by(() => {
     if (firstRoundCount >= 8) {
@@ -77,9 +78,10 @@
       centers[match.id] = top + H / 2;
     });
 
-    for (let roundNumber = firstRound.round - 1; roundNumber >= 1; roundNumber -= 1) {
+    // round 1 is the first round, so later rounds are built upwards from it
+    for (let roundNumber = firstRound.round + 1; roundNumber <= maxRoundNumber; roundNumber += 1) {
       const roundData = rounds.find((r) => r.round === roundNumber);
-      const childRound = rounds.find((r) => r.round === roundNumber + 1);
+      const childRound = rounds.find((r) => r.round === roundNumber - 1);
       if (!roundData || !childRound) continue;
 
       roundData.matches.forEach((match, index) => {

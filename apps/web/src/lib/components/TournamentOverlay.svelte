@@ -87,7 +87,7 @@
         round: parseInt(round),
         matches,
       }))
-      .sort((a, b) => b.round - a.round); // highest round first
+      .sort((a, b) => a.round - b.round); // first round first
   });
 
   // Active match for in-game HUD
@@ -124,19 +124,22 @@
         round: parseInt(round),
         matches: ms.sort((a, b) => a.position - b.position),
       }))
-      .sort((a, b) => b.round - a.round); // highest round number (first round) first
+      .sort((a, b) => a.round - b.round); // round 1 is the first round
   });
 
   let maxRound = $derived(
     overlayRounds.length ? Math.max(...overlayRounds.map((r) => r.round)) : 1,
   );
+  let minRound = $derived(
+    overlayRounds.length ? Math.min(...overlayRounds.map((r) => r.round)) : 1,
+  );
   let matchOrder = $derived(buildMatchOrder(tournament?.matches || []));
 
-  // Selected round: URL round param takes highest precedence, then tournament.overlay_round, then maxRound
+  // Selected round: URL round param, then tournament.overlay_round, then the first round
   let selectedRound = $derived.by(() => {
     if (roundParam) return parseInt(roundParam);
     if (tournament?.overlay_round) return tournament.overlay_round;
-    return maxRound;
+    return minRound;
   });
 
   let introMatches = $derived(
@@ -174,7 +177,7 @@
   let maxRoundNum = $derived(
     overlayRounds.length ? Math.max(...overlayRounds.map((r) => r.round)) : 1,
   );
-  let firstRound = $derived(overlayRounds.find((r) => r.round === maxRoundNum));
+  let firstRound = $derived(overlayRounds.find((r) => r.round === minRound));
   let firstRoundMatchCount = $derived(firstRound?.matches?.length || 0);
 
   // Large brackets: show 16-player sections (8 first-round matches) in a carousel.

@@ -43,7 +43,7 @@ export function LadderRepo(db) {
         AND m.player2_id IS NOT NULL
         AND m.player1_id <> m.player2_id
         AND m.score1 <> m.score2
-      ORDER BY t.created_at ASC, m.round DESC, m.position ASC, m.id ASC
+      ORDER BY t.created_at ASC, m.round ASC, m.position ASC, m.id ASC
     `);
     return res.rows;
   }

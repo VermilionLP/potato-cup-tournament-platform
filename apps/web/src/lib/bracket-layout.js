@@ -77,8 +77,10 @@ export function bracketPositions(rounds, specs) {
   const positions = {};
   const centers = {};
 
+  // round 1 is the first round; the final is the highest round
   const localMaxRound = Math.max(...rounds.map((r) => r.round));
-  const firstRound = rounds.find((r) => r.round === localMaxRound);
+  const localMinRound = Math.min(...rounds.map((r) => r.round));
+  const firstRound = rounds.find((r) => r.round === localMinRound);
   if (!firstRound) return { positions: {}, centers: {}, totalHeight: 600 };
 
   const firstRoundMatches = firstRound.matches;
@@ -92,9 +94,9 @@ export function bracketPositions(rounds, specs) {
     centers[m.id] = top + H / 2;
   });
 
-  for (let rNum = localMaxRound - 1; rNum >= 1; rNum -= 1) {
+  for (let rNum = localMinRound + 1; rNum <= localMaxRound; rNum += 1) {
     const roundData = rounds.find((r) => r.round === rNum);
-    const prevRoundData = rounds.find((r) => r.round === rNum + 1);
+    const prevRoundData = rounds.find((r) => r.round === rNum - 1);
     if (!roundData || !prevRoundData) continue;
 
     roundData.matches.forEach((m, idx) => {
