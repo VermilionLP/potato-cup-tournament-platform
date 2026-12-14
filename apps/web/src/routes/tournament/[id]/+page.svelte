@@ -427,9 +427,10 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   // Next-match hand-off enforcement: force choosing the next live match, then auto-switch to ingame HUD
   let obsPreviewWidth = $state(0);
   let obsPreviewSource = $state("event");
-  // Games per side for the live match: the two winner buttons cover the quick case, the
-  // score row covers a series whose game count matters.
-  let railScores = $state({});
+  // Click-to-count scoreboard for the live match: one click a game, and the side that
+  // reaches the best-of target ends the match on its own.
+  let liveScore = $state({ id: null, a: 0, b: 0 });
+  let liveScoreTarget = $derived(bestOf > 1 ? bestOfTarget : 1);
 
   let autoHudActive = $state(false);
   let autoHudSeconds = $state(60);
@@ -775,42 +776,22 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     toast.info(`已延后 ${AUTO_HUD_EXTEND} 秒切换到大屏 HUD`);
   }
 
-  async function recordRailScore(match) {
+  async function bumpLiveScore(match, side) {
     if (!userState.qqGroup || !userState.id) {
       toast.error("此操作需要先验证 QQ 群号与选手 ID。已为您打开配置面板！");
       document.getElementById("header-profile-button")?.click();
       return;
     }
-    const entry = railScores[match.id] || {};
-    const score1 = Number(entry.a);
-    const score2 = Number(entry.b);
-    if (!Number.isFinite(score1) || !Number.isFinite(score2)) {
-      return toast.error("请填两边的局分");
-    }
-    if (score1 === score2) return toast.error("比分不能相同");
-    if (bestOf > 1 && Math.max(score1, score2) < bestOfTarget) {
-      return toast.error(`BO${bestOf} 需要一方先到 ${bestOfTarget} 局`);
-    }
-    try {
-      await API.submitResult(tid, match.id, score1, score2);
-      toast.success(`已记录比分 ${score1}:${score2}`);
-      railScores = { ...railScores, [match.id]: { a: "", b: "" } };
-      await load();
-    } catch (e) {
-      toast.error(e.message);
-    }
-  }
+    const current = liveScore.id === match.id ? liveScore : { id: match.id, a: 0, b: 0 };
+    const next = { id: match.id, a: current.a, b: current.b };
+    next[side] += 1;
+    liveScore = next;
+    if (next.a < liveScoreTarget && next.b < liveScoreTarget) return;
 
-  async function recordRailWinner(match, winnerId) {
-    if (!userState.qqGroup || !userState.id) {
-      toast.error("此操作需要先验证 QQ 群号与选手 ID。已为您打开配置面板！");
-      document.getElementById("header-profile-button")?.click();
-      return;
-    }
-    const isPlayer1 = winnerId === match.player1_id;
     try {
-      await API.submitResult(tid, match.id, isPlayer1 ? 1 : 0, isPlayer1 ? 0 : 1);
-      toast.success(`已判定 ${playerName(winnerId)} 获胜`);
+      await API.submitResult(tid, match.id, next.a, next.b);
+      toast.success(`已记录 ${next.a}:${next.b}，本场结束`);
+      liveScore = { id: null, a: 0, b: 0 };
       await load();
     } catch (e) {
       toast.error(e.message);
@@ -3582,50 +3563,47 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
           {#if liveActiveMatch}
             <div class="rounded-lg border border-border bg-muted/40 p-2.5">
               <p class="text-[11px] font-semibold text-muted-foreground">正在直播</p>
-              <p class="mt-1 text-xs font-bold text-foreground">
-                {playerName(liveActiveMatch.player1_id)}
-                <span class="text-muted-foreground"> vs </span>
-                {playerName(liveActiveMatch.player2_id)}
-              </p>
               <p class="mt-0.5 text-[11px] text-muted-foreground">
-                {roundLabel(liveActiveMatch.round, totalRounds)} · 第 {liveActiveMatch.position} 场
+                {roundLabel(liveActiveMatch.round, totalRounds)} · 第 {liveActiveMatch.position} 场 ·
+                BO{Math.max(1, bestOf)}（一方到 {liveScoreTarget} 局结束）
               </p>
-              {#if canManage}
-                <div class="mt-1.5 flex items-center gap-1">
-                  {#each [liveActiveMatch.player1_id, liveActiveMatch.player2_id] as pid (pid)}
-                    <button
-                      type="button"
-                      class="min-w-0 flex-1 cursor-pointer truncate rounded-md border border-border px-2 py-1 text-[11px] font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
-                      onclick={() => recordRailWinner(liveActiveMatch, pid)}
-                    >
-                      {playerName(pid)} 胜
-                    </button>
-                  {/each}
-                </div>
-                <div class="mt-1 flex items-center gap-1">
-                  <input
-                    class="h-6 w-9 rounded border border-border bg-background text-center font-mono text-[11px]"
-                    inputmode="numeric"
-                    placeholder="0"
-                    value={railScores[liveActiveMatch.id]?.a ?? ""}
-                    oninput={(e) => (railScores = { ...railScores, [liveActiveMatch.id]: { ...(railScores[liveActiveMatch.id] || {}), a: e.currentTarget.value } })}
-                  />
-                  <span class="text-[10px] text-muted-foreground">:</span>
-                  <input
-                    class="h-6 w-9 rounded border border-border bg-background text-center font-mono text-[11px]"
-                    inputmode="numeric"
-                    placeholder="0"
-                    value={railScores[liveActiveMatch.id]?.b ?? ""}
-                    oninput={(e) => (railScores = { ...railScores, [liveActiveMatch.id]: { ...(railScores[liveActiveMatch.id] || {}), b: e.currentTarget.value } })}
-                  />
+              <div class="mt-1.5 flex items-center gap-2">
+                <span class="min-w-0 flex-1 truncate text-xs font-bold text-foreground">
+                  {playerName(liveActiveMatch.player1_id)}
+                </span>
+                <div class="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    class="ml-auto cursor-pointer rounded-md border border-border px-2 py-1 text-[11px] font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
-                    onclick={() => recordRailScore(liveActiveMatch)}
+                    class="grid h-7 w-8 cursor-pointer place-items-center rounded-md border border-border bg-background font-mono text-sm font-bold text-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default disabled:opacity-60"
+                    disabled={!canManage}
+                    title={canManage ? "点一下加 1 局" : "仅组委可记分"}
+                    onclick={() => bumpLiveScore(liveActiveMatch, "a")}
                   >
-                    记录比分
+                    {liveScore.a}
+                  </button>
+                  <span class="text-[10px] text-muted-foreground">:</span>
+                  <button
+                    type="button"
+                    class="grid h-7 w-8 cursor-pointer place-items-center rounded-md border border-border bg-background font-mono text-sm font-bold text-foreground transition-colors hover:border-primary hover:text-primary disabled:cursor-default disabled:opacity-60"
+                    disabled={!canManage}
+                    title={canManage ? "点一下加 1 局" : "仅组委可记分"}
+                    onclick={() => bumpLiveScore(liveActiveMatch, "b")}
+                  >
+                    {liveScore.b}
                   </button>
                 </div>
+                <span class="min-w-0 flex-1 truncate text-right text-xs font-bold text-foreground">
+                  {playerName(liveActiveMatch.player2_id)}
+                </span>
+              </div>
+              {#if canManage && (liveScore.a > 0 || liveScore.b > 0)}
+                <button
+                  type="button"
+                  class="mt-1 cursor-pointer text-[10px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  onclick={() => (liveScore = { id: liveActiveMatch.id, a: 0, b: 0 })}
+                >
+                  比分记错了，清零
+                </button>
               {/if}
             </div>
           {/if}
