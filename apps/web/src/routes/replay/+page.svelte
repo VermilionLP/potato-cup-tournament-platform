@@ -118,7 +118,7 @@
 
 <svelte:head><title>录像预览 · Potato Cup</title></svelte:head>
 
-<div class="mx-auto w-full min-w-0 max-w-6xl space-y-4 px-1 sm:px-4 py-2 sm:py-6">
+<div class="w-full min-w-0 space-y-4">
   <PageHeader steady title="录像预览" icon={FilmIcon} description="不用开游戏，看一场战争雷霆录像的地图、双方玩家、击杀和载具。">
     {#snippet more()}
       <p><span class="font-semibold text-foreground">客户端录像</span>：游戏里保存的 .wrpl 文件（游戏目录下的 Replays 文件夹）。文件在你的浏览器里读取，不会整个上传。能看出录制者那一方的胜负。</p>

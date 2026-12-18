@@ -120,7 +120,7 @@
           <div class="flex items-center justify-between text-small">
             <span class="text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1">
               <ShieldAlertIcon class="w-3.5 h-3.5" />
-              一生之敌 (Nemesis)
+              一生之敌
             </span>
           </div>
           {#if player.nemesis}
@@ -136,7 +136,7 @@
           <div class="flex items-center justify-between text-small">
             <span class="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
               <AwardIcon class="w-3.5 h-3.5" />
-              提款机 (Favorite)
+              提款机
             </span>
           </div>
           {#if player.favorite}

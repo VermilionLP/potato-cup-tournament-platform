@@ -26,7 +26,7 @@
 {/snippet}
 
 {#if recap.rows.length}
-  <Card.Root class="border-border bg-card/40 max-w-4xl mx-auto mt-6">
+  <Card.Root class="border-border bg-card/40 mt-6">
     <Card.Header class="p-6 pb-3">
       <Card.Title class="text-base font-bold flex items-center gap-2">
         <SwordsIcon class="w-5 h-5 text-brand-ink" />

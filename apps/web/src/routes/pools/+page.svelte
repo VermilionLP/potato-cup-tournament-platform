@@ -200,7 +200,7 @@
 
 <!-- w-full min-w-0: with auto margins in the layout's flex column the page
      would otherwise grow to the vehicle table's width on phones. -->
-<div class="mx-auto w-full min-w-0 max-w-6xl space-y-4 px-1 sm:px-4 py-2 sm:py-6">
+<div class="w-full min-w-0 space-y-4">
   <div class="space-y-3">
   <PageHeader steady title="载具池模板" icon={PlaneIcon} description="每种比赛类型的载具分组、Ban / Pick 规则和比赛地图">
     {#snippet more()}

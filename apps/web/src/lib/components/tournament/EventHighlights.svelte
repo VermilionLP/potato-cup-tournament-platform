@@ -12,7 +12,8 @@
   import SwordsIcon from "@lucide/svelte/icons/swords";
   import RocketIcon from "@lucide/svelte/icons/rocket";
 
-  let { tournament, playerName } = $props();
+  // `stacked`: in the results side column (one card per row from lg), not centred on its own.
+  let { tournament, playerName, stacked = false } = $props();
 
   let data = $state(null);
   onMount(async () => {
@@ -44,9 +45,9 @@
 {/snippet}
 
 {#if any}
-  <section class="mx-auto mt-6 max-w-2xl space-y-3" aria-label="本场看点">
+  <section class="{stacked ? '' : 'mx-auto mt-6 max-w-2xl'} space-y-3" aria-label="本场看点">
     <h3 class="flex items-center gap-1.5 text-base font-bold"><SparklesIcon class="h-4 w-4 text-brand-ink" />本场看点</h3>
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div class="grid grid-cols-1 gap-3 {stacked ? 'sm:grid-cols-3 lg:grid-cols-1' : 'sm:grid-cols-3'}">
       {#if data.upset}
         {@const u = data.upset}
         <div class="space-y-1.5 rounded-xl border border-rose-500/30 bg-rose-500/5 p-3">

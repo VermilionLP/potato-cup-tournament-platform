@@ -51,11 +51,14 @@
       <RegistrationCard {tournament} {isAdmin} {isRegistered} {unregisteredPlayers} {onregister} {onunregister} {onbatch} />
       {#if isAdmin && playerCount >= 1 && participants}
         {@render participants()}
+      {:else}
+        <!-- Who has signed up, in the wide column so it isn't a little scroll box beside an empty one. -->
+        {@render roster(true)}
       {/if}
     </div>
     <div class="space-y-6">
       <PrizeCard {tournament} />
-      {@render roster()}
+      {#if isAdmin && playerCount >= 1 && participants}{@render roster(false)}{/if}
     </div>
   </div>
   <!-- Admins seeding: the preview follows the seeds, so it stays here too. -->

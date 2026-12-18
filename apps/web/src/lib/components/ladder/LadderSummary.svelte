@@ -8,7 +8,14 @@
   let { count = 0, includeInactive = false, topPlayer = null, myRank = null } = $props();
 </script>
 
-<div class="grid grid-cols-3 gap-2 sm:gap-4">
+<!-- Phones: one line, so the board starts on the first screen. -->
+<p class="sm:hidden flex flex-wrap items-center gap-x-3 gap-y-0.5 text-small text-muted-foreground">
+  <span>{includeInactive ? "已定级" : "活跃"} <b class="num text-foreground">{count}</b> 人</span>
+  {#if topPlayer}<span>第一 <b class="text-foreground">{topPlayer.display_name}</b> <span class="num">{topPlayer.mmr}</span></span>{/if}
+  <span>我的 <b class="text-foreground">{myRank ? `#${myRank.rank} · ${myRank.mmr}` : "未上榜"}</b></span>
+</p>
+
+<div class="hidden sm:grid grid-cols-3 gap-4">
   <Card.Root class="border-border bg-card/40">
     <Card.Content class="p-2.5 sm:p-4 flex items-center gap-2 sm:gap-3">
       <div class="hidden sm:flex w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 items-center justify-center">

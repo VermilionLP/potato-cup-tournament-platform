@@ -33,7 +33,7 @@ export default async function playerStatsRoutes(fastify) {
     return cached(fastify.db, JSON.stringify(['statistics', scope.tier, scope.kind]), async () => {
       const players = await repo.list();
       const allTournaments = (await fastify.db.query(
-        'SELECT id, name, game_mode, vehicle_pool, status, format, playoff_format, swiss_rounds, swiss_group_size, advance_per_group, source_title, tier, event_kind FROM axsuck.tournaments'
+        'SELECT id, name, game_mode, vehicle_pool, status, format, playoff_format, swiss_rounds, swiss_group_size, advance_per_group, source_title, tier, event_kind, scheduled_time FROM axsuck.tournaments'
       )).rows;
       const tournaments = allTournaments.filter(scope);
       const inScope = new Set(tournaments.map((t) => t.id));

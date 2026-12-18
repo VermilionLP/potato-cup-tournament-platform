@@ -11,11 +11,13 @@
   let { page = "", date = "" } = $props();
 
   const KEY = "tss-guide-closed";
-  let open = $state(true);
+  // Folded by default so the tool itself is on the first screen; opening it
+  // once keeps it open in this browser.
+  let open = $state(false);
   try {
-    open = localStorage.getItem(KEY) !== "1";
+    open = localStorage.getItem(KEY) === "0";
   } catch {
-    /* default: open */
+    /* default: folded */
   }
   function toggle() {
     open = !open;
@@ -38,7 +40,7 @@
 <section class="rounded-xl border border-border bg-card/40">
   <button type="button" class="flex w-full items-center gap-2 px-4 py-3 text-left cursor-pointer" onclick={toggle} aria-expanded={open}>
     <BookOpenIcon class="h-4 w-4 text-brand-ink" />
-    <span class="flex-1 text-sm font-bold">使用说明</span>
+    <span class="flex-1 text-sm font-bold">使用说明{#if !open}<span class="ml-2 text-small font-normal text-muted-foreground">三步用法；先发到自己的 Liquipedia 用户空间，核对后再移到正式页面</span>{/if}</span>
     <ChevronDownIcon class="h-4 w-4 text-muted-foreground transition-transform {open ? 'rotate-180' : ''}" />
   </button>
 

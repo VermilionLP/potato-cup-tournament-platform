@@ -135,7 +135,7 @@
       <Card.Title class="text-base font-bold flex items-center gap-2">
         <ShieldCheckIcon class="w-5 h-5 text-amber-500" />
         {#if tournament.status === "registration"}
-          对阵图预览 (Bracket Preview)
+          对阵图预览
         {:else}
           赛事对阵图 · {eventFormatLabel(tournament)}
         {/if}

@@ -68,7 +68,7 @@
 
 <svelte:head><title>数据统计 · Potato Cup</title></svelte:head>
 
-<div class="space-y-6">
+<div class="space-y-4 sm:space-y-6">
   <!-- Page header -->
   <PageHeader title="数据" icon={ChartIcon} description="选手生涯战绩、趣味榜单和载具统计" />
 

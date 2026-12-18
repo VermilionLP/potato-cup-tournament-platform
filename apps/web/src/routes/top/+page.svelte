@@ -135,7 +135,16 @@
     {/if}
 
     {#if !data.size || !data.start_at}
-      <EmptyState title="{season} 年度 Top20 还没有公布" hint="赛季结束后会排出 20 位选手，从第 20 名开始每天揭晓一位。" />
+      {@const older = seasons.find((s) => s < season)}
+      <EmptyState title="{season} 年度 Top20 还没有公布" hint="赛季结束后会排出 20 位选手，从第 20 名开始每天揭晓一位。">
+        <!-- Somewhere to go meanwhile: who leads this season, and the last season's list. -->
+        <div class="mt-2 flex flex-wrap justify-center gap-2">
+          <a href="/points?season={encodeURIComponent(season)}" class="rounded-md border border-border px-3 py-1.5 text-small font-semibold hover:border-primary/50 hover:text-brand-ink">看 {season} 年度积分榜</a>
+          {#if older}
+            <button type="button" onclick={() => pickSeason(older)} class="rounded-md border border-border px-3 py-1.5 text-small font-semibold hover:border-primary/50 hover:text-brand-ink cursor-pointer">{older} 年度 Top20</button>
+          {/if}
+        </div>
+      </EmptyState>
     {:else}
       <!-- What's next -->
       <div class="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 shadow-sm">

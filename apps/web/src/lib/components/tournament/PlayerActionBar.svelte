@@ -28,7 +28,11 @@
         targetVisible = false;
         return;
       }
-      observer = new IntersectionObserver(([entry]) => (targetVisible = entry.isIntersecting), { threshold: 0.4 });
+      // Counts as seen only when (almost) all of it is above the bottom tab
+      // bar: the card's button is at its bottom, and a card peeking in at the
+      // bottom of the first screen used to hide the bar while its button was
+      // still off screen.
+      observer = new IntersectionObserver(([entry]) => (targetVisible = entry.intersectionRatio >= 0.9), { threshold: [0, 0.9, 1], rootMargin: "0px 0px -72px 0px" });
       observer.observe(el);
     });
     return () => {

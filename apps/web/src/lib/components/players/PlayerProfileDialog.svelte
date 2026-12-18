@@ -254,7 +254,7 @@
 
         <div class="grid grid-cols-2 gap-3">
           <div class="space-y-1">
-            <label for="edit-flag" class="text-small font-semibold text-muted-foreground">国籍 (Flag)</label>
+            <label for="edit-flag" class="text-small font-semibold text-muted-foreground">国籍</label>
             <div class="flex items-center gap-2">
               <Flag code={flag} size={20} />
               <Input id="edit-flag" bind:value={flag} placeholder="cn / hk / tw / xx（白旗）" class="flex-1" />

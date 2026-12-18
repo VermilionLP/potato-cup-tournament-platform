@@ -24,10 +24,12 @@ export const WIN_RATE_MIN_MATCHES = PROVISIONAL_GAMES;
 export function buildPlayerStatistics({ players, tournaments, registrations, matches, playedMatches, ladder, scope, now = Date.now() }) {
   const inScope = new Set(tournaments.map((t) => t.id));
   const tournamentMap = {};
+  const dateOf = {};
   const modeOf = {};
   const poolOf = {};
   for (const t of tournaments) {
     tournamentMap[t.id] = t.name;
+    dateOf[t.id] = t.scheduled_time || null;
     modeOf[t.id] = GAME_MODES.includes(t.game_mode) ? t.game_mode : 'rb';
     poolOf[t.id] = VEHICLE_POOLS.includes(t.vehicle_pool) ? t.vehicle_pool : null;
   }
@@ -270,6 +272,7 @@ export function buildPlayerStatistics({ players, tournaments, registrations, mat
       tournaments: s.tournament_ids.map(tid => ({
         id: tid,
         name: tournamentMap[tid] || tid,
+        date: dateOf[tid] ?? null,
         place: placeOf.get(`${tid}|${s.id}`) || null,
         qualifier: qualifierIds.has(tid),
       }))
