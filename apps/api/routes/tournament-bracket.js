@@ -107,7 +107,9 @@ export default async function tournamentBracketRoutes(fastify) {
     requireAdmin(fastify, req);
     const t = await repo.getById(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
-    const seeded = await ladderRepo.autoSeeds(req.params.id);
+    // { by: 'ladder' | 'points' }: 按天梯分重排 / 按年度积分榜重排 (管理选手).
+    const by = req.body?.by === 'points' ? 'points' : req.body?.by === 'ladder' ? 'ladder' : null;
+    const seeded = await ladderRepo.autoSeeds(req.params.id, by);
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'seeds_updated' });
     return seeded;
   });

@@ -73,12 +73,13 @@ export function registrationActions(ctx) {
   }
 
   // Seeds
-  async function autoSeed() {
+  // by: 'ladder' (天梯 MMR) | 'points' (年度积分榜)
+  async function autoSeed(by = "ladder") {
     if (!ctx.ensureAdmin()) return;
     try {
-      await API.autoSeeds(ctx.tid());
+      await API.autoSeeds(ctx.tid(), by);
       await ctx.load();
-      toast.success("已按天梯 MMR 自动重排种子");
+      toast.success(by === "points" ? "已按年度积分榜重排种子" : "已按天梯 MMR 自动重排种子");
     } catch (e) {
       toast.error("自动排序失败: " + e.message);
     }

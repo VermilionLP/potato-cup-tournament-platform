@@ -1,5 +1,4 @@
-// 「管理小组」 on the event page: the groups of a two-stage event (not 选人仪式,
-// see #lib/group-draft.js) as the server will form them, automatically in
+// 「管理小组」 on the event page: the groups of a two-stage event as the server will form them, automatically in
 // snake order by seed or placed by hand (@potato-cup/shared/group-assign.js,
 // stored in `group_assignment`), and why hand-placed groups can't be played.
 
@@ -9,12 +8,10 @@ import { groupBracketProblem, groupLabel, isAutoRounds, roundRobinRounds } from 
 export { DEFAULT_GROUP_COUNT, MAX_GROUP_COUNT, deleteGroup } from "@potato-cup/shared/group-assign.js";
 
 /**
- * Number of groups of a two-stage event as the page shows it: 选人仪式 four;
- * once the groups exist (preview or started) the groups the players are in;
+ * Number of groups of a two-stage event as the page shows it: once the groups exist (preview or started) the groups the players are in;
  * else the count set in 「管理小组」 (two by default).
  */
 export function groupCountOf(t) {
-  if (t?.group_draft_enabled) return 4;
   const players = t?.players || [];
   const played = Math.max(0, ...players.map((p) => Number(p.swiss_group) || 0));
   if (t?.status !== "registration" && t?.status !== "voting" && played) return played;
@@ -42,7 +39,7 @@ export function groupsView(t, assignment = t?.group_assignment) {
 
 /** Why the groups (hand-placed ones can be uneven) can't be played, or null (before the start); mirrors the server. */
 export function assignedGroupsMessage(t) {
-  if (!t?.playoff_format || t.group_draft_enabled) return null;
+  if (!t?.playoff_format) return null;
   if (t.status !== "registration" && t.status !== "voting") return null;
   const { sizes } = groupsView(t);
   const k = Number(t.advance_per_group) || 0;

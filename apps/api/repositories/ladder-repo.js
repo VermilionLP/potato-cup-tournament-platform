@@ -12,7 +12,7 @@ import {
 import { getPlayerDisplayName } from './player-repo.js';
 import { TournamentRepo } from './tournament-repo.js';
 import { cached } from '../lib/ladder-cache.js';
-import { eventPointsBoard, orderByPoints } from '../lib/draft-seeds.js';
+import { eventPointsBoard, orderByPoints } from '../lib/points-seeds.js';
 
 const YEAR_MS = 365 * 86400000;
 
@@ -227,7 +227,16 @@ export function LadderRepo(db) {
   }
 
   // Seeds follow eventRatings: the event's division MMR; unrated players last.
-  async function suggestSeeds(tournamentId) {
+  /**
+   * Seeds in automatic order: by ladder, or with `by: 'points'` (or an event
+   * seeded that way, seed_mode 'points') by the season points leaderboard.
+   */
+  async function suggestSeeds(tournamentId, by = null) {
+    return (await seedOrder(tournamentId, by)).ordered;
+  }
+
+  // The automatic seed order and how it was made ('points' or 'auto').
+  async function seedOrder(tournamentId, by) {
     const [registrations, event] = await Promise.all([
       db.query(
         `
@@ -239,7 +248,7 @@ export function LadderRepo(db) {
       `,
         [tournamentId]
       ),
-      db.query('SELECT game_mode, vehicle_pool, playoff_format, group_draft_enabled, points_season FROM axsuck.tournaments WHERE id = $1', [tournamentId]),
+      db.query('SELECT game_mode, vehicle_pool, playoff_format, seed_mode, points_season FROM axsuck.tournaments WHERE id = $1', [tournamentId]),
     ]);
     const { ratingOf } = await eventRatings(event.rows[0]);
 
@@ -265,12 +274,13 @@ export function LadderRepo(db) {
     });
 
     const byLadder = sortForSeeds(players);
-    // 选人仪式: seeds follow the season points leaderboard (lib/draft-seeds.js).
+    // By the season points leaderboard (lib/points-seeds.js).
     const t = event.rows[0];
-    const ordered = t?.group_draft_enabled && t.playoff_format
+    const mode = (by || t?.seed_mode) === 'points' ? 'points' : 'auto';
+    const ordered = mode === 'points'
       ? orderByPoints(byLadder, (await eventPointsBoard(db, t)).players)
       : byLadder;
-    return ordered.map((p, index) => ({ ...p, seed: index + 1 }));
+    return { mode, ordered: ordered.map((p, index) => ({ ...p, seed: index + 1 })) };
   }
 
   async function setSeedMode(tournamentId, mode) {
@@ -289,9 +299,10 @@ export function LadderRepo(db) {
     return ordered.map((p, index) => ({ ...p, seed: index + 1 }));
   }
 
-  async function autoSeeds(tournamentId) {
-    const ordered = await suggestSeeds(tournamentId);
-    return applySeeds(tournamentId, ordered, 'auto');
+  /** Automatic seeds; `by`: 'ladder' or 'points' (default: as the event was seeded). */
+  async function autoSeeds(tournamentId, by = null) {
+    const { ordered, mode } = await seedOrder(tournamentId, by);
+    return applySeeds(tournamentId, ordered, mode);
   }
 
   async function randomizeSeeds(

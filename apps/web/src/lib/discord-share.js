@@ -20,7 +20,6 @@ const englishLimit = (t) =>
 const TEXT = {
   zh: {
     groups: (count, k) => `分 ${count} 组，每组前 ${k} 名晋级`,
-    draftGroups: (k) => `选人仪式分 4 组，每组前 ${k} 名晋级`,
     roundRobin: "瑞士轮单循环",
     rounds: (n) => `瑞士轮 ${n} 轮`,
     reset: "总决赛可重置",
@@ -41,7 +40,6 @@ const TEXT = {
   },
   en: {
     groups: (count, k) => `${count} groups, top ${k} advance`,
-    draftGroups: (k) => `4 drafted groups, top ${k} advance`,
     roundRobin: "Swiss round robin",
     rounds: (n) => `${n} Swiss rounds`,
     reset: "grand final reset",
@@ -88,7 +86,7 @@ export const stamp = (unix, style = "F") => (unix == null ? "" : `<t:${unix}:${s
 export function formatLine(t, lang = "zh") {
   const T = textOf(lang);
   const parts = [T.label(eventFormatLabel(t))];
-  if (t.playoff_format) parts.push(t.group_draft_enabled ? T.draftGroups(t.advance_per_group) : T.groups(groupCountOf(t), t.advance_per_group));
+  if (t.playoff_format) parts.push(T.groups(groupCountOf(t), t.advance_per_group));
   if (t.format === "swiss") {
     const rounds = t.swiss_rounds_effective ?? t.swiss_rounds;
     parts.push(t.swiss_rounds_auto || !t.swiss_rounds ? T.roundRobin : T.rounds(rounds));
