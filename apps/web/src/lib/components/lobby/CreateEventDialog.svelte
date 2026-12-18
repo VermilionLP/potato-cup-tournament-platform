@@ -27,7 +27,7 @@
   const STEP_INFO = {
     basics: { title: "基本信息", hint: "填写比赛时间会跳过时间投票，直接开启报名。" },
     format: { title: "赛制", hint: "选择对阵方式；小组赛 + 淘汰赛会分两步设置。" },
-    group: { title: "第一阶段 · 小组赛", hint: "开赛时按种子蛇形分组，各组独立进行。" },
+    group: { title: "第一阶段 · 小组赛", hint: "分组在赛事页的「管理小组」里完成，各组独立进行。" },
     playoff: { title: "第二阶段 · 淘汰赛", hint: "各组晋级的选手进入淘汰赛。" },
     rules: { title: "规则", hint: "Ban / Pick、赛前签到和报名的天梯限制。" },
     points: { title: "奖金与积分", hint: "名次积分计入土豆杯积分榜，奖金以金鹰币发放。" },

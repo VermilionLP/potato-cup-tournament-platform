@@ -1,8 +1,9 @@
-// 「管理小组」 on the event page: the groups of a two-stage event as the server will form them, automatically in
-// snake order by seed or placed by hand (@potato-cup/shared/group-assign.js,
-// stored in `group_assignment`), and why hand-placed groups can't be played.
+// 「管理小组」 on the event page: the groups of a two-stage event as an admin
+// placed them (they start empty; @potato-cup/shared/group-assign.js, stored
+// in `group_assignment`), who is still 未分配, and why the event can't
+// start with them yet.
 
-import { cleanAssignment, eventGroupCount, groupSizes, resolveGroups } from "@potato-cup/shared/group-assign.js";
+import { cleanAssignment, eventGroupCount, groupSizes, resolveGroups, snakeGroups, unplacedIds } from "@potato-cup/shared/group-assign.js";
 import { groupBracketProblem, groupLabel, isAutoRounds, roundRobinRounds } from "#lib/tournament.js";
 
 export { DEFAULT_GROUP_COUNT, MAX_GROUP_COUNT, deleteGroup } from "@potato-cup/shared/group-assign.js";
@@ -23,9 +24,9 @@ const idsBySeed = (players = []) =>
   [...players].sort((a, b) => (a.seed ?? 1e9) - (b.seed ?? 1e9)).map((p) => p.id);
 
 /**
- * The groups as the start would make them: { count, manual, placed, groups:
- * [{ group, label, members: [id] }] }. `placed`: { id: n } placed by hand
- * (everyone else is added automatically). `assignment` overrides the stored one.
+ * The groups so far: { count, placed, unplaced, groups: [{ group, label,
+ * members: [id] }], sizes }. `placed`: { id: n }; `unplaced`: ids in seed
+ * order not in a group yet. `assignment` overrides the stored one.
  */
 export function groupsView(t, assignment = t?.group_assignment) {
   const ids = idsBySeed(t?.players);
@@ -33,15 +34,21 @@ export function groupsView(t, assignment = t?.group_assignment) {
   const placed = cleanAssignment(assignment?.groups, ids, count);
   const map = resolveGroups(ids, count, assignment);
   const groups = Array.from({ length: count }, (_, i) => ({ group: i + 1, label: groupLabel(i + 1), members: /** @type {string[]} */ ([]) }));
-  for (const id of ids) groups[(map.get(id) || 1) - 1].members.push(id);
-  return { count, manual: Object.keys(placed).length > 0, placed, groups, sizes: groupSizes(map, count) };
+  for (const [id, g] of map) groups[g - 1].members.push(id);
+  return { count, placed, unplaced: unplacedIds(ids, count, assignment), groups, sizes: groupSizes(map, count) };
+}
+
+/** Everyone in snake order by seed (「按种子自动分组」): { id: n }. */
+export function snakeAssignment(t, count) {
+  return Object.fromEntries(snakeGroups(idsBySeed(t?.players), count));
 }
 
 /** Why the groups (hand-placed ones can be uneven) can't be played, or null (before the start); mirrors the server. */
 export function assignedGroupsMessage(t) {
   if (!t?.playoff_format) return null;
   if (t.status !== "registration" && t.status !== "voting") return null;
-  const { sizes } = groupsView(t);
+  const { sizes, unplaced } = groupsView(t);
+  if (unplaced.length) return `还有 ${unplaced.length} 名选手没有分组，请先在「管理小组」里分配`;
   const k = Number(t.advance_per_group) || 0;
   for (let i = 0; i < sizes.length; i += 1) {
     const size = sizes[i];

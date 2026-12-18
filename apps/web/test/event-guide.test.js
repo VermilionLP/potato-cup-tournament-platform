@@ -35,7 +35,7 @@ test("format points per format", () => {
   const two = eventGuide({ ...base, format: "swiss", playoff_format: "single_elim", group_count: 3, advance_per_group: 2 }).format;
   assert.equal(two.title, "小组赛 + 淘汰赛");
   assert.ok(two.points[0].includes("分 3 组") && two.points[0].includes("前 2 名"));
-  assert.ok(two.points[0].includes("蛇形"));
+  assert.ok(two.points[0].includes("管理小组"));
   assert.ok(eventGuide({ ...base, loser_advances: 1 }).format.points[0].includes("特殊玩法"));
 });
 

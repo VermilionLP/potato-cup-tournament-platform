@@ -1,23 +1,26 @@
 // 「管理小组」: the groups of a two-stage event, like
 // Challonge: how many there are (tournaments.group_count, migration 065;
-// admins add and delete groups) and players placed by hand
-// (tournaments.group_assignment, migration 064: NULL = automatic, snake
-// order by seed; else { rev, groups: { playerId: n } }).
+// admins add and delete groups) and who is in which group
+// (tournaments.group_assignment, migration 064: NULL = nobody placed yet;
+// else { rev, groups: { playerId: n } }; the groups start empty).
 // Rules in @potato-cup/shared/group-assign.js; the bracket preview and the
 // start build the groups from it (repositories/match/generation.js).
 
-import { MAX_GROUP_COUNT, assignmentProblem, cleanAssignment, eventGroupCount, groupSizes, resolveGroups } from '@potato-cup/shared/group-assign.js';
+import { MAX_GROUP_COUNT, assignmentProblem, cleanAssignment, eventGroupCount, groupSizes, resolveGroups, unplacedIds } from '@potato-cup/shared/group-assign.js';
 import { assignedGroupsProblem } from '../lib/group-stage.js';
 import { inTransaction } from '../lib/transaction.js';
 import { MatchRepo } from './match-repo.js';
 
 /**
- * Why the groups (hand-placed ones can be uneven) can't be played, or null. `t`: the event row;
- * `idsBySeed`: who will play, in seed order.
+ * Why the groups can't be played, or null: someone isn't in a group yet, or
+ * a group is too small. `t`: the event row; `idsBySeed`: who will play, in
+ * seed order.
  */
 export function assignedStartProblem(t, idsBySeed) {
   if (!t?.playoff_format) return null;
   const count = eventGroupCount(t, idsBySeed.length);
+  const waiting = unplacedIds(idsBySeed, count, t.group_assignment).length;
+  if (waiting) return `还有 ${waiting} 名选手没有分组，请先在「管理小组」里分配`;
   const groups = resolveGroups(idsBySeed, count, t.group_assignment);
   return assignedGroupsProblem(groupSizes(groups, count), {
     format: t.format,
@@ -41,8 +44,7 @@ export function GroupAssignRepo(db) {
 
   /**
    * Save the groups: `count` (the number of groups; undefined keeps it) and
-   * the hand-placed players (`groups`: { playerId: n }, or null for automatic
-   * groups). Returns { group_assignment, group_count } or { error, status }
+   * who is in which group (`groups`: { playerId: n }, or null to empty them). Returns { group_assignment, group_count } or { error, status }
    * (409 with the current record when `rev` is stale).
    */
   async function set(tournamentId, { groups, count: newCount = undefined, rev = null }) {
