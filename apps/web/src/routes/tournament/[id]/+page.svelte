@@ -327,7 +327,7 @@
   {/snippet}
 
   {#snippet roster()}
-    <RosterCard {tournament} {isAdmin} onedit={(p) => playerEditor?.edit(p)} onunregister={doUnregister} oncheckin={checkInFor} />
+    <RosterCard {tournament} {isAdmin} onmore={() => selectTab("players")} onedit={(p) => playerEditor?.edit(p)} onunregister={doUnregister} oncheckin={checkInFor} />
   {/snippet}
 
   {#snippet bracket()}
@@ -465,7 +465,7 @@
     {:else if activeTab === "pool"}
       <EventPoolTab bind:tournament={data.tournament} {tid} {isAdmin} template={data.bpTemplate} templates={data.vehicleTemplates} {banpickEnabled} spaded={data.bpSpaded} statshark={data.statshark} onspaded={() => (data.spadedRev += 1)} />
     {:else if activeTab === "players"}
-      {@render roster()}
+      <RosterCard {tournament} {isAdmin} detailed onedit={(p) => playerEditor?.edit(p)} onunregister={doUnregister} oncheckin={checkInFor} />
     {:else if activeTab === "live"}
       {#await loadLiveTab()}
         {@render loading()}

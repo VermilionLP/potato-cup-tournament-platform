@@ -3564,4 +3564,7 @@ export default {
   "选手的 QQ / Discord 登录后可见": "Players' QQ / Discord are shown after signing in",
   "已按年度积分榜重排种子": "Re-seeded by the season points leaderboard",
   " · 每组前 {0} 名晋级": " · top {0} per group advance",
+  "未签到，点击替该选手签到": "Not checked in; click to check this player in",
+  "搜索选手、战队、QQ、Discord": "Search players, teams, QQ, Discord",
+  "详细信息（战队、联系方式）": "Details (teams, contacts)",
 };
