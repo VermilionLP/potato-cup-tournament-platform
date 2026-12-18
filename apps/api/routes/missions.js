@@ -36,6 +36,7 @@ import { join } from 'node:path';
 import { applyMissionEdits, MAX_MISSION_BYTES, missionProblems, missionSummary, vehicleLimitBlock } from '@potato-cup/shared/mission-blk.js';
 import { isAdminRequest, requireAdmin } from '../lib/admin.js';
 import { resolveTemplate } from '@potato-cup/shared/vehicle-pools.js';
+import { MissionRepo } from '../repositories/mission-repo.js';
 
 export const MISSION_FILE = /^[a-z0-9][a-z0-9_-]{0,79}\.blk$/i;
 export const MISSION_ID = /^[a-z0-9][a-z0-9-]{1,59}$/;
@@ -62,7 +63,6 @@ export function missionSlug(name) {
     .replace(/-+$/, '');
 }
 
-const COLUMNS = 'id, name, description, credit, source_url, location, hidden, sort_order, version, content, image_version, (image_type IS NOT NULL) AS has_image, created_at, updated_at';
 const META = { name: 120, description: 1000, credit: 120, source_url: 500, location: 60 };
 
 /** A row for the page: the text replaced by what it says (missionSummary) and its size. */
@@ -104,13 +104,13 @@ async function fetchMission(url) {
 
 export default async function missionsRoutes(fastify) {
   const db = fastify.db;
-
-  const findMission = async (id) => (await db.query(`SELECT ${COLUMNS} FROM axsuck.missions WHERE id = $1`, [id])).rows[0] || null;
+  const repo = MissionRepo(db);
+  const findMission = (id) => repo.find(id);
 
   // The vehicle limit block of the newest version that had one (to turn the
   // limit back on as it was), or null.
   async function previousLimitBlock(id) {
-    const rows = (await db.query('SELECT content FROM axsuck.mission_versions WHERE mission_id = $1 ORDER BY version DESC LIMIT 30', [id])).rows;
+    const rows = await repo.recentContents(id, 30);
     for (const r of rows) {
       const block = vehicleLimitBlock(r.content);
       if (block) return block;
@@ -128,7 +128,7 @@ export default async function missionsRoutes(fastify) {
     if (row && (!row.hidden || isAdminRequest(req))) {
       const v = Number(req.query?.v);
       if (Number.isInteger(v) && v > 0 && v !== row.version) {
-        const old = (await db.query('SELECT content, created_at FROM axsuck.mission_versions WHERE mission_id = $1 AND version = $2', [id, v])).rows[0];
+        const old = await repo.version(id, v);
         if (!old) throw fastify.httpErrors.notFound('没有这个地图文件');
         body = old.content;
         modified = old.created_at;
@@ -156,7 +156,7 @@ export default async function missionsRoutes(fastify) {
 
   fastify.get('/missions', async (req) => {
     const admin = isAdminRequest(req);
-    const rows = (await db.query(`SELECT ${COLUMNS} FROM axsuck.missions ${admin ? '' : 'WHERE NOT hidden'} ORDER BY sort_order, name`)).rows;
+    const rows = await repo.list({ withHidden: admin });
     return { missions: rows.map(shape) };
   });
 
@@ -165,35 +165,19 @@ export default async function missionsRoutes(fastify) {
     if (/\.blk$/i.test(req.params.file)) return serveFile(req, reply);
     const row = await findMission(req.params.file);
     if (!row || (row.hidden && !isAdminRequest(req))) throw fastify.httpErrors.notFound('没有这个地图');
-    const versions = (await db.query(`
-      SELECT version, note, created_by, created_at, octet_length(content) AS size
-      FROM axsuck.mission_versions WHERE mission_id = $1 ORDER BY version DESC LIMIT 50
-    `, [row.id])).rows;
-    const events = (await db.query(`
-      SELECT id, name, status, scheduled_time FROM axsuck.tournaments
-      WHERE $1 = ANY(missions) ORDER BY scheduled_time DESC NULLS LAST LIMIT 20
-    `, [row.id])).rows;
+    const versions = await repo.versions(row.id, 50);
+    const events = await repo.events(row.id, 20);
     // Admins turning a limit back on see the list it had.
     let previous = null;
     if (isAdminRequest(req) && !missionSummary(row.content)?.vehicleLimit) {
       const block = await previousLimitBlock(row.id);
       if (block) previous = { units: missionSummary(`mission_settings{\nmission{\n${block}}\n}\n`)?.units || null };
     }
-    const pools = (await db.query('SELECT id, name FROM axsuck.vehicle_pools WHERE $1 = ANY(missions) ORDER BY event_type, sort_order, name', [row.id])).rows;
+    const pools = await repo.pools(row.id);
     return { mission: shape(row), versions, events, pools, previous_limit: previous };
   });
 
-  async function saveVersion(id, content, note, by) {
-    const row = (await db.query(`
-      UPDATE axsuck.missions SET content = $2, version = version + 1, updated_at = NOW()
-      WHERE id = $1 RETURNING ${COLUMNS}
-    `, [id, content])).rows[0];
-    await db.query(
-      'INSERT INTO axsuck.mission_versions (mission_id, version, content, note, created_by) VALUES ($1, $2, $3, $4, $5)',
-      [id, row.version, content, String(note || '').slice(0, 200), by],
-    );
-    return row;
-  }
+  const saveVersion = (id, content, note, by) => repo.saveVersion(id, content, String(note || '').slice(0, 200), by);
 
   fastify.post('/missions', async (req) => {
     requireAdmin(fastify, req);
@@ -219,43 +203,40 @@ export default async function missionsRoutes(fastify) {
     const id = String(body.id || missionSlug(name) || '').trim().toLowerCase();
     if (!MISSION_ID.test(id)) throw fastify.httpErrors.badRequest('地图 ID 只能用小写英文字母、数字和横线（2-60 个字符）');
     if (await findMission(id)) throw fastify.httpErrors.conflict(`已经有 ID 为 ${id} 的地图了`);
-    const order = (await db.query('SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM axsuck.missions')).rows[0].n;
-    const row = (await db.query(`
-      INSERT INTO axsuck.missions (id, name, description, credit, source_url, sort_order, content)
-      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${COLUMNS}
-    `, [id, name, String(body.description || '').slice(0, META.description), String(body.credit || '').slice(0, META.credit), source.slice(0, META.source_url), order, content])).rows[0];
-    await db.query(
-      'INSERT INTO axsuck.mission_versions (mission_id, version, content, note, created_by) VALUES ($1, 1, $2, $3, $4)',
-      [id, content, imported ? '从链接导入' : '上传', editor(req)],
-    );
+    const row = await repo.create({
+      id,
+      name,
+      description: String(body.description || '').slice(0, META.description),
+      credit: String(body.credit || '').slice(0, META.credit),
+      sourceUrl: source.slice(0, META.source_url),
+      content,
+      note: imported ? '从链接导入' : '上传',
+      by: editor(req),
+    });
     return { mission: shape(row) };
   });
 
   fastify.patch('/missions/:id', async (req) => {
     requireAdmin(fastify, req);
     const body = req.body || {};
-    const sets = [];
-    const params = [req.params.id];
+    const fields = {};
     for (const [key, max] of Object.entries(META)) {
       if (body[key] === undefined) continue;
       const value = String(body[key] ?? '').trim();
       if (key === 'name' && !value) throw fastify.httpErrors.badRequest('请填写地图名称');
       if (key === 'source_url' && value && sourceProblem(value)) throw fastify.httpErrors.badRequest(sourceProblem(value));
-      params.push(value.slice(0, max));
-      sets.push(`${key} = $${params.length}`);
+      fields[key] = value.slice(0, max);
     }
     if (body.hidden !== undefined) {
-      params.push(Boolean(body.hidden));
-      sets.push(`hidden = $${params.length}`);
+      fields.hidden = Boolean(body.hidden);
     }
     if (body.sort_order !== undefined) {
       const n = Number(body.sort_order);
       if (!Number.isInteger(n) || Math.abs(n) > 100_000) throw fastify.httpErrors.badRequest('排序必须是整数');
-      params.push(n);
-      sets.push(`sort_order = $${params.length}`);
+      fields.sort_order = n;
     }
-    if (!sets.length) throw fastify.httpErrors.badRequest('没有要修改的内容');
-    const row = (await db.query(`UPDATE axsuck.missions SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1 RETURNING ${COLUMNS}`, params)).rows[0];
+    if (!Object.keys(fields).length) throw fastify.httpErrors.badRequest('没有要修改的内容');
+    const row = await repo.update(req.params.id, fields);
     if (!row) throw fastify.httpErrors.notFound('没有这个地图');
     return { mission: shape(row) };
   });
@@ -296,7 +277,7 @@ export default async function missionsRoutes(fastify) {
     const v = Number(req.body?.version);
     const row = await findMission(req.params.id);
     if (!row) throw fastify.httpErrors.notFound('没有这个地图');
-    const old = (await db.query('SELECT content FROM axsuck.mission_versions WHERE mission_id = $1 AND version = $2', [row.id, v])).rows[0];
+    const old = await repo.version(row.id, v);
     if (!old) throw fastify.httpErrors.notFound('没有这个版本');
     if (old.content === row.content) return { mission: shape(row), unchanged: true };
     const saved = await saveVersion(row.id, old.content, `恢复到第 ${v} 版`, editor(req));
@@ -305,17 +286,14 @@ export default async function missionsRoutes(fastify) {
 
   fastify.delete('/missions/:id', async (req) => {
     requireAdmin(fastify, req);
-    const gone = (await db.query('DELETE FROM axsuck.missions WHERE id = $1 RETURNING id', [req.params.id])).rows[0];
-    if (!gone) throw fastify.httpErrors.notFound('没有这个地图');
-    await db.query('UPDATE axsuck.tournaments SET missions = array_remove(missions, $1) WHERE $1 = ANY(missions)', [gone.id]);
-    await db.query('UPDATE axsuck.vehicle_pools SET missions = array_remove(missions, $1) WHERE $1 = ANY(missions)', [gone.id]);
+    if (!(await repo.remove(req.params.id))) throw fastify.httpErrors.notFound('没有这个地图');
     return { success: true };
   });
 
   // ------------------------------------------------------------ pictures
 
   fastify.get('/missions/:id/image', async (req, reply) => {
-    const row = (await db.query('SELECT image, image_type, image_version, hidden FROM axsuck.missions WHERE id = $1', [req.params.id])).rows[0];
+    const row = await repo.image(req.params.id);
     if (!row?.image || (row.hidden && !isAdminRequest(req))) throw fastify.httpErrors.notFound('没有这张图片');
     // The URL carries the version, so a cached copy is never stale.
     const versioned = Number(req.query?.v) === row.image_version;
@@ -331,20 +309,14 @@ export default async function missionsRoutes(fastify) {
     if (buf.length > MAX_IMAGE_BYTES) throw fastify.httpErrors.badRequest('图片太大（最大 2 MB）');
     const type = imageType(buf);
     if (!type) throw fastify.httpErrors.badRequest('只支持 PNG、JPEG 和 WebP 图片');
-    const row = (await db.query(`
-      UPDATE axsuck.missions SET image = $2, image_type = $3, image_version = image_version + 1, updated_at = NOW()
-      WHERE id = $1 RETURNING ${COLUMNS}
-    `, [req.params.id, buf, type])).rows[0];
+    const row = await repo.setImage(req.params.id, buf, type);
     if (!row) throw fastify.httpErrors.notFound('没有这个地图');
     return { mission: shape(row) };
   });
 
   fastify.delete('/missions/:id/image', async (req) => {
     requireAdmin(fastify, req);
-    const row = (await db.query(`
-      UPDATE axsuck.missions SET image = NULL, image_type = NULL, image_version = image_version + 1, updated_at = NOW()
-      WHERE id = $1 RETURNING ${COLUMNS}
-    `, [req.params.id])).rows[0];
+    const row = await repo.setImage(req.params.id, null, null);
     if (!row) throw fastify.httpErrors.notFound('没有这个地图');
     return { mission: shape(row) };
   });
@@ -354,13 +326,13 @@ export default async function missionsRoutes(fastify) {
   // The maps an event uses: the ones set for it, else its vehicle pool
   // template's (the template resolveTemplate picks, as Ban / Pick does).
   fastify.get('/tournaments/:id/missions', async (req) => {
-    const t = (await db.query('SELECT missions, vehicle_pool, game_mode, vehicle_template FROM axsuck.tournaments WHERE id = $1', [req.params.id])).rows[0];
+    const t = await repo.eventMissionSettings(req.params.id);
     if (!t) throw fastify.httpErrors.notFound('Tournament not found');
-    const templates = (await db.query('SELECT id, name, event_type, game_modes, sort_order, missions FROM axsuck.vehicle_pools')).rows;
+    const templates = await repo.poolTemplates();
     const pool = resolveTemplate(templates, t);
     const own = t.missions || [];
     const ids = own.length ? own : pool?.missions || [];
-    const rows = ids.length ? (await db.query(`SELECT ${COLUMNS} FROM axsuck.missions WHERE id = ANY($1) ${isAdminRequest(req) ? '' : 'AND NOT hidden'}`, [ids])).rows : [];
+    const rows = await repo.byIds(ids, { withHidden: isAdminRequest(req) });
     const byId = new Map(rows.map((r) => [r.id, r]));
     return {
       source: own.length ? 'event' : pool?.missions?.length ? 'pool' : 'none',
@@ -377,11 +349,11 @@ export default async function missionsRoutes(fastify) {
     const ids = [...new Set(list.map((x) => String(x).trim().toLowerCase()).filter(Boolean))];
     if (ids.length > MAX_EVENT_MISSIONS) throw fastify.httpErrors.badRequest(`一场赛事最多 ${MAX_EVENT_MISSIONS} 张地图`);
     if (ids.length) {
-      const known = new Set((await db.query('SELECT id FROM axsuck.missions WHERE id = ANY($1)', [ids])).rows.map((r) => r.id));
+      const known = await repo.knownIds(ids);
       const missing = ids.filter((x) => !known.has(x));
       if (missing.length) throw fastify.httpErrors.badRequest(`没有这个地图：${missing.join(', ')}`);
     }
-    const row = (await db.query('UPDATE axsuck.tournaments SET missions = $2, updated_at = NOW() WHERE id = $1 RETURNING missions', [req.params.id, ids])).rows[0];
+    const row = await repo.setEventMissions(req.params.id, ids);
     if (!row) throw fastify.httpErrors.notFound('Tournament not found');
     return { missions: row.missions };
   });

@@ -1,3 +1,5 @@
+import { inTransaction } from '../lib/transaction.js';
+
 export function getPlayerDisplayName(player) {
   if (!player) return '';
   return player.id;
@@ -173,5 +175,92 @@ export function PlayerRepo(db) {
     })).sort((a, b) => a.display_name.localeCompare(b.display_name));
   }
 
-  return { getById, upsert, touch, getTournaments, list };
+  /** Every player's event count, last event and whether a device key is bound; and the old IDs. */
+  async function lookupIndex() {
+    const [rowsRes, aliasRes] = await Promise.all([
+      db.query(`
+        WITH played AS (
+          SELECT player_id, tournament_id FROM axsuck.tournament_players
+          UNION SELECT player1_id, tournament_id FROM axsuck.matches WHERE player1_id IS NOT NULL
+          UNION SELECT player2_id, tournament_id FROM axsuck.matches WHERE player2_id IS NOT NULL
+        ), last_event AS (
+          SELECT DISTINCT ON (pl.player_id) pl.player_id, t.name
+          FROM played pl JOIN axsuck.tournaments t ON t.id = pl.tournament_id
+          ORDER BY pl.player_id, COALESCE(t.played_at, t.created_at) DESC
+        )
+        SELECT p.id, p.last_seen_at,
+               (SELECT COUNT(DISTINCT tournament_id)::int FROM played WHERE player_id = p.id) AS events,
+               le.name AS last_event,
+               EXISTS (SELECT 1 FROM axsuck.player_keys k WHERE k.player_id = p.id) AS key_bound
+        FROM axsuck.players p
+        LEFT JOIN last_event le ON le.player_id = p.id
+      `),
+      db.query('SELECT alias, player_id FROM axsuck.player_aliases'),
+    ]);
+    return { rows: rowsRes.rows, aliases: aliasRes.rows };
+  }
+
+  /** Pairs an admin marked as different people, as [a, b]. */
+  async function notDuplicates() {
+    return (await db.query('SELECT player_a, player_b FROM axsuck.player_not_duplicates')).rows.map((r) => [r.player_a, r.player_b]);
+  }
+
+  async function markNotDuplicate(a, b) {
+    await db.query('INSERT INTO axsuck.player_not_duplicates (player_a, player_b) VALUES ($1, $2) ON CONFLICT DO NOTHING', [a, b]);
+  }
+
+  /** The player's unfinished events (id and status). */
+  async function activeEvents(playerId) {
+    return (await db.query(
+      `SELECT t.id, t.status FROM axsuck.tournament_players tp
+       JOIN axsuck.tournaments t ON t.id = tp.tournament_id
+       WHERE tp.player_id = $1 AND t.status <> 'completed'`,
+      [playerId],
+    )).rows;
+  }
+
+  /** Whether the player is in any match (then they can only be merged). */
+  async function hasPlayed(playerId) {
+    const { rows } = await db.query(
+      'SELECT 1 FROM axsuck.matches WHERE player1_id = $1 OR player2_id = $1 OR winner_id = $1 LIMIT 1',
+      [playerId],
+    );
+    return rows.length > 0;
+  }
+
+  /** A rename: a fresh record that everything of the old one moves to (the old id stays as an alias). */
+  async function rename(oldId, newId, lastIp) {
+    await inTransaction(db, async (client) => {
+      await client.query('INSERT INTO axsuck.players (id, flag) VALUES ($1, $2)', [newId, '']);
+      await mergePlayerInto(client, oldId, newId);
+      await client.query('UPDATE axsuck.players SET last_ip = $2 WHERE id = $1', [newId, lastIp || null]);
+    });
+  }
+
+  async function merge(oldId, targetId) {
+    await inTransaction(db, (client) => mergePlayerInto(client, oldId, targetId));
+  }
+
+  /** Deletes a player who never played, with their registrations and votes. */
+  async function remove(playerId) {
+    await inTransaction(db, async (client) => {
+      await client.query('DELETE FROM axsuck.tournament_players WHERE player_id = $1', [playerId]);
+      await client.query('DELETE FROM axsuck.time_votes WHERE player_id = $1', [playerId]);
+      await client.query('DELETE FROM axsuck.players WHERE id = $1', [playerId]);
+    });
+  }
+
+  /** The team shown for the player in one event. */
+  async function setEventTeam(tournamentId, playerId, team) {
+    await db.query(`
+      UPDATE axsuck.tournament_players
+      SET team = $1
+      WHERE tournament_id = $2 AND player_id = $3
+    `, [team || '', tournamentId, playerId]);
+  }
+
+  return {
+    getById, upsert, touch, getTournaments, list,
+    lookupIndex, notDuplicates, markNotDuplicate, activeEvents, hasPlayed, rename, merge, remove, setEventTeam,
+  };
 }

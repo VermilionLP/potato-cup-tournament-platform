@@ -2,6 +2,7 @@
 // (PATCH), status changes, Swiss round count, and the playoff of two-stage
 // events.
 
+import { VehiclePoolRepo } from '../repositories/vehicle-pool-repo.js';
 import { syncEventSpaded } from '../lib/statshark.js';
 import { TournamentRepo } from '../repositories/tournament-repo.js';
 import { MatchRepo } from '../repositories/match-repo.js';
@@ -140,8 +141,7 @@ export default async function tournamentSettingsRoutes(fastify) {
     if (hasTemplate) {
       const template = body.vehicle_template ? String(body.vehicle_template) : null;
       if (template) {
-        const exists = await fastify.db.query('SELECT 1 FROM axsuck.vehicle_pools WHERE id = $1', [template]);
-        if (!exists.rowCount) throw fastify.httpErrors.badRequest('载具池模板不存在');
+        if (!(await VehiclePoolRepo(fastify.db).exists(template))) throw fastify.httpErrors.badRequest('载具池模板不存在');
       }
       updated = await repo.setVehicleTemplate(req.params.id, template);
       fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'vehicle_template_changed', vehicle_template: template });

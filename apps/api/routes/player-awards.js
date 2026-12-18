@@ -4,6 +4,7 @@
 
 import { LadderRepo } from '../repositories/ladder-repo.js';
 import { PlayerRepo } from '../repositories/player-repo.js';
+import { AwardsRepo } from '../repositories/awards-repo.js';
 import { cached } from '../lib/ladder-cache.js';
 import { eventPlacements } from '../lib/placements.js';
 import { buildHighlights } from '../lib/event-highlights.js';
@@ -15,8 +16,6 @@ import { currentSeason, seasonBoards } from './points.js';
 import { noticeText } from '../lib/bot-notices.js';
 import { buildSeasonSummary, seasonList } from '../lib/season-summary.js';
 import { buildHeadToHead } from '../lib/head-to-head.js';
-
-const EVENT_COLUMNS = 'id, name, status, format, playoff_format, swiss_rounds, swiss_group_size, advance_per_group, source_title, tier, event_kind, vehicle_pool, game_mode, points_season, scheduled_time, played_at, created_at';
 
 const groupBy = (rows, key) => {
   const map = new Map();
@@ -34,13 +33,11 @@ const groupBy = (rows, key) => {
 export function awardsData(db) {
   const ladderRepo = LadderRepo(db);
   const playerRepo = PlayerRepo(db);
+  const awards = AwardsRepo(db);
   // Everything achievements and recaps need, once per cache lifetime.
   const context = () => cached(db, 'awards-context', async () => {
-    const [tournaments, regs, matches, banpick, players, ratings] = await Promise.all([
-      db.query(`SELECT ${EVENT_COLUMNS} FROM axsuck.tournaments WHERE status = 'completed'`).then((r) => r.rows),
-      db.query('SELECT tournament_id, player_id, seed, swiss_group FROM axsuck.tournament_players').then((r) => r.rows),
-      db.query("SELECT * FROM axsuck.matches WHERE status IN ('completed', 'walkover')").then((r) => r.rows),
-      db.query('SELECT id, tournament_id, player1_id, player2_id, banpick FROM axsuck.matches WHERE banpick IS NOT NULL').then((r) => r.rows),
+    const [{ tournaments, registrations: regs, matches, banpick }, players, ratings] = await Promise.all([
+      awards.history(),
       playerRepo.list(),
       ladderRepo.getRatings({ includeInactive: true }),
     ]);
@@ -77,6 +74,7 @@ export function topDescriber(db) {
 export default async function playerAwardsRoutes(fastify) {
   const db = fastify.db;
   const ladderRepo = LadderRepo(db);
+  const awards = AwardsRepo(db);
   const { context, seasonRanking } = awardsData(db);
 
   async function seasonOf(raw) {
@@ -87,12 +85,11 @@ export default async function playerAwardsRoutes(fastify) {
   fastify.get('/tournaments/:id/highlights', async (req) => {
     const id = String(req.params.id);
     return cached(db, JSON.stringify(['highlights', id]), async () => {
-      const t = (await db.query(`SELECT ${EVENT_COLUMNS} FROM axsuck.tournaments WHERE id = $1`, [id])).rows[0];
+      const t = await awards.event(id);
       if (!t) throw fastify.httpErrors.notFound('Tournament not found');
       if (t.status !== 'completed') return { upset: null, upsets: 0, closest: null, darkHorse: null };
-      const [matches, regs, ratings] = await Promise.all([
-        db.query("SELECT * FROM axsuck.matches WHERE tournament_id = $1 AND status IN ('completed', 'walkover')", [id]).then((r) => r.rows),
-        db.query('SELECT player_id, seed, swiss_group FROM axsuck.tournament_players WHERE tournament_id = $1', [id]).then((r) => r.rows),
+      const [{ matches, registrations: regs }, ratings] = await Promise.all([
+        awards.eventResults(id),
         ladderRepo.getRatings({ includeInactive: true, mode: t.game_mode || '', pool: t.vehicle_pool || '' }),
       ]);
       const players = regs.map((r) => ({ id: r.player_id, seed: r.seed, swiss_group: r.swiss_group }));
@@ -120,7 +117,7 @@ export default async function playerAwardsRoutes(fastify) {
   fastify.get('/seasons/:season/top', async (req, reply) => {
     const season = await seasonOf(req.params.season);
     reply.header('Cache-Control', 'no-store');
-    const row = (await db.query('SELECT * FROM axsuck.season_top WHERE season = $1', [season])).rows[0] || null;
+    const row = await awards.seasonTop(season);
     const ctx = await context();
     const ranking = await seasonRanking(season);
     const pointsOf = (id) => {
@@ -152,16 +149,13 @@ export default async function playerAwardsRoutes(fastify) {
     const ranking = normalizeRanking(req.body?.ranking);
     const startAt = req.body?.start_at ? new Date(req.body.start_at) : null;
     if (startAt && Number.isNaN(startAt.getTime())) throw fastify.httpErrors.badRequest('开始时间无效');
-    const known = new Set((await db.query('SELECT id FROM axsuck.players WHERE id = ANY($1::text[])', [ranking])).rows.map((r) => r.id));
+    const known = await awards.knownPlayers(ranking);
     const missing = ranking.filter((id) => !known.has(id));
     if (missing.length) throw fastify.httpErrors.badRequest(`没有这个选手：${missing.join('、')}`);
-    const before = (await db.query('SELECT * FROM axsuck.season_top WHERE season = $1', [season])).rows[0] || null;
+    const before = await awards.seasonTop(season);
     const problem = changeProblem(before, { ranking, start_at: startAt }, Date.now());
     if (problem) throw fastify.httpErrors.badRequest(problem);
-    await db.query(`
-      INSERT INTO axsuck.season_top (season, ranking, start_at, updated_at) VALUES ($1, $2, $3, NOW())
-      ON CONFLICT (season) DO UPDATE SET ranking = EXCLUDED.ranking, start_at = EXCLUDED.start_at, updated_at = NOW()
-    `, [season, JSON.stringify(ranking), startAt]);
+    await awards.saveSeasonTop(season, ranking, startAt);
     return { season, ranking, start_at: startAt ? startAt.toISOString() : null };
   });
 
@@ -173,8 +167,8 @@ export default async function playerAwardsRoutes(fastify) {
     const ctx = await context();
     const [boards, pointsSeasons, topRow] = await Promise.all([
       seasonBoards(db, season).catch(() => []),
-      db.query('SELECT DISTINCT points_season AS season FROM axsuck.tournaments WHERE points_season IS NOT NULL').then((r) => r.rows.map((x) => x.season)),
-      db.query('SELECT season, ranking, start_at, announced FROM axsuck.season_top WHERE season = $1', [season]).then((r) => r.rows[0] || null),
+      awards.pointsSeasons(),
+      awards.seasonTop(season),
     ]);
     const top = topRow ? publicView(topRow, Date.now()) : null;
     const name = (id) => ctx.names.get(id) || { name: id, flag: '' };
