@@ -14,7 +14,8 @@
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { API } from "#lib/api.js";
-  import { matchPlayers, serverReplayId } from "#lib/replay/replays.js";
+  import { serverReplayId } from "#lib/replay/replays.js";
+  import { matchPlayers } from "#lib/replay/replay-labels.js";
   import FilmIcon from "@lucide/svelte/icons/film";
 
   let summary = $state(null);

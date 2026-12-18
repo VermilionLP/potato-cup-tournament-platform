@@ -13,9 +13,7 @@
   import ReplayAnalysis from "#lib/components/replay/ReplayAnalysis.svelte";
   import { formatInZone } from "#lib/datetime.js";
   import { loadUnitIndex, slotImage, slotImageDirect, wikiPage } from "#lib/vehicles/wt-units.js";
-  import {
-    conditionsLabel, durationLabel, kindLabel, killsOf, mapLabel, modeLabel, outcomeLabel, unitNames, vehicleTypeLabel,
-  } from "#lib/replay/replays.js";
+  import { conditionsLabel, durationLabel, kindLabel, killsOf, mapLabel, modeLabel, outcomeLabel, unitNames, vehicleTypeLabel } from "#lib/replay/replay-labels.js";
   import { i18n } from "#lib/i18n/locale.svelte.js";
   import TrophyIcon from "@lucide/svelte/icons/trophy";
 

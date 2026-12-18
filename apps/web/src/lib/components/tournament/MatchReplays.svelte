@@ -11,7 +11,8 @@
   import ReplayPicker from "#lib/components/replay/ReplayPicker.svelte";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
-  import { attachBody, kindLabel, mapLabel, matchTimingLabel, outcomeLabel } from "#lib/replay/replays.js";
+  import { attachBody } from "#lib/replay/replays.js";
+  import { kindLabel, mapLabel, matchTimingLabel, outcomeLabel } from "#lib/replay/replay-labels.js";
   import { formatInZone } from "#lib/datetime.js";
   import { toast } from "svelte-sonner";
   import FilmIcon from "@lucide/svelte/icons/film";

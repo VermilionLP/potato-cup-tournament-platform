@@ -5,7 +5,7 @@
   // the killer's team colour. `highlight` as in ReplaySummary. With
   // `onpick`, a kill is a button that passes its time (to move the flight
   // paths' slider there).
-  import { clockLabel, weaponLabel } from "#lib/replay/replays.js";
+  import { clockLabel, weaponLabel } from "#lib/replay/replay-labels.js";
   import SkullIcon from "@lucide/svelte/icons/skull";
 
   let { kills = [], duration = null, highlight = {}, vehicleName = (unit) => unit, onpick = null } = $props();

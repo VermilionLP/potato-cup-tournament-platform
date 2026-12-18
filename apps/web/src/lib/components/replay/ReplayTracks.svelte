@@ -18,7 +18,12 @@
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, onMount, untrack } from "svelte";
   import { loadFlightTable } from "#lib/vehicles/wt-units.js";
-  import { airData, flapsLimit, attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, modelFor, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replay/replays.js";
+  import { airData, flapsLimit, clockLabel, weaponLabel } from "#lib/replay/replay-labels.js";
+  import { attitude, attitudeAt, cameraAt, controlsAt, controlsLabel, smoothPiece, trackAt, trackRounds } from "#lib/replay/tracks.js";
+  import { modelFor, planeModel } from "#lib/replay/plane-models.js";
+  import { groundAt as groundHeight, loadMap, terrainLines, terrainMesh } from "#lib/replay/terrain.js";
+  import { readFields, saveFields } from "#lib/replay/label-fields.js";
+  import ReplayTrackSettings, { GROUP, SEG, SEG_OFF, SEG_ON } from "./ReplayTrackSettings.svelte";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";
@@ -315,78 +320,21 @@
   // longer the faster) with where its nose points (a dashed line as long).
   let show = $state({ drops: false, vectors: false, path: true, terrain: true, contours: false });
 
-  // The map's terrain (/wt-maps/<level>.json, tools/wt-maps/build-maps.mjs
-  // from WT-MAP-ANALYZE): contour lines at their heights, water outlines at
-  // the water level, runways; in the replay's world metres (their y is z).
+  // The map's terrain (#lib/replay/terrain.js): contours, water, runways and ground heights.
   let mapData = $state(/** @type {any} */ (null));
   $effect(() => {
     const name = String(level || "");
     mapData = null;
-    if (!/^[\w-]+$/.test(name) || typeof fetch === "undefined") return;
     let gone = false;
-    fetch(`/wt-maps/${name}.json`)
-      .then((r) => (r.ok ? r.json() : null))
+    loadMap(name)
       .then((d) => {
-        if (gone || d?.map !== name) return;
-        // ground heights: bytes, one per cell (see build-maps.mjs), smoothed a little (3 × 3 average)
-        if (d.h?.d && typeof atob === "function") {
-          const raw = Uint8Array.from(atob(d.h.d), (ch) => ch.charCodeAt(0));
-          const [w, n] = d.h.n;
-          const g = new Float32Array(w * n);
-          for (let j = 0; j < n; j++)
-            for (let i = 0; i < w; i++) {
-              let sum = 0;
-              let k = 0;
-              for (let dj = -1; dj <= 1; dj++)
-                for (let di = -1; di <= 1; di++) {
-                  const [a, b] = [i + di, j + dj];
-                  if (a >= 0 && b >= 0 && a < w && b < n) (sum += raw[b * w + a]), k++;
-                }
-              g[j * w + i] = d.h.lo + (sum / k / 255) * (d.h.hi - d.h.lo);
-            }
-          d.h.grid = g;
-        }
-        mapData = d;
+        if (!gone) mapData = d;
       })
       .catch(() => {});
     return () => (gone = true);
   });
-  /** The ground's height (m) at x, z, from the map's height grid (bilinear), or null. */
-  function groundAt(x, z) {
-    const h = mapData?.h;
-    if (!h?.grid) return null;
-    const [w, n] = h.n;
-    const [x0, z0, x1, z1] = mapData.b;
-    const fx = Math.max(0, Math.min(w - 1, ((x - x0) / (x1 - x0)) * w - 0.5));
-    const fz = Math.max(0, Math.min(n - 1, ((z - z0) / (z1 - z0)) * n - 0.5));
-    const i = Math.min(w - 2, Math.floor(fx));
-    const j = Math.min(n - 2, Math.floor(fz));
-    const u = fx - i;
-    const v = fz - j;
-    const g = h.grid;
-    return (g[j * w + i] * (1 - u) + g[j * w + i + 1] * u) * (1 - v) + (g[(j + 1) * w + i] * (1 - u) + g[(j + 1) * w + i + 1] * u) * v;
-  }
-  /** A stored line ([x0, y0, dx, dy, ...]) as points [t, x, z, altitude]. */
-  function mapLine(l, alt) {
-    const out = [];
-    let [x, y] = [0, 0];
-    for (let i = 0; i + 1 < l.length; i += 2) {
-      x = i ? x + l[i] : l[i];
-      y = i ? y + l[i + 1] : l[i + 1];
-      out.push([0, x, y, alt]);
-    }
-    return out;
-  }
-  const terrain = $derived.by(() => {
-    if (!mapData) return null;
-    const lo = mapData.c.length ? mapData.c[0][0] : 0;
-    const hi = mapData.c.length ? mapData.c[mapData.c.length - 1][0] : 1;
-    return {
-      contours: mapData.c.map(([elev, ...lines]) => ({ k: hi > lo ? (elev - lo) / (hi - lo) : 0, lines: lines.map((l) => mapLine(l, elev)) })),
-      water: (mapData.w || []).map((l) => mapLine(l, mapData.wl ?? 0)),
-      runways: (mapData.r || []).map(([x0, z0, x1, z1, w, alt]) => ({ pts: [[0, x0, z0, alt], [0, x1, z1, alt]], w })),
-    };
-  });
+  const groundAt = (x, z) => groundHeight(mapData, x, z);
+  const terrain = $derived(mapData ? terrainLines(mapData) : null);
   // drawn: polyline strings, redone only when the camera changes
   const terrainDrawn = $derived.by(() => {
     if (!terrain || !show.terrain) return null;
@@ -402,50 +350,15 @@
   // the heights of the map's grid, each cell shaded by its slope to a light
   // from the north-west, drawn far to near so hills hide what is behind them.
   const MESH = 56; // cells across (riding: fewer, it is redrawn every frame)
-  const SHADES = 12; // shades of the ground (classes tb0–tb11 below)
-  const LIGHT = (() => {
-    const l = [-0.5, 0.75, 0.45];
-    const n = Math.hypot(...l);
-    return l.map((c) => c / n);
-  })();
   const meshWorld = $derived.by(() => {
     if (!mapData?.h?.grid || !show.terrain) return null;
-    const [bx0, bz0, bx1, bz1] = mapData.b;
     // riding: around the aircraft, out to well past where it is looking (snapped to cells, so it does not swim)
     const me = riding ? now[followed] : null;
     const n = me ? 40 : MESH;
     const half = me ? Math.max(15000, (me.alt - scene.ground) * 8) : scene.half * 2.2;
     const cell = (2 * half) / n;
     const [cx, cz] = me ? [Math.round(me.x / cell) * cell, Math.round(me.z / cell) * cell] : [scene.cx, scene.cz];
-    const x0 = Math.max(bx0, cx - half);
-    const x1 = Math.min(bx1, cx + half);
-    const z0 = Math.max(bz0, cz - half);
-    const z1 = Math.min(bz1, cz + half);
-    if (x1 <= x0 || z1 <= z0) return null;
-    const pts = [];
-    for (let j = 0; j <= n; j++)
-      for (let i = 0; i <= n; i++) {
-        const x = x0 + ((x1 - x0) * i) / n;
-        const z = z0 + ((z1 - z0) * j) / n;
-        pts.push([0, x, z, groundAt(x, z) ?? scene.ground]);
-      }
-    const lo = Math.min(...pts.map((p) => p[3]));
-    const hi = Math.max(...pts.map((p) => p[3]), lo + 1);
-    const cells = [];
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++) {
-        const c = [j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i];
-        const [a, b, e, d] = c.map((k) => pts[k]);
-        // slope: height change per metre along x and z, so the normal (−dx, 1, −dz)
-        const dx = (b[3] + e[3] - a[3] - d[3]) / 2 / (b[1] - a[1]);
-        const dz = (d[3] + e[3] - a[3] - b[3]) / 2 / (d[2] - a[2]);
-        const len = Math.hypot(dx, 1, dz);
-        const lit = (-dx * LIGHT[0] + LIGHT[1] - dz * LIGHT[2]) / len;
-        const k = ((a[3] + b[3] + e[3] + d[3]) / 4 - lo) / (hi - lo);
-        const o = Math.max(0.06, Math.min(0.7, 0.1 + 0.15 * k + 1.1 * (LIGHT[1] - lit)));
-        cells.push({ c, o: Math.round(((o - 0.06) / 0.64) * (SHADES - 1)) });
-      }
-    return { pts, cells };
+    return terrainMesh(mapData, { cx, cz, half, n, ground: scene.ground });
   });
   // depth of a world point from the viewer (bigger: farther), for drawing far to near
   const depthOf = $derived.by(() => {
@@ -484,16 +397,6 @@
     return out.sort((a, b) => b.d - a.d);
   });
   // The bright trail behind each aircraft: seconds, 0 = by the view (2 minutes, riding 30 s), −1 = none.
-  const TRAILS = [
-    [0, "自动"],
-    [-1, "不显示"],
-    [10, "10 秒"],
-    [30, "30 秒"],
-    [60, "1 分钟"],
-    [120, "2 分钟"],
-    [300, "5 分钟"],
-    [Infinity, "全程"],
-  ];
   let trail = $state(0);
   const trailFor = $derived(trail === 0 ? (riding ? 30 : 120) : trail);
   let planeScale = $state(1); // aircraft models' size ×
@@ -514,95 +417,10 @@
     return { drops: d, shadow: strips(pts.map((p) => [p[0], p[1], p[2], groundAt(p[1], p[2]) ?? g])) };
   }
   // Tacview-style labels: a box on a short leader line by each aircraft,
-  // holding the fields picked (remembered in this browser).
-  // In Tacview's groups, order and names (what the replay has: no call
-  // sign, ATC or fuel; AGL only on maps with terrain data, about a contour
-  // interval good), then this page's own.
-  const FIELD_GROUPS = [
-    [
-      ["vehicle", "物体名称"],
-      ["name", "飞行员名称"],
-    ],
-    [
-      ["speed", "真空速 (TAS)"],
-      ["ias", "指示空速 (IAS)"],
-      ["mach", "马赫数 (Mach)"],
-      ["alt", "海拔高度 (ASL)"],
-      ["agl", "离地高度 (AGL)"],
-    ],
-    [
-      ["aoa", "迎角 (AOA)"],
-      ["roll", "滚转率 (RRT)"],
-      ["turn", "转弯率 (TRT)"],
-      ["radius", "转弯半径 (TRD)"],
-    ],
-    [
-      ["g", "过载 (G)"],
-      ["latg", "横向过载 (LatG)"],
-      ["long", "纵向加速度 (LonG)"],
-    ],
-    [
-      ["ek", "动能 (Ek)"],
-      ["ep", "势能 (Ep)"],
-      ["em", "机械能 (Em=Ek+Ep)"],
-    ],
-    [
-      ["gs", "地速 (GS)"],
-      ["climb", "垂直速度 (VS)"],
-      ["hdg", "航向 (HDG)"],
-      ["trk", "航迹 (TRK)"],
-      ["fpa", "飞行路径角"],
-    ],
-    [
-      ["slip", "侧滑角"],
-      ["stall", "失速余量"],
-      ["cl", "升力系数"],
-      ["energy", "能量高度"],
-      ["dist", "离敌机距离"],
-      ["stores", "导弹和挂载"],
-      ["rounds", "机炮弹药"],
-      ["decoys", "诱饵弹"],
-      ["controls", "襟翼和减速板"],
-      ["limits", "超速提醒"],
-    ],
-  ];
-  const FIELDS = FIELD_GROUPS.flat();
-  // Settings panes beside the picture.
-  const PANES = [
-    ["camera", "镜头"],
-    ["show", "显示"],
-    ["labels", "标签"],
-  ];
-  let pane = $state("camera");
-  const FIELDS_KEY = "replay-label-fields";
-  const DEFAULT_FIELDS = ["name", "vehicle", "alt", "speed", "dist", "stores", "decoys", "limits"];
-  const FIELD_PRESETS = [
-    ["short", "简洁", ["name", "vehicle"]],
-    ["default", "标准", DEFAULT_FIELDS],
-    ["fight", "空战", ["name", "vehicle", "alt", "agl", "ias", "mach", "aoa", "g", "em", "stall", "dist", "stores", "rounds", "decoys", "limits"]],
-    ["all", "全部", FIELDS.map((f) => f[0])],
-    ["none", "不显示", []],
-  ];
+  // holding the fields picked (#lib/replay/label-fields.js).
   let fields = $state(readFields());
-  function readFields() {
-    try {
-      const list = JSON.parse(localStorage.getItem(FIELDS_KEY) || "null");
-      if (Array.isArray(list)) return list.filter((k) => FIELDS.some((f) => f[0] === k));
-    } catch {
-      // no storage here: the defaults
-    }
-    return DEFAULT_FIELDS;
-  }
-  function toggleField(key) {
-    setFields(fields.includes(key) ? fields.filter((k) => k !== key) : [...fields, key]);
-  }
   function setFields(list) {
-    fields = FIELDS.map((f) => f[0]).filter((k) => list.includes(k));
-    try {
-      localStorage.setItem(FIELDS_KEY, JSON.stringify(fields));
-    } catch {
-      // not remembered
-    }
+    fields = saveFields(list);
   }
   // Each track's kills (time, unit) in time order, for which aircraft it flew then.
   const killsBy = $derived(tracks.map((t) => (t.id ? kills.filter((k) => k.killer?.id === t.id && k.vehicle).sort((a, b) => a.time - b.time) : [])));
@@ -998,11 +816,6 @@
 
   // Playing: `rate` battle seconds a second (1× is real time).
   const RATES = [0.25, 0.5, 1, 2, 5, 10];
-  // Segmented buttons (one choice of a few).
-  const GROUP = "inline-flex w-fit overflow-hidden rounded-md border border-border";
-  const SEG = "cursor-pointer border-l border-border px-2 py-0.5 first:border-l-0";
-  const SEG_ON = "bg-primary text-primary-foreground";
-  const SEG_OFF = "text-muted-foreground hover:bg-muted hover:text-foreground";
   let rate = $state(1);
   let playing = $state(false);
   let frame = 0;
@@ -1287,89 +1100,26 @@
     {/if}
     </div>
     <aside class="space-y-3 text-small">
-      <div class="flex w-full overflow-hidden rounded-md border border-border" role="tablist" aria-label="设置">
-        {#each PANES as [key, label] (key)}
-          <button type="button" role="tab" aria-selected={pane === key} class="flex-1 {SEG} {pane === key ? SEG_ON : SEG_OFF}" onclick={() => (pane = key)}>{label}</button>
-        {/each}
-      </div>
-      {#if pane === "camera"}
-        <section class="space-y-2" role="tabpanel">
-          <div class="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
-            <span class="text-muted-foreground">视角</span>
-            <div class={GROUP}>
-              {#each [["angled", "斜视"], ["side", "侧视"], ["top", "俯视"]] as [key, label] (key)}
-                <button type="button" class="{SEG} {SEG_OFF}" onclick={() => preset(key)}>{label}</button>
-              {/each}
-            </div>
-            <span class="text-muted-foreground">高度放大</span>
-            <div class={GROUP}>
-              {#each [1, 2, 4] as k (k)}
-                <button type="button" class="{SEG} {stretch === k ? SEG_ON : SEG_OFF}" aria-pressed={stretch === k} onclick={() => (stretch = k)}>{`×${k}`}</button>
-              {/each}
-            </div>
-            <span class="text-muted-foreground">跟随</span>
-            <select class="field-compact w-full" value={follow} onchange={(e) => followTrack(e.currentTarget.value)} aria-label="视角跟随">
-              <option value="">不跟随</option>
-              {#each tracks as t (keyOf(t))}<option value={keyOf(t)}>{nameOf(t)}</option>{/each}
-            </select>
-          </div>
-          {#if follow}
-            <div class="space-y-1.5 rounded-md border border-border/60 p-2">
-              <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" bind:checked={chase} class="accent-primary" />第一人称视角</label>
-              {#if chase}
-                {#if hasView}
-                  <label class="flex cursor-pointer items-center gap-1.5" title="玩家在游戏里的镜头朝向：录制者本人的，观战录像里每位选手的"><input type="checkbox" bind:checked={playerView} class="accent-primary" />跟随玩家镜头</label>
-                {/if}
-                <button type="button" class="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-muted" onclick={backToTail}>回到第一人称视角</button>
-              {:else}
-                <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" bind:checked={heading} class="accent-primary" />跟随机头方向</label>
-              {/if}
-            </div>
-          {/if}
-        </section>
-      {:else if pane === "show"}
-        <section class="space-y-2" role="tabpanel">
-          <div class="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2">
-            <span class="text-muted-foreground">尾迹长度</span>
-            <select class="field-compact w-full" bind:value={trail} aria-label="尾迹长度">
-              {#each TRAILS as [k, label] (k)}<option value={k}>{label}</option>{/each}
-            </select>
-            <span class="text-muted-foreground">模型大小</span>
-            <span class="flex items-center gap-2">
-              <input type="range" min="0.5" max="4" step="0.25" bind:value={planeScale} class="min-w-0 flex-1 accent-primary" aria-label="模型大小" />
-              <span class="num w-9 shrink-0 text-right text-muted-foreground">{`×${planeScale}`}</span>
-            </span>
-          </div>
-          <label class="flex cursor-pointer items-center gap-1.5" title="整场的航迹用淡色画出（第一人称视角下不画）"><input type="checkbox" bind:checked={show.path} class="accent-primary" />完整航迹（淡色）</label>
-          <label class="flex cursor-pointer items-center gap-1.5" title="最近一段航迹每 2 秒一条竖线落到地面，地面上画出航迹的投影"><input type="checkbox" bind:checked={show.drops} class="accent-primary" />航迹到地面的连线</label>
-          <label class="flex cursor-pointer items-center gap-1.5" title="实线箭头是速度方向（越快越长），虚线是机头指向"><input type="checkbox" bind:checked={show.vectors} class="accent-primary" />速度矢量和机头指向</label>
-          {#if mapData}
-            <label class="flex cursor-pointer items-center gap-1.5" title="航迹一带的地面起伏画成网格，坡面按光照深浅；蓝色是水面，灰色粗线是跑道；数据来自 github.com/ShioUmiusi/WT-MAP-ANALYZE（MIT）"><input type="checkbox" bind:checked={show.terrain} class="accent-primary" />地形（起伏、水面、跑道）</label>
-            <label class="flex cursor-pointer items-center gap-1.5" title="整张地图的等高线，画在各自的高度上"><input type="checkbox" bind:checked={show.contours} disabled={!show.terrain} class="accent-primary" />等高线</label>
-          {/if}
-        </section>
-      {:else}
-        <section class="space-y-2" role="tabpanel">
-          <div class="flex flex-wrap items-center gap-1">
-            <span class="mr-1 text-muted-foreground">预设</span>
-            {#each FIELD_PRESETS as [key, label, list] (key)}
-              <button type="button" class="cursor-pointer rounded-md border border-border px-1.5 py-0.5 text-label text-muted-foreground hover:bg-muted hover:text-foreground" onclick={() => setFields(list)}>{label}</button>
-            {/each}
-          </div>
-          <div class="rounded-md border border-border/60 py-1">
-            {#each FIELD_GROUPS as group, g (g)}
-              {#if g}<div class="my-1 border-t border-border/60"></div>{/if}
-              {#each group as [key, label] (key)}
-                <label class="flex cursor-pointer items-center gap-2 px-2 py-0.5 hover:bg-muted">
-                  <input type="checkbox" class="accent-primary" checked={fields.includes(key)} onchange={() => toggleField(key)} />
-                  <span>{label}</span>
-                </label>
-              {/each}
-            {/each}
-          </div>
-          <p class="text-label text-muted-foreground">IAS、马赫按标准大气换算；质量按空重加半油估算，升力系数和能量是近似值。</p>
-        </section>
-      {/if}
+      <ReplayTrackSettings
+        {tracks}
+        {keyOf}
+        {nameOf}
+        {follow}
+        onFollow={followTrack}
+        bind:chase
+        bind:playerView
+        bind:heading
+        {hasView}
+        onBackToTail={backToTail}
+        onPreset={preset}
+        bind:stretch
+        bind:trail
+        bind:planeScale
+        bind:show
+        hasTerrain={!!mapData}
+        {fields}
+        onFields={setFields}
+      />
       <section class="space-y-1.5 border-t border-border/60 pt-3">
         <ul class="space-y-1">
           {#each tracks as t, i (t.id ?? `s${t.slot}`)}
