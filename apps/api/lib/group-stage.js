@@ -26,22 +26,12 @@ import {
 } from './swiss.js';
 import { seedingOrder } from './double-elim.js';
 import { groupBracketProblem } from './group-brackets.js';
+import { groupCountFor, groupLabel } from '@potato-cup/shared/event-format.js';
+export { groupCountFor, groupLabel } from '@potato-cup/shared/event-format.js';
 
 export const PLAYOFF_FORMATS = ['single_elim', 'double_elim'];
 export const MIN_GROUP_SIZE = 2;
 export const MAX_GROUP_SIZE = 64;
-
-export function groupLabel(group) {
-  return String.fromCharCode(64 + Number(group));
-}
-
-/** Number of groups for `playerCount` players; no group size means one group. */
-export function groupCountFor(playerCount, groupSize) {
-  const n = Number(playerCount) || 0;
-  const size = Number(groupSize) || 0;
-  if (!size || n <= 0) return 1;
-  return Math.max(1, Math.ceil(n / size));
-}
 
 /**
  * Groups for the start checks: the event's number of groups (「管理小组」,

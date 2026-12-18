@@ -1,5 +1,7 @@
 // Tournament metadata labels shared by the home page and the tournament page.
 import { TAG_TONE, TIER_TONE } from "./tags.js";
+import { roundRobinRounds, isAutoRounds, groupCountFor, minPlayersForFormat } from "@potato-cup/shared/event-format.js";
+export { suggestedSwissRounds, roundRobinRounds, isAutoRounds, groupCountFor, groupLabel, minPlayersForFormat, MIN_PLAYERS_BY_FORMAT } from "@potato-cup/shared/event-format.js";
 
 export const GAME_MODES = [
   { id: "ab", code: "AB", name: "街机模式", full: "Arcade" },
@@ -102,14 +104,6 @@ export function advancementLabel(loserAdvances) {
   return loserAdvances ? "败者晋级" : "胜者晋级";
 }
 
-// Mirrors MIN_PLAYERS_BY_FORMAT in apps/api/lib/tournament-config.js; the
-// server enforces it, this copy only drives the UI.
-export const MIN_PLAYERS_BY_FORMAT = { single_elim: 2, double_elim: 4, swiss: 2 };
-
-export function minPlayersForFormat(format) {
-  return MIN_PLAYERS_BY_FORMAT[format] ?? MIN_PLAYERS_BY_FORMAT.single_elim;
-}
-
 // An admin can correct a match that already has a result (score or walkover)
 // as long as both slots hold a real player; byes and voided slots are skipped.
 export function canCorrectResult(match) {
@@ -124,23 +118,6 @@ export function canCorrectResult(match) {
 // Mirrors apps/api/lib/swiss.js.
 export const MIN_SWISS_ROUNDS = 1;
 export const MAX_SWISS_ROUNDS = 15;
-
-export function suggestedSwissRounds(playerCount) {
-  const n = Number(playerCount) || 0;
-  return n < 2 ? 1 : Math.max(1, Math.ceil(Math.log2(n)));
-}
-
-/** Rounds for everyone to meet everyone once (odd fields: everyone sits out once). */
-export function roundRobinRounds(playerCount) {
-  const n = Number(playerCount) || 0;
-  if (n < 2) return 1;
-  return n % 2 === 0 ? n - 1 : n;
-}
-
-/** Empty round count = automatic (a full round robin). */
-export function isAutoRounds(value) {
-  return value === null || value === undefined || value === "" || value === "auto";
-}
 
 /** Automatic round count for a group of `playerCount`, capped like the server. */
 export function autoSwissRounds(playerCount) {
@@ -256,21 +233,10 @@ export function eliminationGroupsStartMessage(playerCount, { format, groupCount 
   return null;
 }
 
-export function groupLabel(group) {
-  return String.fromCharCode(64 + Number(group || 1));
-}
-
 // The event's number of groups (「管理小组」), or from a group size (older events).
 function groupsFor(playerCount, groupCount, groupSize) {
   const n = Number(groupCount);
   return Number.isInteger(n) && n >= 1 ? n : groupCountFor(playerCount, groupSize);
-}
-
-export function groupCountFor(playerCount, groupSize) {
-  const n = Number(playerCount) || 0;
-  const size = Number(groupSize) || 0;
-  if (!size || n <= 0) return 1;
-  return Math.max(1, Math.ceil(n / size));
 }
 
 /** Why a two-stage event cannot start yet, or null. */

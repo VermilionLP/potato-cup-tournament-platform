@@ -9,9 +9,11 @@ import { ladderWeight } from '@potato-cup/shared/ladder-weight.js';
 
 export { LADDER_WEIGHTS, TIER_WEIGHTS, ladderWeight } from '@potato-cup/shared/ladder-weight.js';
 
-export const BASE_MMR = 3000;
+import { BASE_MMR, PROVISIONAL_GAMES, K_SCHEDULE, kForGames, expectedScore, opponentConfidence } from '@potato-cup/shared/ladder-elo.js';
+
+export { BASE_MMR, PROVISIONAL_GAMES, K_SCHEDULE, NEW_OPPONENT_CONFIDENCE, kForGames, expectedScore, opponentConfidence } from '@potato-cup/shared/ladder-elo.js';
+
 export const ACTIVE_DAYS = 365;
-export const PROVISIONAL_GAMES = 10;
 
 // SC2 LotV league target: Master 4%, Diamond 23%, Platinum 23%,
 // Gold 23%, Silver 23%, Bronze 4%. Grandmaster is the top 1% of the board,
@@ -83,32 +85,8 @@ export function assignPercentileTiers(players = []) {
   return result;
 }
 
-// SC2-like provisional swing: ~±100 for an even game in the first 10, then ±50,
-// then ±25 for established players (SC2 typically settles around 20-30).
-export const K_SCHEDULE = Object.freeze([
-  { until: 10, k: 200 },
-  { until: 30, k: 100 },
-  { until: Infinity, k: 50 },
-]);
-
-export function kForGames(games, schedule = K_SCHEDULE) {
-  const step = schedule.find((s) => games < s.until);
-  return (step || schedule[schedule.length - 1]).k;
-}
-
-export function expectedScore(rating, opponentRating) {
-  return 1 / (1 + Math.pow(10, (opponentRating - rating) / 400));
-}
-
-// Games against a player who hasn't finished placement (PROVISIONAL_GAMES):
-// their MMR still says little (everyone starts at 3000, strong newcomers
-// included), so they count less for the other player: K × the opponent's
-// confidence, 25% against a first game up to 100% once placed.
-export const NEW_OPPONENT_CONFIDENCE = 0.25;
-export function opponentConfidence(opponentGames) {
-  const done = Math.min(Math.max(Number(opponentGames) || 0, 0), PROVISIONAL_GAMES) / PROVISIONAL_GAMES;
-  return NEW_OPPONENT_CONFIDENCE + (1 - NEW_OPPONENT_CONFIDENCE) * done;
-}
+// The Elo rule itself (K_SCHEDULE, kForGames, expectedScore,
+// opponentConfidence) is in @potato-cup/shared/ladder-elo.js.
 
 function emptyState() {
   return {

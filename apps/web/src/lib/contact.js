@@ -6,33 +6,16 @@
 // Unknown keys are carried through untouched so saving a profile never
 // drops data written by something else.
 
-function firstString(value) {
-  if (Array.isArray(value)) {
-    const found = value.find((item) => typeof item === 'string' && item.trim());
-    return found ? found.trim() : '';
-  }
-  return typeof value === 'string' ? value.trim() : '';
-}
+import { contactProblem, contactTags, parseContact as parseTags } from '@potato-cup/shared/contact.js';
+
+export { contactProblem } from '@potato-cup/shared/contact.js';
 
 /**
  * Parses a raw `battle_tags` value into the editable contact fields plus the
  * untouched object so extra keys survive a save.
  */
 export function parseContact(raw) {
-  let parsed = {};
-  if (raw) {
-    try {
-      parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    } catch (_) {
-      parsed = {};
-    }
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) parsed = {};
-  return {
-    base: parsed,
-    qq: firstString(parsed.qq),
-    discord: firstString(parsed.discord),
-  };
+  return { base: contactTags(raw), ...parseTags(raw) };
 }
 
 /** Rebuilds the `battle_tags` object from the edit fields. */
@@ -69,17 +52,6 @@ export function splitContactInput(value) {
 /** True when the player has neither a QQ number nor a Discord user name. */
 export function contactIsEmpty(contact) {
   return !contact?.qq && !contact?.discord;
-}
-
-// Mirrors apps/api/lib/contact.js: the server checks the same rules.
-const QQ = /^[1-9]\d{4,11}$/;
-const DISCORD = /^[^\s@#:]{2,32}(#\d{4})?$/;
-
-/** First problem with the contact values, or '' when they are fine. */
-export function contactProblem({ qq = '', discord = '' } = {}) {
-  if (qq && !QQ.test(qq)) return 'QQ 号应为 5-12 位数字';
-  if (discord && !DISCORD.test(discord)) return 'Discord 用户名应为 2-32 个字符，不含空格、@、# 和冒号';
-  return '';
 }
 
 /** Problem with a required contact (at least one of QQ / Discord), or ''. */

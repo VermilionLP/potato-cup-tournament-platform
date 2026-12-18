@@ -10,32 +10,14 @@ import { ladderWeight } from "@potato-cup/shared/ladder-weight.js";
 
 export { LADDER_WEIGHTS, TIER_WEIGHTS, ladderWeight } from "@potato-cup/shared/ladder-weight.js";
 
-export const BASE_MMR = 3000;
-export const PROVISIONAL_GAMES = 10;
-const K_SCHEDULE = [
-  { until: 10, k: 200 },
-  { until: 30, k: 100 },
-  { until: Infinity, k: 50 },
-];
+import { BASE_MMR, PROVISIONAL_GAMES, kForGames, expectedScore, opponentConfidence } from "@potato-cup/shared/ladder-elo.js";
 
-export function kForGames(games) {
-  return (K_SCHEDULE.find((s) => games < s.until) || K_SCHEDULE[K_SCHEDULE.length - 1]).k;
-}
+export { BASE_MMR, PROVISIONAL_GAMES, NEW_OPPONENT_CONFIDENCE, kForGames, expectedScore, opponentConfidence } from "@potato-cup/shared/ladder-elo.js";
 
 // A placed player's game against one still in placement counts less for
-// them: K × the opponent's confidence (25% at 0 games → 100% at 10), as on
-// the server. (The server re-rates it once that opponent is placed; the
-// preview can't know that yet.)
-export const NEW_OPPONENT_CONFIDENCE = 0.25;
-export function opponentConfidence(opponentGames) {
-  const done = Math.min(Math.max(Number(opponentGames) || 0, 0), PROVISIONAL_GAMES) / PROVISIONAL_GAMES;
-  return NEW_OPPONENT_CONFIDENCE + (1 - NEW_OPPONENT_CONFIDENCE) * done;
-}
+// them (opponentConfidence), as on the server. (The server re-rates it once
+// that opponent is placed; the preview can't know that yet.)
 const factorFor = (me, them) => (me.games >= PROVISIONAL_GAMES && them.games < PROVISIONAL_GAMES ? opponentConfidence(them.games) : 1);
-
-export function expectedScore(rating, opponentRating) {
-  return 1 / (1 + Math.pow(10, (opponentRating - rating) / 400));
-}
 
 const ratingOf = (p) => ({
   mmr: Number.isFinite(Number(p?.ladder_mmr)) && p?.ladder_mmr !== null ? Number(p.ladder_mmr) : BASE_MMR,
