@@ -1,15 +1,15 @@
 <script>
   // 「管理小组」 tab of ParticipantsCard for two-stage events without
   // 选人仪式 (admins, before the start): the groups as the start will make
-  // them. Automatically they are the snake order by seed; an admin can put
-  // players into groups by hand (「分配选手」), and players nobody placed
-  // join the smallest group (@potato-cup/shared/group-assign.js). Every
-  // change is saved at once (PUT /tournaments/:id/groups) and the bracket
-  // preview follows. The number of groups follows the group size in 设置 → 赛制.
+  // them, like Challonge: admins add and delete groups (two to start with),
+  // players are dealt in snake order by seed unless an admin puts them into
+  // groups by hand (「分配选手」); players nobody placed join the smallest
+  // group (@potato-cup/shared/group-assign.js). Every change is saved at once
+  // (PUT /tournaments/:id/groups) and the bracket preview follows.
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
-  import { assignedGroupsMessage, groupsView } from "#lib/group-assign.js";
+  import { MAX_GROUP_COUNT, assignedGroupsMessage, deleteGroup, groupsView } from "#lib/group-assign.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
@@ -18,6 +18,8 @@
   import PinIcon from "@lucide/svelte/icons/pin";
   import UserPlusIcon from "@lucide/svelte/icons/user-plus";
   import XIcon from "@lucide/svelte/icons/x";
+  import PlusIcon from "@lucide/svelte/icons/plus";
+  import TrashIcon from "@lucide/svelte/icons/trash-2";
 
   let { tournament, tid, onreload } = $props();
 
@@ -29,10 +31,10 @@
   let editable = $derived(tournament?.status === "registration" || tournament?.status === "voting");
   const nameOf = (id) => byId.get(id)?.display_name || id;
 
-  async function save(groups, done) {
+  async function save(groups, done, count = view.count) {
     busy = true;
     try {
-      await API.setGroups(tid, { groups, rev: tournament?.group_assignment?.rev ?? null });
+      await API.setGroups(tid, { groups, count, rev: tournament?.group_assignment?.rev ?? null });
       if (done) toast.success(done);
     } catch (e) {
       toast.error(e.message);
@@ -52,6 +54,20 @@
     const groups = {};
     for (const g of view.groups) for (const id of g.members) groups[id] = g.group;
     await save(groups, "已固定当前分组");
+  }
+
+  async function addGroup() {
+    const label = String.fromCharCode(65 + view.count);
+    await save(Object.keys(view.placed).length ? view.placed : null, `已添加 ${label} 组`, view.count + 1);
+  }
+
+  async function removeGroup(g) {
+    const question = g.members.some((id) => view.placed[id] !== undefined)
+      ? `删除 ${g.label} 组？手动分到这一组的选手改为自动分组，后面的组依次前移。`
+      : `删除 ${g.label} 组？后面的组依次前移。`;
+    if (!(await askConfirm(question, { danger: true }))) return;
+    const groups = deleteGroup(view.placed, g.group, view.count);
+    await save(Object.keys(groups).length ? groups : null, `已删除 ${g.label} 组`, view.count - 1);
   }
 
   async function unplace(id) {
@@ -94,7 +110,7 @@
       {view.manual ? "手动分组" : "按种子自动分组"}
     </Badge>
     <span class="text-small text-muted-foreground">
-      <span>{players.length} 人分 {view.count} 组（组数按 设置 → 赛制 的每组人数）。</span>
+      <span>{players.length} 人分 {view.count} 组。</span>
       <span>{view.manual ? "没有手动分配的选手按种子补进人数最少的组。" : "按种子蛇形分配（A B C D D C B A …）。"}</span>
     </span>
   </div>
@@ -106,6 +122,9 @@
       </Button>
       <Button variant="outline" size="sm" onclick={pinAll} disabled={busy || players.length < 2} class="gap-1" title="把现在每个人所在的组都固定下来，之后报名的人仍自动补进人数最少的组">
         <PinIcon class="size-3.5" /> 固定当前分组
+      </Button>
+      <Button variant="outline" size="sm" onclick={addGroup} disabled={busy || view.count >= MAX_GROUP_COUNT} class="gap-1">
+        <PlusIcon class="size-3.5" /> 添加小组
       </Button>
     </div>
   {/if}
@@ -120,7 +139,15 @@
         <div class="mb-2 flex items-baseline gap-2">
           <span class="font-display text-title leading-none">{g.label}</span>
           <span class="text-small text-emerald-600 dark:text-emerald-400">{g.members.length} 人</span>
+          {#if editable && view.count > 1}
+            <button type="button" class="ml-auto self-center rounded p-1 text-muted-foreground hover:text-destructive disabled:opacity-50" title="删除小组" disabled={busy} onclick={() => removeGroup(g)}>
+              <TrashIcon class="size-3.5" />
+            </button>
+          {/if}
         </div>
+        {#if !g.members.length}
+          <p class="py-1 text-small text-muted-foreground">还没有选手</p>
+        {/if}
         <ol class="space-y-1">
           {#each g.members as id (id)}
             {@const p = byId.get(id)}

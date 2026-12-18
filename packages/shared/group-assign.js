@@ -8,6 +8,45 @@
 //   (late sign-ups, or the admin placed only some) are added in seed order to
 //   the group with the fewest players (the first such group on a tie).
 // 选人仪式 events form their groups by the draft instead (group-draft.js).
+//
+// How many groups (like Challonge): admins add and delete groups in
+// 「管理小组」 (`tournaments.group_count`, migration 065); the bracket
+// settings only say how many advance from each group. A new event has two
+// groups (A, B). Events from before migration 065 that still have a group
+// size (`swiss_group_size`) and no count get ceil(players / size).
+
+/** Groups when nothing was set (Challonge starts with A and B). */
+export const DEFAULT_GROUP_COUNT = 2;
+/** Most groups an event can have (A–Z). */
+export const MAX_GROUP_COUNT = 26;
+
+/**
+ * Number of groups of a two-stage event (not 选人仪式, which always has
+ * four) with `playerCount` players: `t` = { group_count, swiss_group_size }.
+ */
+export function eventGroupCount(t, playerCount) {
+  const stored = Number(t?.group_count);
+  if (Number.isInteger(stored) && stored >= 1) return Math.min(stored, MAX_GROUP_COUNT);
+  const size = Number(t?.swiss_group_size) || 0;
+  const n = Number(playerCount) || 0;
+  if (size && n > 0) return Math.max(1, Math.ceil(n / size));
+  return DEFAULT_GROUP_COUNT;
+}
+
+/**
+ * The placements after deleting group `group` (1-based) of `count`: its
+ * players are no longer placed (they join the smallest group again) and the
+ * groups after it move up a letter. Returns the new { playerId: n }.
+ */
+export function deleteGroup(groups, group, count) {
+  const out = {};
+  for (const [id, g] of Object.entries(groups || {})) {
+    const n = Number(g);
+    if (n === group || n < 1 || n > count) continue;
+    out[id] = n > group ? n - 1 : n;
+  }
+  return out;
+}
 
 /** Players (ids, in seed order) to groups in snake order. Returns Map id -> group (1-based). */
 export function snakeGroups(idsBySeed, groupCount) {

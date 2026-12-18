@@ -76,7 +76,7 @@ export function describeEntry(entry) {
     case "event.playoffs_start": return "开始淘汰赛";
     case "event.playoffs_withdraw": return "撤回淘汰赛";
     case "event.best_of": return d.best_of ? `${roundKeyLabel(d.key)}设为 BO${d.best_of}` : `取消${roundKeyLabel(d.key)}的局数`;
-    case "event.groups": return d.groups ? "手动调整小组分组" : "小组改为按种子自动分组";
+    case "event.groups": return d.groups ? `调整小组：共 ${d.count ?? "?"} 组，有手动分组` : `调整小组：共 ${d.count ?? "?"} 组，按种子自动分组`;
     case "event.group_draft": return d.action === "start" ? "开始选人仪式" : d.action === "undo" ? "撤销选人仪式的上一步" : `选人仪式：替种子选择 ${d.player || ""}`;
     case "event.import": return "导入赛事数据";
     case "event.missions": return (d.missions || []).length ? `设置比赛地图：${d.missions.join("、")}` : "清空比赛地图";

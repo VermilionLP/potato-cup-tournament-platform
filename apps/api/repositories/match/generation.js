@@ -10,11 +10,11 @@ import {
   SWISS_BRACKET,
   swissRoundComplete,
 } from '../../lib/swiss.js';
-import { assignGroups, groupCountFor } from '../../lib/group-stage.js';
+import { assignGroups } from '../../lib/group-stage.js';
 import { GROUP_BRACKETS, groupBracketRows } from '../../lib/group-brackets.js';
 import { inTransaction } from '../../lib/transaction.js';
 import { draftAssignment, draftComplete, draftPrune } from '@potato-cup/shared/group-draft.js';
-import { resolveGroups } from '@potato-cup/shared/group-assign.js';
+import { eventGroupCount, resolveGroups } from '@potato-cup/shared/group-assign.js';
 import { buildRounds, insertDoubleElimRows, insertSwissRound, loadSeededPlayers, saveGroups } from './rows.js';
 
 // Matches of the group stage of a two-stage event (Swiss or group brackets);
@@ -94,12 +94,12 @@ export function matchGeneration(db, { getByTournament }) {
       const players = await loadSeededPlayers(client, tournamentId);
       if (players.length < 2) throw new Error('瑞士轮至少需要 2 名选手');
       const tRes = await client.query(
-        'SELECT playoff_format, swiss_group_size, swiss_rounds, group_draft_enabled, group_draft, group_assignment FROM axsuck.tournaments WHERE id = $1',
+        'SELECT playoff_format, swiss_group_size, group_count, swiss_rounds, group_draft_enabled, group_draft, group_assignment FROM axsuck.tournaments WHERE id = $1',
         [tournamentId],
       );
       const t = tRes.rows[0] || {};
       const dealt = t.playoff_format
-        ? await groupsOf(client, tournamentId, t, players, groupCountFor(players.length, t.swiss_group_size))
+        ? await groupsOf(client, tournamentId, t, players, eventGroupCount(t, players.length))
         : { groups: assignGroups(players, 1), groupCount: 1 };
       if (!dealt) return;
       const { groups, groupCount } = dealt;
@@ -168,11 +168,11 @@ export function matchGeneration(db, { getByTournament }) {
     await inTransaction(db, async (client) => {
       const players = await loadSeededPlayers(client, tournamentId);
       const tRes = await client.query(
-        'SELECT format, swiss_group_size, advance_per_group, group_draft_enabled, group_draft, group_assignment FROM axsuck.tournaments WHERE id = $1',
+        'SELECT format, swiss_group_size, group_count, advance_per_group, group_draft_enabled, group_draft, group_assignment FROM axsuck.tournaments WHERE id = $1',
         [tournamentId],
       );
       const t = tRes.rows[0] || {};
-      const dealt = await groupsOf(client, tournamentId, t, players, groupCountFor(players.length, t.swiss_group_size));
+      const dealt = await groupsOf(client, tournamentId, t, players, eventGroupCount(t, players.length));
       if (!dealt) return;
       const { groups, groupCount } = dealt;
 

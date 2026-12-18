@@ -51,16 +51,20 @@ test("step checks", () => {
   assert.match(stepError(form, "format"), /瑞士轮轮数/);
   form.format = "two_stage";
   form.groupFormat = "single_elim";
-  /** @type {any} */ (form).groupSize = ""; // the field left empty
-  assert.equal(stepError(form, "group"), "淘汰制小组需要设置每组人数");
-  form.groupSize = 4;
-  form.advancePerGroup = 5;
-  assert.equal(stepError(form, "group"), "每组晋级人数不能多于每组人数");
+  // Groups are made in 管理小组: only the qualifiers per group are checked here.
+  assert.equal(stepError(form, "group"), "");
+  form.advancePerGroup = 0;
+  assert.match(stepError(form, "group"), /每组晋级人数/);
+  form.groupFormat = "double_elim";
+  form.advancePerGroup = 1;
+  assert.match(stepError(form, "group"), /至少晋级 2 人/);
 });
 
 test("groupPreview counts groups, qualifiers and byes", () => {
-  const form = { ...newEventForm(), format: "two_stage", capacity: 30, groupSize: 4, advancePerGroup: 2 };
-  assert.deepEqual(groupPreview(form), { players: 30, groups: 8, smallest: 3, largest: 4, qualifiers: 16, byes: 0 });
+  // A new event starts with two groups (A, B); 选人仪式 always has four.
+  const form = { ...newEventForm(), format: "two_stage", capacity: 30, advancePerGroup: 2 };
+  assert.deepEqual(groupPreview(form), { players: 30, groups: 2, smallest: 15, largest: 15, qualifiers: 4, byes: 0 });
+  assert.deepEqual(groupPreview({ ...form, groupDraft: true }), { players: 30, groups: 4, smallest: 7, largest: 8, qualifiers: 8, byes: 0 });
   assert.equal(groupPreview({ ...form, format: "swiss" }), null);
 });
 
@@ -86,13 +90,13 @@ test("createEventBody: single stage and two-stage requests", () => {
   assert.equal(two.body.format, "swiss");
   assert.equal(two.body.playoff_format, "single_elim");
   assert.equal(two.body.swiss_rounds, 4);
-  assert.equal(two.body.swiss_group_size, 4);
+  assert.equal("swiss_group_size" in two.body, false);
   assert.equal(two.body.advance_per_group, 2);
   assert.equal(two.body.loser_advances, 0);
   assert.equal(two.body.grand_final_reset, false);
   assert.equal(two.body.points_season, "2026");
 
-  assert.match(createEventBody({ ...newEventForm(), name: "x", format: "two_stage", groupSize: 1 }).error, /留空表示不分组/);
+  assert.match(createEventBody({ ...newEventForm(), name: "x", format: "two_stage", advancePerGroup: 0 }).error, /每组晋级人数/);
 });
 
 test("wizard step summaries and the first problem", () => {
@@ -116,7 +120,7 @@ test("wizard step summaries and the first problem", () => {
   form.pointsEnabled = false;
   assert.equal(stepSummary(form, "points"), "不计入积分榜");
   form.format = "two_stage";
-  assert.equal(stepSummary(form, "group"), "瑞士轮 · 每组 4 人 · 前 2 晋级");
+  assert.equal(stepSummary(form, "group"), "瑞士轮 · 每组前 2 晋级");
 });
 
 test("featured event: being played, else the next sign-up, else voting", async () => {

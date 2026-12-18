@@ -7,7 +7,7 @@ useTranslator(translate);
 
 const t = {
   id: "potatocupweekly41", name: "Potato Cup Weekly #41", status: "registration", scheduled_time: "2026-11-08T20:00",
-  game_mode: "rb", vehicle_pool: "prop", format: "swiss", playoff_format: "double_elim", swiss_group_size: 4, advance_per_group: 2,
+  game_mode: "rb", vehicle_pool: "prop", format: "swiss", playoff_format: "double_elim", group_count: 4, advance_per_group: 2,
   swiss_rounds_auto: true, grand_final_reset: true, player_capacity: 32, players: [{ id: "a" }, { id: "b" }],
   checkin: { enabled: true }, points_table: [{ from: 1, to: 1, points: 100, prize: 2500 }, { from: 2, to: 2, points: 60, prize: 1000 }, { from: 3, to: 4, points: 35, prize: 150 }, { from: 5, to: 8, points: 10 }], points_season: "2026", points_kind: "weekly", banpick_enabled: true,
 };
@@ -19,7 +19,7 @@ test("Beijing time to Discord timestamps", () => {
 });
 
 test("format line and prizes", () => {
-  assert.equal(formatLine(t), "瑞士轮小组 → 双败淘汰 · 每组 4 人，前 2 名晋级 · 瑞士轮单循环 · 总决赛可重置");
+  assert.equal(formatLine(t), "瑞士轮小组 → 双败淘汰 · 分 4 组，每组前 2 名晋级 · 瑞士轮单循环 · 总决赛可重置");
   assert.equal(prizeLine(t.points_table), "💰 奖金：冠军 2500 金鹰币 · 亚军 1000 金鹰币 · 第 3-4 名各 150 金鹰币");
   assert.equal(prizeLine(t.points_table, "en"), "💰 Prizes: 1st 2500 GE · 2nd 1000 GE · 3rd–4th 150 GE each");
   assert.equal(prizeLine([{ from: 1, to: 1, points: 10 }]), "", "no prizes, no line");
@@ -56,7 +56,7 @@ test("English posts use the site's dictionary for labels", () => {
   const unix = scheduledUnix(t.scheduled_time);
   assert.ok(text.includes(`🗓️ Starts <t:${unix}:F> (<t:${unix}:R>)`));
   assert.ok(text.includes("🎮 RB · Prop"), text);
-  assert.ok(text.includes("groups of 4, top 2 advance"));
+  assert.ok(text.includes("4 groups, top 2 advance"));
   assert.ok(text.includes("💰 Prizes: 1st 2500 GE"));
   assert.ok(text.includes("🔗 Sign up: https://cup.example/tournament/potatocupweekly41"));
   assert.doesNotMatch(text.replace(/\*\*[^*]+\*\*/g, ""), /[一-鿿]/, "no Chinese outside names");

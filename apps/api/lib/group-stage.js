@@ -2,9 +2,9 @@
 // playoff. Pure functions, no database access.
 //
 // Rules (agreed with the organisers):
-// - The admin sets the players per group and how many advance from each group
-//   when creating the event. The number of groups follows from the number of
-//   registered players at the start: ceil(players / group size).
+// - The admin sets how many advance from each group; the groups themselves
+//   are added and deleted in 「管理小组」 on the event page (like Challonge),
+//   where players can also be placed by hand (@potato-cup/shared/group-assign.js).
 // - Players are spread over the groups in snake order by seed
 //   (A B C D D C B A A B ...), so every group gets a fair share of top seeds.
 // - Each group plays its own Swiss rounds (same count for all groups).
@@ -42,6 +42,16 @@ export function groupCountFor(playerCount, groupSize) {
   const size = Number(groupSize) || 0;
   if (!size || n <= 0) return 1;
   return Math.max(1, Math.ceil(n / size));
+}
+
+/**
+ * Groups for the start checks: the event's number of groups (「管理小组」,
+ * @potato-cup/shared/group-assign.js eventGroupCount), or from a group size
+ * (events from before migration 065).
+ */
+function groupsFor(playerCount, groupCount, groupSize) {
+  const n = Number(groupCount);
+  return Number.isInteger(n) && n >= 1 ? n : groupCountFor(playerCount, groupSize);
 }
 
 /** Players (sorted by seed) to groups in snake order. Returns Map id -> group (1-based). */
@@ -175,10 +185,10 @@ export function seedPlayoffs(qualifiers) {
 }
 
 /** Why a two-stage event with elimination groups cannot start, or null. */
-export function eliminationGroupsBlockedReason(playerCount, { format, groupSize, perGroup, playoffFormat }) {
+export function eliminationGroupsBlockedReason(playerCount, { format, groupCount = null, groupSize = null, perGroup, playoffFormat }) {
   const count = Number(playerCount) || 0;
   if (!PLAYOFF_FORMATS.includes(playoffFormat)) return '请先选择淘汰赛赛制';
-  const groups = groupCountFor(count, groupSize);
+  const groups = groupsFor(count, groupCount, groupSize);
   const smallest = Math.floor(count / groups);
   const largest = Math.ceil(count / groups);
   for (const size of new Set([smallest, largest])) {
@@ -226,12 +236,12 @@ export function draftStartBlockedReason(playerCount, { format, rounds, perGroup,
 }
 
 /** Why a two-stage event cannot start, or null. */
-export function twoStageStartBlockedReason(playerCount, { rounds, groupSize, perGroup, playoffFormat }) {
+export function twoStageStartBlockedReason(playerCount, { rounds, groupCount = null, groupSize = null, perGroup, playoffFormat }) {
   const count = Number(playerCount) || 0;
   const auto = isAutoRounds(rounds);
   if (!auto && !parseSwissRounds(rounds)) return '请先设置瑞士轮轮数（1-15）';
   if (!PLAYOFF_FORMATS.includes(playoffFormat)) return '请先选择淘汰赛赛制';
-  const groups = groupCountFor(count, groupSize);
+  const groups = groupsFor(count, groupCount, groupSize);
   const smallest = Math.floor(count / groups);
   if (smallest < MIN_GROUP_SIZE) return `分成 ${groups} 组后每组不足 ${MIN_GROUP_SIZE} 人（当前 ${count} 人）`;
   if (!auto && rounds > roundRobinRounds(smallest)) {

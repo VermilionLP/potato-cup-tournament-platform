@@ -32,9 +32,9 @@ test("format points per format", () => {
   assert.ok(eventGuide({ ...base, format: "double_elim", grand_final_reset: false }).format.points.some((p) => p.startsWith("总决赛只打一场")));
   const sw = eventGuide({ ...base, format: "swiss", swiss_rounds: 5 }).format;
   assert.ok(sw.points[0].includes("5 轮"));
-  const two = eventGuide({ ...base, format: "swiss", playoff_format: "single_elim", swiss_group_size: 8, advance_per_group: 2 }).format;
+  const two = eventGuide({ ...base, format: "swiss", playoff_format: "single_elim", group_count: 3, advance_per_group: 2 }).format;
   assert.equal(two.title, "小组赛 + 淘汰赛");
-  assert.ok(two.points[0].includes("每组 8 人") && two.points[0].includes("前 2 名"));
+  assert.ok(two.points[0].includes("分 3 组") && two.points[0].includes("前 2 名"));
   assert.ok(two.points[0].includes("蛇形"));
   const drafted = eventGuide({ ...base, format: "swiss", playoff_format: "single_elim", swiss_group_size: 8, advance_per_group: 2, group_draft_enabled: true }).format;
   assert.ok(drafted.points[0].includes("选人仪式分 4 组"));

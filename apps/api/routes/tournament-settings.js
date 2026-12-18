@@ -8,6 +8,7 @@ import { MatchRepo } from '../repositories/match-repo.js';
 import { LadderRepo } from '../repositories/ladder-repo.js';
 import { draftStartProblem } from '../repositories/group-draft-repo.js';
 import { assignedStartProblem, seededIds } from '../repositories/group-assign-repo.js';
+import { eventGroupCount } from '@potato-cup/shared/group-assign.js';
 import { requireAdmin } from '../lib/admin.js';
 import { normalizeLadderLimit } from '../lib/ladder-limit.js';
 import { inTransaction } from '../lib/transaction.js';
@@ -232,7 +233,7 @@ export default async function tournamentSettingsRoutes(fastify) {
 
     if (status === 'in_progress' && t.status !== 'in_progress') {
       const reason = startBlockedReason(t.format, t.player_count, t.swiss_rounds, t.playoff_format ? {
-        groupSize: t.swiss_group_size,
+        groupCount: eventGroupCount(t, t.player_count),
         perGroup: t.advance_per_group,
         playoffFormat: t.playoff_format,
         groupDraft: t.group_draft_enabled,
@@ -248,7 +249,7 @@ export default async function tournamentSettingsRoutes(fastify) {
       await matches.generateBracket(req.params.id);
     }
     // Groups placed by hand (「管理小组」): uneven groups must still be playable.
-    if (status === 'in_progress' && (t.status === 'registration' || t.status === 'voting') && t.group_assignment) {
+    if (status === 'in_progress' && (t.status === 'registration' || t.status === 'voting') && t.playoff_format && !t.group_draft_enabled) {
       const groupsProblem = assignedStartProblem(t, await seededIds(fastify.db, req.params.id));
       if (groupsProblem) throw fastify.httpErrors.badRequest(groupsProblem);
     }
@@ -310,7 +311,7 @@ export default async function tournamentSettingsRoutes(fastify) {
 
     const remaining = registered.size - remove.length;
     const reason = startBlockedReason(t.format, remaining, t.swiss_rounds, t.playoff_format ? {
-      groupSize: t.swiss_group_size,
+      groupCount: eventGroupCount(t, remaining),
       perGroup: t.advance_per_group,
       playoffFormat: t.playoff_format,
       groupDraft: t.group_draft_enabled,

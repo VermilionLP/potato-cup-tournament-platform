@@ -4,6 +4,7 @@
 // The rules quoted here are the site's (match reports: apps/api/lib/
 // match-reports.js; Swiss: apps/api/lib/swiss.js; check-in: lib/checkin.js).
 
+import { groupCountOf } from "#lib/group-assign.js";
 import { normalizeRules } from "./banpick.js";
 import { gameModeInfo, vehiclePoolLabel } from "./tournament.js";
 import { ladderLimitLabel } from "./ladder-limit.js";
@@ -145,7 +146,7 @@ function formatPoints(t) {
     "排名依次比较：积分、小分净胜、对手分（交手过的对手的积分之和）。",
   ];
   if (t.playoff_format) {
-    const groupSize = Number(t.swiss_group_size) || 0;
+    const groups = groupCountOf(t);
     const k = Number(t.advance_per_group) || 0;
     const group = t.format === "swiss" ? "瑞士轮" : t.format === "double_elim" ? "双败淘汰" : "单败淘汰";
     return {
@@ -153,8 +154,8 @@ function formatPoints(t) {
       points: [
         t.group_draft_enabled
           ? `第一阶段小组赛：选人仪式分 4 组（每组人数 = 参赛人数 ÷ 4），组内打${group}，每组前 ${k} 名晋级。`
-          : groupSize
-            ? `第一阶段小组赛：按种子蛇形分组，每组 ${groupSize} 人，组内打${group}，每组前 ${k} 名晋级。`
+          : groups > 1
+            ? `第一阶段小组赛：分 ${groups} 组（默认按种子蛇形分组，管理员也可以手动分组），组内打${group}，每组前 ${k} 名晋级。`
             : `第一阶段小组赛：所有人在一个组，打${group}，前 ${k} 名晋级。`,
         ...(t.group_draft_enabled
           ? ["选人仪式：报名阶段由管理员开始，开始后报名关闭；年度积分榜（本场赛季、同类型的榜单）排名前 4 位当 A、B、C、D 组的种子（没有积分的选手按天梯排在后面），每轮按 A→D→C→B 的顺序轮流从其余选手中选人，直到所有人都分好组。种子自己挑选同组的对手。"]
