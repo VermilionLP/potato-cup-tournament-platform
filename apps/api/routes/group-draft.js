@@ -8,12 +8,34 @@
 //   for them;
 // - undo: an admin takes back the last pick.
 // `rev` is the draft revision the page saw; another one answers 409.
+//
+// PUT /tournaments/:id/groups { groups: { playerId: n } | null, rev } (admins):
+// 「管理小组」 of other two-stage events, groups placed by hand
+// (repositories/group-assign-repo.js); null goes back to automatic groups.
 
-import { getRequesterId, isAdminRequest, requireSelfOrAdmin } from '../lib/admin.js';
+import { getRequesterId, isAdminRequest, requireAdmin, requireSelfOrAdmin } from '../lib/admin.js';
+import { GroupAssignRepo } from '../repositories/group-assign-repo.js';
 import { GroupDraftRepo } from '../repositories/group-draft-repo.js';
 
 export default async function groupDraftRoutes(fastify) {
   const drafts = GroupDraftRepo(fastify.db);
+  const assigns = GroupAssignRepo(fastify.db);
+
+  fastify.put('/tournaments/:id/groups', async (req) => {
+    requireAdmin(fastify, req);
+    const { groups = null, rev = null } = req.body || {};
+    const out = await assigns.set(req.params.id, { groups, rev });
+    if (out.error) {
+      if (out.status === 409) {
+        const err = fastify.httpErrors.conflict(out.error);
+        err.group_assignment = out.group_assignment;
+        throw err;
+      }
+      throw fastify.httpErrors.createError(out.status || 400, out.error);
+    }
+    fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'group_assignment', rev: out.group_assignment?.rev ?? null });
+    return { group_assignment: out.group_assignment };
+  });
 
   fastify.post('/tournaments/:id/group-draft', async (req) => {
     const { action, player = null, rev = null } = req.body || {};

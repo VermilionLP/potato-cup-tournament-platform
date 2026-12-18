@@ -1,9 +1,9 @@
 <script>
-  // The 概览 tab: the stage's main panel. Registration (sign-up, seeding for
-  // admins, prizes, roster, and the bracket preview for admins), voting (the
+  // The 概览 tab: the stage's main panel. Registration (sign-up, 管理选手 /
+  // 管理小组 for admins, prizes, roster, and the bracket preview for admins), voting (the
   // vote board and the time proposal), the results, or what is being played now.
-  // The seeding card (admins) and the vote proposals (calendar) load on
-  // first use. `bracket` and `roster` are the page's snippets.
+  // The vote proposals (calendar) load on first use. `bracket`, `roster` and
+  // `participants` are the page's snippets.
   import { lazy } from "#lib/lazy.js";
   import RegistrationCard from "./RegistrationCard.svelte";
   import VoteBoard from "./VoteBoard.svelte";
@@ -11,7 +11,6 @@
   import LiveNow from "./LiveNow.svelte";
   import PrizeCard from "./PrizeCard.svelte";
 
-  const loadSeeding = lazy(() => import("./SeedingCard.svelte"));
   const loadProposals = lazy(() => import("./VoteProposals.svelte"));
 
   let {
@@ -21,7 +20,6 @@
     isAdmin = false,
     isRegistered = false,
     unregisteredPlayers = [],
-    seedOrder = [],
     voteOptions = [],
     weekOffset = $bindable(0),
     podium = null,
@@ -34,12 +32,10 @@
     playerName,
     bracket, // snippet: the bracket card
     roster, // snippet: the roster card
+    participants = null, // snippet: 管理选手 / 管理小组 (admins; null when shown above the tabs)
     onregister,
     onunregister,
     onbatch,
-    onautoseed,
-    onrandomseed,
-    onmoveseed,
     onreload,
     onexportjson,
     onexportwiki,
@@ -53,10 +49,8 @@
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="lg:col-span-2 space-y-6">
       <RegistrationCard {tournament} {isAdmin} {isRegistered} {unregisteredPlayers} {onregister} {onunregister} {onbatch} />
-      {#if isAdmin && playerCount >= 2}
-        {#await loadSeeding() then m}
-          <m.default {tournament} {seedOrder} {playerName} onauto={onautoseed} onrandom={onrandomseed} onmove={onmoveseed} />
-        {/await}
+      {#if isAdmin && playerCount >= 1 && participants}
+        {@render participants()}
       {/if}
     </div>
     <div class="space-y-6">

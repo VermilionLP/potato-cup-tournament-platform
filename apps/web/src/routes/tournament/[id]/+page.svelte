@@ -48,6 +48,7 @@
   import { registrationActions } from "#lib/event-registration.js";
   import { stageActions } from "#lib/event-stage.js";
   import { draftStartMessage, usesGroupDraft } from "#lib/group-draft.js";
+  import { assignedGroupsMessage } from "#lib/group-assign.js";
   import { channelOptions, liveElsewhere, savedChannel, savedStreamMode, saveChannel, withChannel } from "#lib/live-channels.js";
 
   const loadAdminDialogs = lazy(async () => {
@@ -74,7 +75,7 @@
   const loadLiveTab = lazy(() => import("#lib/components/tournament/EventLiveTab.svelte"));
   const loadBracketShare = lazy(() => import("#lib/components/tournament/BracketShareDialog.svelte"));
   // 选人仪式 (group draft): only events that form their groups by it.
-  const loadGroupDraft = lazy(() => import("#lib/components/tournament/GroupDraftCard.svelte"));
+  const loadParticipants = lazy(() => import("#lib/components/tournament/ParticipantsCard.svelte"));
 
   let tid = $derived(page.params.id);
   let isAdmin = $derived(!!userState.adminToken);
@@ -121,7 +122,7 @@
       isTwoStage
         ? { groupSize: tournament?.swiss_group_size, perGroup: tournament?.advance_per_group, playoffFormat: tournament?.playoff_format, groupDraft }
         : null,
-    ) || (tournament?.status === "registration" ? draftStartMessage(tournament) : null),
+    ) || (tournament?.status === "registration" ? draftStartMessage(tournament) : null) || assignedGroupsMessage(tournament),
   );
 
   // Time vote: suggested times (moved by "顺延一周") merged with the votes cast.
@@ -192,7 +193,7 @@
   onMount(load);
 
   // Registration and seeds (#lib/event-registration.js).
-  const { doRegister, doBatchRegister, doUnregister, autoSeed, randomizeSeed, moveSeed } = registrationActions({
+  const { doRegister, doBatchRegister, doUnregister, autoSeed, randomizeSeed, reorderSeeds } = registrationActions({
     tid: () => tid,
     tournament: () => data.tournament,
     setTournament: (t) => (data.tournament = t),
@@ -306,9 +307,24 @@
     <p class="py-12 text-center text-xs text-muted-foreground">正在加载…</p>
   {/snippet}
 
-  {#snippet draftCard()}
-    {#await loadGroupDraft() then { default: GroupDraftCard }}
-      <GroupDraftCard {tournament} {tid} {isAdmin} playerId={userState.id} {needsIdentity} onreload={load} />
+  <!-- 管理选手 / 管理小组 (admins before the start; the 选人仪式 for everyone). -->
+  {#snippet participants()}
+    {#await loadParticipants() then { default: ParticipantsCard }}
+      <ParticipantsCard
+        {tournament}
+        {tid}
+        {isAdmin}
+        playerId={userState.id}
+        {needsIdentity}
+        seedOrder={data.seedOrder}
+        {playerName}
+        onauto={autoSeed}
+        onrandom={randomizeSeed}
+        onreorder={reorderSeeds}
+        onedit={(p) => playerEditor?.edit(p)}
+        onremove={doUnregister}
+        onreload={load}
+      />
     {:catch e}
       {@render loadFailed(e)}
     {/await}
@@ -397,7 +413,7 @@
 
     <!-- 选人仪式 during registration: the groups being picked. -->
     {#if groupDraft && tournament.status === "registration"}
-      {@render draftCard()}
+      {@render participants()}
     {/if}
 
     <!-- Phones: the status chip in the header says the stage. -->
@@ -420,7 +436,7 @@
         {isAdmin}
         {isRegistered}
         unregisteredPlayers={data.unregisteredPlayers}
-        seedOrder={data.seedOrder}
+        participants={groupDraft ? null : participants}
         {voteOptions}
         bind:weekOffset={voteWeekOffset}
         {podium}
@@ -436,9 +452,6 @@
         onregister={doRegister}
         onunregister={doUnregister}
         onbatch={doBatchRegister}
-        onautoseed={autoSeed}
-        onrandomseed={randomizeSeed}
-        onmoveseed={moveSeed}
         onreload={load}
         onexportjson={downloadJson}
         onexportwiki={() => wikiDialog?.start()}
@@ -464,7 +477,7 @@
       <EventPoolTab bind:tournament={data.tournament} {tid} {isAdmin} template={data.bpTemplate} templates={data.vehicleTemplates} {banpickEnabled} spaded={data.bpSpaded} statshark={data.statshark} onspaded={() => (data.spadedRev += 1)} />
     {:else if activeTab === "players"}
       {#if groupDraft && tournament.status !== "registration" && tournament.group_draft}
-        <div class="mb-4">{@render draftCard()}</div>
+        <div class="mb-4">{@render participants()}</div>
       {/if}
       {@render roster()}
     {:else if activeTab === "live"}

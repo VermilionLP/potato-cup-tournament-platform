@@ -16,6 +16,9 @@ way, kept in one place so they cannot drift apart:
   seeds captain the groups and pick the other players in turn (A → D → C →
   B for four groups, every round); whose turn it is (`draftTurn`), a pick
   or undo (`draftAct`) and the resulting groups (`draftGroups`).
+- `group-assign.js` — groups of other two-stage events: snake order by seed
+  (`snakeGroups`), or placed by hand in 「管理小组」 with the players nobody
+  placed added to the smallest group (`resolveGroups`).
 - `ladder-weight.js` — how much an event's games move ladder MMR, by event
   kind (major events more than weekly cups); the server's ladder and the
   site's MMR preview both use it.

@@ -14,18 +14,23 @@ import { assignGroups, groupCountFor } from '../../lib/group-stage.js';
 import { GROUP_BRACKETS, groupBracketRows } from '../../lib/group-brackets.js';
 import { inTransaction } from '../../lib/transaction.js';
 import { draftAssignment, draftComplete, draftPrune } from '@potato-cup/shared/group-draft.js';
+import { resolveGroups } from '@potato-cup/shared/group-assign.js';
 import { buildRounds, insertDoubleElimRows, insertSwissRound, loadSeededPlayers, saveGroups } from './rows.js';
 
 // Matches of the group stage of a two-stage event (Swiss or group brackets);
 // everything else is the playoff.
 const GROUP_STAGE_BRACKETS = [SWISS_BRACKET, ...GROUP_BRACKETS];
 
-// The groups of a two-stage event: dealt in snake order by seed, or, with
+// The groups of a two-stage event: dealt in snake order by seed, or as an
+// admin placed them in 「管理小组」 (`group_assignment`), or, with
 // 选人仪式 (`group_draft_enabled`), as the seeds picked them. Until the draft
 // covers every player there is no group stage yet: returns null after
 // clearing the matches and any old groups.
 async function groupsOf(client, tournamentId, t, players, groupCount) {
-  if (!t.group_draft_enabled) return { groups: assignGroups(players, groupCount), groupCount };
+  if (!t.group_draft_enabled) {
+    // Snake order by seed, or the groups an admin placed by hand (「管理小组」).
+    return { groups: resolveGroups(players.map((p) => p.id), groupCount, t.group_assignment), groupCount };
+  }
   const ids = players.map((p) => p.id);
   if (draftComplete(t.group_draft, ids)) {
     return { groups: draftAssignment(draftPrune(t.group_draft, ids)), groupCount: t.group_draft.captains.length };
@@ -89,7 +94,7 @@ export function matchGeneration(db, { getByTournament }) {
       const players = await loadSeededPlayers(client, tournamentId);
       if (players.length < 2) throw new Error('瑞士轮至少需要 2 名选手');
       const tRes = await client.query(
-        'SELECT playoff_format, swiss_group_size, swiss_rounds, group_draft_enabled, group_draft FROM axsuck.tournaments WHERE id = $1',
+        'SELECT playoff_format, swiss_group_size, swiss_rounds, group_draft_enabled, group_draft, group_assignment FROM axsuck.tournaments WHERE id = $1',
         [tournamentId],
       );
       const t = tRes.rows[0] || {};
@@ -163,7 +168,7 @@ export function matchGeneration(db, { getByTournament }) {
     await inTransaction(db, async (client) => {
       const players = await loadSeededPlayers(client, tournamentId);
       const tRes = await client.query(
-        'SELECT format, swiss_group_size, advance_per_group, group_draft_enabled, group_draft FROM axsuck.tournaments WHERE id = $1',
+        'SELECT format, swiss_group_size, advance_per_group, group_draft_enabled, group_draft, group_assignment FROM axsuck.tournaments WHERE id = $1',
         [tournamentId],
       );
       const t = tRes.rows[0] || {};

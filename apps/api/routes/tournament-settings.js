@@ -7,6 +7,7 @@ import { TournamentRepo } from '../repositories/tournament-repo.js';
 import { MatchRepo } from '../repositories/match-repo.js';
 import { LadderRepo } from '../repositories/ladder-repo.js';
 import { draftStartProblem } from '../repositories/group-draft-repo.js';
+import { assignedStartProblem, seededIds } from '../repositories/group-assign-repo.js';
 import { requireAdmin } from '../lib/admin.js';
 import { normalizeLadderLimit } from '../lib/ladder-limit.js';
 import { inTransaction } from '../lib/transaction.js';
@@ -246,6 +247,11 @@ export default async function tournamentSettingsRoutes(fastify) {
       if (draftProblem) throw fastify.httpErrors.badRequest(draftProblem);
       await matches.generateBracket(req.params.id);
     }
+    // Groups placed by hand (「管理小组」): uneven groups must still be playable.
+    if (status === 'in_progress' && (t.status === 'registration' || t.status === 'voting') && t.group_assignment) {
+      const groupsProblem = assignedStartProblem(t, await seededIds(fastify.db, req.params.id));
+      if (groupsProblem) throw fastify.httpErrors.badRequest(groupsProblem);
+    }
 
     await inTransaction(fastify.db, async (client) => {
       if (status === 'registration' || status === 'voting') {
@@ -314,6 +320,8 @@ export default async function tournamentSettingsRoutes(fastify) {
     // are removed just leave their group).
     const draftProblem = draftStartProblem(t, [...registered].filter((id) => !remove.includes(id)));
     if (draftProblem) throw fastify.httpErrors.badRequest(remove.length ? `移出 ${remove.length} 人后：${draftProblem}` : draftProblem);
+    const groupsProblem = assignedStartProblem(t, (await seededIds(fastify.db, req.params.id)).filter((id) => !remove.includes(id)));
+    if (groupsProblem) throw fastify.httpErrors.badRequest(remove.length ? `移出 ${remove.length} 人后：${groupsProblem}` : groupsProblem);
 
     for (const id of remove) await repo.removePlayer(req.params.id, id);
     if (remove.length && t.seed_mode !== 'manual') await ladderRepo.autoSeeds(req.params.id);
