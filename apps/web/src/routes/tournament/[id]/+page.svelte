@@ -407,8 +407,8 @@
       onreload={load}
     />
 
-    <!-- Phones: the status chip in the header says the stage. -->
-    <div class="hidden sm:block"><PhaseStepper {tournament} /></div>
+    <!-- Where the event is: the current step, and every step in its menu. -->
+    <PhaseStepper {tournament} />
 
     <EventTabBar
       {tabs}
