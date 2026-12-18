@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { visibleRows } from "../src/lib/expand-row.js";
+import { visibleRows } from "../src/lib/ranking/expand-row.js";
 
 test("long boards show the first rows, the open row, or everything while searching", () => {
   const rows = Array.from({ length: 100 }, (_, i) => ({ id: `p${i}` }));

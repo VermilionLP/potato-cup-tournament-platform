@@ -7,10 +7,10 @@
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { TAG_BASE, TAG_TONE } from "#lib/tags.js";
-  import { POOL_TAG, TIER_TAG, tierTagText, vehiclePoolLabel } from "#lib/tournament.js";
-  import PageHeader from "#lib/components/PageHeader.svelte";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
-  import Flag from "#lib/components/Flag.svelte";
+  import { POOL_TAG, TIER_TAG, tierTagText, vehiclePoolLabel } from "#lib/event/tournament.js";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
   import LeaderBoard from "#lib/components/stats/LeaderBoard.svelte";
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
   import { FilterBar, FilterGroup } from "#lib/components/ui/filter-group/index.js";

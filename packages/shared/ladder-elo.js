@@ -1,7 +1,7 @@
 // The Elo rule of the ladder: starting MMR, K by games played, the expected
 // score, and how much a game against a player still in placement counts.
 // Used by the server's ladder (apps/api/lib/ladder.js) and the site's MMR
-// preview (apps/web/src/lib/ladder-sim.js), so both agree.
+// preview (apps/web/src/lib/ranking/ladder-sim.js), so both agree.
 
 export const BASE_MMR = 3000;
 // Games before a player is placed (定级).

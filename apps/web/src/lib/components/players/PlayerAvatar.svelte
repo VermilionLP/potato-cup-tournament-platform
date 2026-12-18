@@ -1,7 +1,7 @@
 <script>
   // Round avatar with a player's initials: neutral grey (colour carries no
   // meaning here), brand-tinted for the signed-in player.
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
 
   let { player, size = "w-8 h-8" } = $props();
 </script>

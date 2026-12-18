@@ -3,7 +3,7 @@
   // I / II / III mark (static/sc2-icons/league), from an event player's
   // ladder_tier. The mark is drawn white so its green / red do not read as
   // a win or a loss. `size` is the height in px.
-  import { leagueIcon, tierIcon } from "#lib/sc2-icons.js";
+  import { leagueIcon, tierIcon } from "#lib/ranking/sc2-icons.js";
 
   let { tier = null, size = 24 } = $props();
   let icon = $derived(leagueIcon(tier?.group));

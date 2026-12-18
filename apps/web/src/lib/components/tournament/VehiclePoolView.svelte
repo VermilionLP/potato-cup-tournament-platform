@@ -1,15 +1,15 @@
 <script>
-  import GlyphText from "#lib/components/GlyphText.svelte";
+  import GlyphText from "#lib/components/common/GlyphText.svelte";
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
   // The event's vehicle pool as War Thunder tech-tree cards: one row per
   // Ban / Pick group (with its nation's flag), each vehicle with its wiki
   // slot picture, name and BR, linking to its wiki page. Pictures come
   // through the server's cache, the wiki itself as a fallback
-  // (#lib/wt-units.js).
+  // (#lib/vehicles/wt-units.js).
   import { onMount } from "svelte";
-  import { rulesSummary } from "#lib/banpick.js";
-  import { modesLabel } from "#lib/vehicle-pools.js";
-  import { loadUnitIndex, nationFlag, poolGroups, slotImage, slotImageDirect, wikiPage } from "#lib/wt-units.js";
+  import { rulesSummary } from "#lib/vehicles/banpick.js";
+  import { modesLabel } from "#lib/vehicles/vehicle-pools.js";
+  import { loadUnitIndex, nationFlag, poolGroups, slotImage, slotImageDirect, wikiPage } from "#lib/vehicles/wt-units.js";
 
   let { template = null, banpickEnabled = true } = $props();
 

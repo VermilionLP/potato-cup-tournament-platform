@@ -3,12 +3,12 @@
   // per page (2 × 4; pages turn every 10 s on big fields). Each card: both
   // players with flag, seed, MMR and league, the ladder win chance as a
   // gold / purple bar, and how much MMR each side would win or lose
-  // (#lib/ladder-sim.js, the server's Elo rule). The closest unplayed match
+  // (#lib/ranking/ladder-sim.js, the server's Elo rule). The closest unplayed match
   // is marked FEATURED.
   import { fade } from "svelte/transition";
-  import { simulateMatch } from "#lib/ladder-sim.js";
-  import { eventTagsEnglish, startClock } from "#lib/overlay.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import { simulateMatch } from "#lib/ranking/ladder-sim.js";
+  import { eventTagsEnglish, startClock } from "#lib/overlay/overlay.js";
+  import Flag from "#lib/components/common/Flag.svelte";
   import OverlayTopBar from "./OverlayTopBar.svelte";
   import LeagueBadge from "./LeagueBadge.svelte";
 

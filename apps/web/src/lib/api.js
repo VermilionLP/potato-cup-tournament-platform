@@ -1,4 +1,4 @@
-import { readPlayerKeys } from './player-key.js';
+import { readPlayerKeys } from './player/player-key.js';
 
 const BASE = '/api';
 
@@ -113,7 +113,7 @@ export const API = {
   // Tournaments
   listTournaments: () => request('/tournaments'),
   getTournament: (id) => request(`/tournaments/${enc(id)}`),
-  // Live delta after match changes (#lib/live-sync.js): changed matches since `since` (a synced_at)
+  // Live delta after match changes (#lib/live/live-sync.js): changed matches since `since` (a synced_at)
   getTournamentLive: (id, since) => request(`/tournaments/${enc(id)}/live?since=${enc(since)}`),
   createTournament: (data) => request('/tournaments', { method: 'POST', body: JSON.stringify(data) }),
   deleteTournament: (id) => request(`/tournaments/${enc(id)}`, { method: 'DELETE' }),
@@ -129,7 +129,7 @@ export const API = {
   randomizeSeeds: (id, opts = {}) => request(`/tournaments/${enc(id)}/seeds/randomize`, { method: 'POST', body: JSON.stringify(opts) }),
   generateBracket: (id) => request(`/tournaments/${enc(id)}/bracket`, { method: 'POST' }),
   getBracket: (id) => request(`/tournaments/${enc(id)}/bracket`),
-  // Live state is per channel (#lib/live-channels.js); channel 1 by default.
+  // Live state is per channel (#lib/live/live-channels.js); channel 1 by default.
   setActiveMatch: (id, active_match_id, channel = 1) => request(`/tournaments/${enc(id)}/active-match`, { method: 'POST', body: JSON.stringify({ active_match_id, channel }) }),
   // overlay_stage ("wb:2", "sw:3"...) is left unchanged when omitted.
   // body: { seconds } from now, { end } (ISO time) or { clear: true }.

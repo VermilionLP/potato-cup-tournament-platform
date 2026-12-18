@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { eventGuide, formatText } from "../src/lib/event-guide.js";
+import { eventGuide, formatText } from "../src/lib/event/event-guide.js";
 
 const base = { id: "e1", status: "registration", format: "single_elim", game_mode: "rb", vehicle_pool: "standard", player_capacity: 32 };
 const ids = (g) => g.steps.map((s) => s.id);

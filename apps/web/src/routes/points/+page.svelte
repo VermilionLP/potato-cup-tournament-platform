@@ -5,16 +5,16 @@
   // the points players earned in finished events with a points table. The
   // board is PointsBoard; admins also get SeasonAdmin (loaded on demand).
   import { FilterBar, FilterGroup } from "#lib/components/ui/filter-group/index.js";
-  import PageHeader from "#lib/components/PageHeader.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import RankingTabs from "#lib/components/rankings/RankingTabs.svelte";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { page } from "$app/state";
   import { replaceState } from "$app/navigation";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
-  import { VEHICLE_POOLS } from "#lib/tournament.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { VEHICLE_POOLS } from "#lib/event/tournament.js";
   import { lazy } from "#lib/lazy.js";
   import PointsBoard from "#lib/components/points/PointsBoard.svelte";
   import { Input } from "#lib/components/ui/input/index.js";

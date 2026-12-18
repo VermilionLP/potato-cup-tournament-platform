@@ -4,12 +4,12 @@
   // The step list (a sidebar on wide screens) shows what each step is set
   // to, and 创建赛事 works from any step (a problem jumps to its step), so a
   // copied event only needs its name and time checked. Form logic is in
-  // #lib/create-event.js. Call start() to open it with a fresh form; the
+  // #lib/event/create-event.js. Call start() to open it with a fresh form; the
   // quick picks / "更多" fill it from an earlier event (next number, next
   // week's time).
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { copyableEvents, createEventBody, createSteps, firstProblem, formFromEvent, newEventForm, stepError, stepSummary } from "#lib/create-event.js";
+  import { copyableEvents, createEventBody, createSteps, firstProblem, formFromEvent, newEventForm, stepError, stepSummary } from "#lib/event/create-event.js";
   import { formatScheduled } from "#lib/datetime.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";

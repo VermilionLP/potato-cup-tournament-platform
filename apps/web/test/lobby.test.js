@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createEventBody, createSteps, eventIdFromName, firstProblem, groupPreview, newEventForm, stepError, stepSummary } from "../src/lib/create-event.js";
-import { actionLabel, countdownLabel, displayCapacity, relativeDay, statusLabel, statusStyle, statusTone } from "../src/lib/lobby.js";
+import { createEventBody, createSteps, eventIdFromName, firstProblem, groupPreview, newEventForm, stepError, stepSummary } from "../src/lib/event/create-event.js";
+import { actionLabel, countdownLabel, displayCapacity, relativeDay, statusLabel, statusStyle, statusTone } from "../src/lib/event/lobby.js";
 
 test("relativeDay counts calendar days both ways", () => {
   const now = new Date(2026, 9, 28, 15, 0);
@@ -123,7 +123,7 @@ test("wizard step summaries and the first problem", () => {
 });
 
 test("featured event: being played, else the next sign-up, else voting", async () => {
-  const { featuredEvent } = await import("../src/lib/lobby.js");
+  const { featuredEvent } = await import("../src/lib/event/lobby.js");
   const reg = (id, time) => ({ id, status: "registration", scheduled_time: time });
   assert.equal(featuredEvent([]), null);
   assert.equal(featuredEvent([{ id: "v", status: "voting" }, reg("late", "2026-12-01 20:00"), reg("soon", "2026-11-10 20:00"), reg("none", null)]).id, "soon");
@@ -132,7 +132,7 @@ test("featured event: being played, else the next sign-up, else voting", async (
 });
 
 test("the visitor's own events come first in the lobby", async () => {
-  const { featuredEvent } = await import("../src/lib/lobby.js");
+  const { featuredEvent } = await import("../src/lib/event/lobby.js");
   const list = [
     { id: "live", status: "in_progress" },
     { id: "mine", status: "registration", scheduled_time: "2026-11-20T20:00" },

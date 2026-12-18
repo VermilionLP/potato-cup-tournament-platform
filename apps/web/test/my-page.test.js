@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { myActiveEvents, openToJoin, myRecentEvents } from "../src/lib/my-page.js";
+import { myActiveEvents, openToJoin, myRecentEvents } from "../src/lib/player/my-page.js";
 
 const ev = (id, status, scheduled_time = "", extra = {}) => ({ id, status, scheduled_time, ...extra });
 

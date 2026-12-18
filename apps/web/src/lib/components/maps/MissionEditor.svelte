@@ -9,7 +9,7 @@
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { ENVIRONMENTS, WEATHERS, fileSize, imageDataUrl, menuOptions, missionFile, timeLabel, weatherLabel } from "#lib/missions.js";
+  import { ENVIRONMENTS, WEATHERS, fileSize, imageDataUrl, menuOptions, missionFile, timeLabel, weatherLabel } from "#lib/vehicles/missions.js";
   import MissionThumb from "./MissionThumb.svelte";
   import ImageIcon from "@lucide/svelte/icons/image";
   import { missionProblems, parseUnitList } from "@potato-cup/shared/mission-blk.js";

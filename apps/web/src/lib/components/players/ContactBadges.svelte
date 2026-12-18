@@ -1,8 +1,8 @@
 <script>
   // A player's QQ / Discord contact as badges. The server sends contacts
   // to signed-in players and admins only; guests see a hint instead.
-  import { parseContact } from "#lib/contact.js";
-  import { userState } from "#lib/user.svelte.js";
+  import { parseContact } from "#lib/player/contact.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
 
   let { tags, compact = false, empty = "—" } = $props();

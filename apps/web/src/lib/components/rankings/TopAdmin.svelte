@@ -8,11 +8,11 @@
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { toInstant } from "#lib/datetime.js";
-  import { TOP_SIZE, beijingValue, dayText, isLocked, move, revealDate } from "#lib/season-top.js";
+  import { TOP_SIZE, beijingValue, dayText, isLocked, move, revealDate } from "#lib/ranking/season-top.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import DateTimePicker from "#lib/components/DateTimePicker.svelte";
-  import Flag from "#lib/components/Flag.svelte";
+  import DateTimePicker from "#lib/components/common/DateTimePicker.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
   import ShieldIcon from "@lucide/svelte/icons/shield";
   import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
   import ArrowDownIcon from "@lucide/svelte/icons/arrow-down";

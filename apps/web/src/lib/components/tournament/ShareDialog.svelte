@@ -1,19 +1,19 @@
 <script>
   // "分享到 Discord": a ready-to-paste post about the event; for a finished
-  // event also a results image (#lib/result-image.js) to save or copy (time as Discord
+  // event also a results image (#lib/images/result-image.js) to save or copy (time as Discord
   // dynamic timestamps, mode and vehicle type, format, check-in, prizes and
   // points; or the podium once finished), editable, split into messages under
-  // Discord's 2000-character limit (#lib/discord-share.js). start() opens it.
+  // Discord's 2000-character limit (#lib/notify/discord-share.js). start() opens it.
   import { toast } from "svelte-sonner";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { DISCORD_LIMIT, shareMessage, splitForDiscord, useTranslator } from "#lib/discord-share.js";
+  import { DISCORD_LIMIT, shareMessage, splitForDiscord, useTranslator } from "#lib/notify/discord-share.js";
   import { formatInZone } from "#lib/datetime.js";
   import { i18n, loadTranslator } from "#lib/i18n/locale.svelte.js";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import ImageIcon from "@lucide/svelte/icons/image";
   import DownloadIcon from "@lucide/svelte/icons/download";
-  import { drawResultImage, resultRows, topVehicle } from "#lib/result-image.js";
+  import { drawResultImage, resultRows, topVehicle } from "#lib/images/result-image.js";
 
   // Results image (finished events): drawn on a canvas when the results are shown.
   let imageUrl = $state("");

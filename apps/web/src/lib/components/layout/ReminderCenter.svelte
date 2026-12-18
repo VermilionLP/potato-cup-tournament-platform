@@ -3,9 +3,9 @@
   // with its state in plain words:
   //   calendar       a subscription feed (the player's own events, or all)
   //                  whose alarms ring on the phone / computer itself;
-  //   notifications  browser push (#lib/push.js), with a test button;
+  //   notifications  browser push (#lib/notify/push.js), with a test button;
   //   on this site   the banner, tab-title blink and sound while a page is
-  //                  open (#lib/reminders.svelte.js);
+  //                  open (#lib/notify/reminders.svelte.js);
   //   QQ             the bots in the Potato Cup QQ group: notices @ the QQ
   //                  number in the profile; binding (a code sent to the
   //                  official bot) lets the player ask it for their schedule.
@@ -13,12 +13,12 @@
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import { userState } from "#lib/user.svelte.js";
-  import { reminders } from "#lib/reminders.svelte.js";
-  import { calendarUrl, webcalUrl } from "#lib/reminders.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { reminders } from "#lib/notify/reminders.svelte.js";
+  import { calendarUrl, webcalUrl } from "#lib/notify/reminders.js";
   import { copyText, selectText } from "#lib/clipboard.js";
   import { API } from "#lib/api.js";
-  import { disablePush, enablePush, pushIsEnabled, pushStatus, sendTestPush } from "#lib/push.js";
+  import { disablePush, enablePush, pushIsEnabled, pushStatus, sendTestPush } from "#lib/notify/push.js";
   import BellIcon from "@lucide/svelte/icons/bell";
   import BellRingIcon from "@lucide/svelte/icons/bell-ring";
   import CalendarPlusIcon from "@lucide/svelte/icons/calendar-plus";

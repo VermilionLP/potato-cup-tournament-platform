@@ -1,9 +1,9 @@
 <script>
   // Nationality picker: the flag next to a select of countries / regions
-  // (common ones first; #lib/flag-options.js). Used by the sign-in and the
+  // (common ones first; #lib/player/flag-options.js). Used by the sign-in and the
   // profile dialog.
-  import Flag from "#lib/components/Flag.svelte";
-  import { flagOptions } from "#lib/flag-options.js";
+  import Flag from "#lib/components/common/Flag.svelte";
+  import { flagOptions } from "#lib/player/flag-options.js";
   import { i18n } from "#lib/i18n/locale.svelte.js";
 
   let { value = $bindable(""), id = "flag-select", invalid = false } = $props();

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { effectiveLog, groupVehicles, initialBanPick, localAct, logText, logWho, mayAct, newerRecord, normalizeRules } from "../src/lib/banpick.js";
+import { effectiveLog, groupVehicles, initialBanPick, localAct, logText, logWho, mayAct, newerRecord, normalizeRules } from "../src/lib/vehicles/banpick.js";
 import * as server from "@potato-cup/shared/banpick.js";
 
 const vehicles = [

@@ -5,7 +5,7 @@
   // Every scene uses the cyan overlay style, in English, with the shared
   // top bar (OverlayTopBar).
   // The scene comes from ?scene=, else the game state the auto-scene script
-  // reports (a battle → ingame, its end → hybrid; #lib/game-scene.js), else
+  // reports (a battle → ingame, its end → hybrid; #lib/live/game-scene.js), else
   // the dashboard's choice, else the live match (its Ban / Pick until the
   // result is confirmed and 20 s of the locked-in reveal, then ingame — or,
   // with the script running, the versus card until the battle starts).
@@ -17,22 +17,22 @@
   // every scene but the HUD (big in the last 10 s); when it runs out the
   // overlay shows the HUD until the console picks a scene again.
   // Scenes live in #lib/components/overlay, layout maths in
-  // #lib/overlay-layout.js.
+  // #lib/overlay/overlay-layout.js.
   import { onMount, setContext, untrack } from "svelte";
   import { page } from "$app/state";
   import { API } from "#lib/api.js";
-  import { buildMatchOrder } from "#lib/bracket.js";
-  import { GROUP_STAGE_BRACKETS, matchStageLabels, overlayStages, pickStage, playersStillIn } from "#lib/overlay.js";
-  import { isBye, isDecided, isPlayable, playerLookup } from "#lib/overlay-layout.js";
-  import { countdownState, formatCountdown, liveElsewhere, parseChannel, withChannel } from "#lib/live-channels.js";
+  import { buildMatchOrder } from "#lib/bracket/bracket.js";
+  import { GROUP_STAGE_BRACKETS, matchStageLabels, overlayStages, pickStage, playersStillIn } from "#lib/overlay/overlay.js";
+  import { isBye, isDecided, isPlayable, playerLookup } from "#lib/overlay/overlay-layout.js";
+  import { countdownState, formatCountdown, liveElsewhere, parseChannel, withChannel } from "#lib/live/live-channels.js";
   import IntroScene from "#lib/components/overlay/IntroScene.svelte";
   import IngameScene from "#lib/components/overlay/IngameScene.svelte";
   import HybridScene from "#lib/components/overlay/HybridScene.svelte";
   import BanPickScene from "#lib/components/overlay/BanPickScene.svelte";
   import SceneStinger, { STINGER_COVER_MS } from "#lib/components/overlay/SceneStinger.svelte";
   import MatchupScene from "#lib/components/overlay/MatchupScene.svelte";
-  import { liveSync } from "#lib/live-sync.js";
-  import { gameStatus, overlayScene } from "#lib/game-scene.js";
+  import { liveSync } from "#lib/live/live-sync.js";
+  import { gameStatus, overlayScene } from "#lib/live/game-scene.js";
 
   let tid = $derived(page.params.id);
   let sceneParam = $derived(page.url.searchParams.get("scene") || "auto"); // auto, intro, ingame, versus (intermission), hybrid, banpick
@@ -225,7 +225,7 @@
   $effect(() => {
     if (!tid) return;
     load();
-    // Short delays so the stream scene follows quickly (#lib/live-sync.js).
+    // Short delays so the stream scene follows quickly (#lib/live/live-sync.js).
     return liveSync(tid, {
       current: () => untrack(() => event),
       apply: (next) => (event = next),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PLAYER_KEYS, readPlayerKeys } from "../src/lib/player-key.js";
+import { PLAYER_KEYS, readPlayerKeys } from "../src/lib/player/player-key.js";
 
 test("device keys are read per player ID and survive bad storage", () => {
   const store = new Map();

@@ -1,6 +1,6 @@
 <script>
   // One finished event in the lobby's history list.
-  import { beijingTitle, eventDate, relativeDay, startTimeLabel } from "#lib/lobby.js";
+  import { beijingTitle, eventDate, relativeDay, startTimeLabel } from "#lib/event/lobby.js";
   import { Tag } from "#lib/components/ui/tag/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import EventTags from "./EventTags.svelte";

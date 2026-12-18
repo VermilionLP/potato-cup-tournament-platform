@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { groupBracketProblem as serverProblem } from '../lib/group-brackets.js';
-import { groupBracketProblem as siteProblem } from '../../web/src/lib/tournament.js';
+import { groupBracketProblem as siteProblem } from '../../web/src/lib/event/tournament.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 

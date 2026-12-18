@@ -5,7 +5,7 @@ import {
   contactIsEmpty,
   parseContact,
   splitContactInput,
-} from "../src/lib/contact.js";
+} from "../src/lib/player/contact.js";
 
 test("parseContact reads the QQ/Discord keys", () => {
   const contact = parseContact('{"qq":"12345","discord":"someone#1"}');
@@ -82,7 +82,7 @@ test("splitContactInput honours an explicit @ for Discord names", () => {
 });
 
 test("contact checks match the server rules", async () => {
-  const { contactInputProblem, requiredContactProblem, contactProblem } = await import("../src/lib/contact.js");
+  const { contactInputProblem, requiredContactProblem, contactProblem } = await import("../src/lib/player/contact.js");
   assert.equal(contactInputProblem("12345678"), "");
   assert.equal(contactInputProblem("@vermilion"), "");
   assert.match(contactInputProblem(""), /至少一个/);

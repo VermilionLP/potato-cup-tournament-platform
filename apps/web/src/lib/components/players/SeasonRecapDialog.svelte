@@ -1,11 +1,11 @@
 <script>
-  // A player's season recap image (#lib/season-recap-image.js from GET
+  // A player's season recap image (#lib/images/season-recap-image.js from GET
   // /players/:id/season-recap), drawn when the dialog opens, to save or copy.
   import { toast } from "svelte-sonner";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { API } from "#lib/api.js";
-  import { drawSeasonRecap } from "#lib/season-recap-image.js";
+  import { drawSeasonRecap } from "#lib/images/season-recap-image.js";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import DownloadIcon from "@lucide/svelte/icons/download";
 

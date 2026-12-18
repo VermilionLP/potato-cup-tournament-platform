@@ -5,7 +5,7 @@
   // side's score lights up for 3 s.
   import { fade, fly } from "svelte/transition";
   import { untrack } from "svelte";
-  import { matchStageLabels } from "#lib/overlay.js";
+  import { matchStageLabels } from "#lib/overlay/overlay.js";
 
   let { tournament, tickerRounds = [], activeMatch = null, matches = [], who } = $props();
 

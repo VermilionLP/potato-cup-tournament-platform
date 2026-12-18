@@ -3,7 +3,7 @@
   // status and tags; then when, how many players and the action. On phones
   // the second half is one line.
   import { Tag } from "#lib/components/ui/tag/index.js";
-  import { actionLabel, beijingTitle, countdownLabel, startTimeLabel, statusLabel, statusTone } from "#lib/lobby.js";
+  import { actionLabel, beijingTitle, countdownLabel, startTimeLabel, statusLabel, statusTone } from "#lib/event/lobby.js";
   import EventTags from "./EventTags.svelte";
   import EventMark from "./EventMark.svelte";
   import ClockIcon from "@lucide/svelte/icons/clock";

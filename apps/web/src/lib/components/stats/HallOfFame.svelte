@@ -10,9 +10,9 @@
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { POOL_TAG, TIER_TAG, VEHICLE_POOLS, tierTagText, vehiclePoolLabel } from "#lib/tournament.js";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
-  import Flag from "#lib/components/Flag.svelte";
+  import { POOL_TAG, TIER_TAG, VEHICLE_POOLS, tierTagText, vehiclePoolLabel } from "#lib/event/tournament.js";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
   import LeaderBoard from "./LeaderBoard.svelte";
   import TrophyIcon from "@lucide/svelte/icons/trophy";
   import MedalIcon from "@lucide/svelte/icons/medal";

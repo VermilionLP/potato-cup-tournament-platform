@@ -5,8 +5,8 @@
   import { page } from "$app/state";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
+  import { userState } from "#lib/player/user.svelte.js";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Tag } from "#lib/components/ui/tag/index.js";
@@ -15,8 +15,8 @@
   import MissionThumb from "#lib/components/maps/MissionThumb.svelte";
   import { levelName } from "@potato-cup/shared/mission-blk.js";
   import MapPinIcon from "@lucide/svelte/icons/map-pin";
-  import { copyText, fileSize, missionFacts, missionFile, missionLink, modeLabels, vehicleLists } from "#lib/missions.js";
-  import { eventStatusLabel } from "#lib/event-view.js";
+  import { copyText, fileSize, missionFacts, missionFile, missionLink, modeLabels, vehicleLists } from "#lib/vehicles/missions.js";
+  import { eventStatusLabel } from "#lib/event/event-view.js";
   import MapIcon from "@lucide/svelte/icons/map";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import DownloadIcon from "@lucide/svelte/icons/download";

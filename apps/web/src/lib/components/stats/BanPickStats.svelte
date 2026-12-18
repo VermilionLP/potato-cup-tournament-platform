@@ -3,14 +3,14 @@
   // at a time, every group (bans, ban rate, drawn, played), every played
   // vehicle with its share, and every player who bans with their favourite
   // bans. Undone steps are not counted.
-  import GlyphText from "#lib/components/GlyphText.svelte";
+  import GlyphText from "#lib/components/common/GlyphText.svelte";
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
-  import ShowMoreRows from "#lib/components/ShowMoreRows.svelte";
-  import { PAGE_SIZE } from "#lib/expand-row.js";
+  import ShowMoreRows from "#lib/components/common/ShowMoreRows.svelte";
+  import { PAGE_SIZE } from "#lib/ranking/expand-row.js";
   import { Chip } from "#lib/components/ui/chip/index.js";
   import { TAG_BASE, TAG_TONE } from "#lib/tags.js";
   import { API } from "#lib/api.js";
-  import { vehiclePoolLabel } from "#lib/tournament.js";
+  import { vehiclePoolLabel } from "#lib/event/tournament.js";
   import BanIcon from "@lucide/svelte/icons/ban";
   import CarIcon from "@lucide/svelte/icons/car-front";
   import UserXIcon from "@lucide/svelte/icons/user-x";

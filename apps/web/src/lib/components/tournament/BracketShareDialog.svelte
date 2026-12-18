@@ -4,12 +4,12 @@
   // grand final, losers band under it), the Swiss standings and rounds, or
   // every group of the group stage; with a preview and download / copy /
   // share. Layout in
-  // #lib/bracket-image.js, painting in #lib/bracket-image-draw.js.
+  // #lib/bracket/bracket-image.js, painting in #lib/bracket/bracket-image-draw.js.
   import { toast } from "svelte-sonner";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { bracketImageLayout } from "#lib/bracket-image.js";
-  import { drawBracketImage } from "#lib/bracket-image-draw.js";
+  import { bracketImageLayout } from "#lib/bracket/bracket-image.js";
+  import { drawBracketImage } from "#lib/bracket/bracket-image-draw.js";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import Share2Icon from "@lucide/svelte/icons/share-2";

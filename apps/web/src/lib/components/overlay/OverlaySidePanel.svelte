@@ -4,7 +4,7 @@
   // layout "bottom": a strip under a wide bracket tree (HybridScene), the
   // same cards side by side and the results in two columns.
   import { fade } from "svelte/transition";
-  import Flag from "#lib/components/Flag.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
 
   let {
     layout = "side",

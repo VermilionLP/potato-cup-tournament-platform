@@ -11,10 +11,10 @@
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
-  import { MAX_GROUP_COUNT, assignedGroupsMessage, deleteGroup, groupsView, snakeAssignment } from "#lib/group-assign.js";
+  import { MAX_GROUP_COUNT, assignedGroupsMessage, deleteGroup, groupsView, snakeAssignment } from "#lib/bracket/group-assign.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
   import GripVerticalIcon from "@lucide/svelte/icons/grip-vertical";
   import SearchIcon from "@lucide/svelte/icons/search";
   import WandIcon from "@lucide/svelte/icons/wand-sparkles";

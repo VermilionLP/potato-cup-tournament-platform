@@ -13,7 +13,7 @@ import {
   withChannel,
   countdownState,
   formatCountdown,
-} from "../src/lib/live-channels.js";
+} from "../src/lib/live/live-channels.js";
 
 const event = {
   id: "t",

@@ -15,7 +15,7 @@ import {
   resultMessage,
   roundLabeler,
   seedOrderOf,
-} from "../src/lib/event-view.js";
+} from "../src/lib/event/event-view.js";
 
 let id = 0;
 const m = (bracket, round, position, p1, p2, winner = null, extra = {}) => ({
@@ -160,7 +160,7 @@ test("big brackets are shown in sections, then the final stage", () => {
 });
 
 test("find me: the next match to play, else the last one played", async () => {
-  const { myFocusMatch, sectionOfMatch } = await import("../src/lib/event-view.js");
+  const { myFocusMatch, sectionOfMatch } = await import("../src/lib/event/event-view.js");
   const ms = [
     { id: 1, round: 3, player1_id: "me", player2_id: "a", status: "completed" },
     { id: 2, round: 2, player1_id: "me", player2_id: null, status: "pending" },

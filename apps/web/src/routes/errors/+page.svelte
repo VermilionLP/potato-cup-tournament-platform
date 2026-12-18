@@ -1,12 +1,12 @@
 <script>
   // Admins: errors visitors' browsers ran into (#lib/error-report.js sends
   // them; the API keeps the newest 500, the same error counted on one row).
-  import PageHeader from "#lib/components/PageHeader.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import AdminTabs from "#lib/components/layout/AdminTabs.svelte";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import { formatInZone } from "#lib/datetime.js";
   import ShieldIcon from "@lucide/svelte/icons/shield";
 

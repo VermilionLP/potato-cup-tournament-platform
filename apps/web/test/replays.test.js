@@ -4,7 +4,7 @@ import {
   airData,
   flapsLimit,
   attachBody, clockLabel, conditionsLabel, durationLabel, mapLabel, matchPlayers, matchTimingLabel, mergeReplayFiles, modeLabel, outcomeLabel, readReplayFile, toBase64, trackRounds, unitNames, weaponLabel,
-} from "../src/lib/replays.js";
+} from "../src/lib/replay/replays.js";
 import { deflateSync, zstdCompressSync } from "node:zlib";
 import { buildReplay, clientResults, killStream, serverResults } from "../../api/test/helpers/wrpl-writer.js";
 
@@ -114,7 +114,7 @@ test("rounds: all aircraft back at their spawns together starts a round", () => 
 });
 
 test("trackAt / smoothPiece: curves through the samples", async () => {
-  const { trackAt, smoothPiece } = await import("../src/lib/replays.js");
+  const { trackAt, smoothPiece } = await import("../src/lib/replay/replays.js");
   const circle = Array.from({ length: 9 }, (_, i) => [i, 1000 * Math.sin(i / 2), 1000 * Math.cos(i / 2), 500 + i]);
   const p = trackAt(circle, 2);
   assert.ok(Math.abs(p.x - circle[2][1]) < 1e-6 && Math.abs(p.alt - 502) < 1e-6, "on a sample: the sample");
@@ -131,7 +131,7 @@ test("trackAt / smoothPiece: curves through the samples", async () => {
 });
 
 test("controlsAt / controlsLabel: flaps and airbrake at a moment", async () => {
-  const { controlsAt, controlsLabel } = await import("../src/lib/replays.js");
+  const { controlsAt, controlsLabel } = await import("../src/lib/replay/replays.js");
   const c = [[30, 0, 0], [121, 3, 0], [151, 0, 0], [181.5, 0, 15], [211, 0, 0]];
   assert.equal(controlsAt(undefined, 50), null);
   assert.deepEqual(controlsAt(c, 10), { flaps: 0, airbrake: 0 });
@@ -144,7 +144,7 @@ test("controlsAt / controlsLabel: flaps and airbrake at a moment", async () => {
 });
 
 test('attitude: along the flight, level when straight, banked into a turn', async () => {
-  const { attitude, planeModel } = await import('#lib/replays.js');
+  const { attitude, planeModel } = await import('#lib/replay/replays.js');
   const close = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
   const straight = attitude({ vx: 0, vz: 200, valt: 0 }, { vx: 0, vz: 200, valt: 0 }, 0.25);
   assert.ok(close(straight.f, [0, 0, 1]) && close(straight.u, [0, 1, 0]) && close(straight.r, [1, 0, 0]));
@@ -160,7 +160,7 @@ test('attitude: along the flight, level when straight, banked into a turn', asyn
   assert.equal(m.body.length, 16);
   assert.ok(m.fin.every((p) => p[1] >= 0));
   assert.ok(m.side.every((p) => p[0] === 0) && m.section.every((p) => Math.abs(p[2] - m.section[0][2]) < 1e-9), 'the fuselage: upright, and its cross-section square to the flight');
-  const { modelFor, PLANE_MODELS } = await import('#lib/replays.js');
+  const { modelFor, PLANE_MODELS } = await import('#lib/replay/replays.js');
   assert.equal(modelFor('f_15j_kai'), PLANE_MODELS.f15);
   assert.equal(modelFor('rafale_c_f3'), PLANE_MODELS.rafale);
   assert.equal(modelFor('mig_15bis'), PLANE_MODELS.mig15);
@@ -190,7 +190,7 @@ test('attitude: along the flight, level when straight, banked into a turn', asyn
 });
 
 test('eulerAxes / attitudeAt: the replay\'s own heading, pitch and bank', async () => {
-  const { attitudeAt, eulerAxes, attitude } = await import('#lib/replays.js');
+  const { attitudeAt, eulerAxes, attitude } = await import('#lib/replay/replays.js');
   const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-6);
   const level = eulerAxes([0, 0, 0]);
   assert.ok(near(level.f, [1, 0, 0]) && near(level.u, [0, 1, 0]), 'no turn: the nose along +x');
@@ -210,7 +210,7 @@ test('eulerAxes / attitudeAt: the replay\'s own heading, pitch and bank', async 
 });
 
 test('cameraAt: the player\'s look between samples, none across a gap', async () => {
-  const { cameraAt, eulerAxes } = await import('#lib/replays.js');
+  const { cameraAt, eulerAxes } = await import('#lib/replay/replays.js');
   const list = [[10, 0, 0, 0], [10.5, 30, 0, 0], [11, 60, 0, 0], [20, 60, 0, 0], [20.5, 60, 0, 0]];
   assert.equal(cameraAt(list, 9), null, 'before');
   assert.equal(cameraAt(undefined, 10), null);
@@ -242,7 +242,7 @@ test("flapsLimit: the speed flaps break at, between the flight model's points", 
 });
 
 test("duelSeries: range, closure, nose and tail angles, who is on whose tail", async () => {
-  const { duelSeries, duelTotals, duelPair, piecesOf } = await import("../src/lib/replays.js");
+  const { duelSeries, duelTotals, duelPair, piecesOf } = await import("../src/lib/replay/replays.js");
   // A flies north 1 km behind B, both at 100 m/s, then B turns round to face A
   const line = (x0, z0, vz, from, to) => Array.from({ length: to - from + 1 }, (_, i) => [from + i, x0, z0 + vz * (from + i), 3000]);
   const a = { id: "1", team: 1, points: line(0, 0, 100, 0, 20) };
@@ -265,7 +265,7 @@ test("duelSeries: range, closure, nose and tail angles, who is on whose tail", a
 });
 
 test("energySeries / energyTotals: energy height, excess power, turn rate, load factor", async () => {
-  const { energySeries, energyTotals } = await import("../src/lib/replays.js");
+  const { energySeries, energyTotals } = await import("../src/lib/replay/replays.js");
   // a level circle at 100 m/s and 10°/s (radius v/ω), then a straight climb trading speed for height
   const w = (10 * Math.PI) / 180;
   const r = 100 / w;
@@ -289,7 +289,7 @@ test("energySeries / energyTotals: energy height, excess power, turn rate, load 
 });
 
 test("duelMerges / energyAngles: a head-on pass, both turning the same way, then one behind", async () => {
-  const { duelSeries, duelMerges, energyAngles, angleAdvantage, energySeries } = await import("../src/lib/replays.js");
+  const { duelSeries, duelMerges, energyAngles, angleAdvantage, energySeries } = await import("../src/lib/replay/replays.js");
   // A flies north, B south, 200 m apart sideways; they pass at t = 10 and both turn right (clockwise): two circles
   const turnRight = (x0, z0, heading, from, to, rate) =>
     Array.from({ length: (to - from) * 2 + 1 }, (_, i) => {
@@ -323,7 +323,7 @@ test("duelMerges / energyAngles: a head-on pass, both turning the same way, then
 });
 
 test("pursuit: lag on the target's own circle, lead inside it, pure straight behind and an overshoot", async () => {
-  const { duelSeries, pursuitTotals, pursuitKind } = await import("../src/lib/replays.js");
+  const { duelSeries, pursuitTotals, pursuitKind } = await import("../src/lib/replay/replays.js");
   // counter-clockwise circles at 10°/s around the origin
   const circle = (r, lagDeg) =>
     Array.from({ length: 41 }, (_, i) => {

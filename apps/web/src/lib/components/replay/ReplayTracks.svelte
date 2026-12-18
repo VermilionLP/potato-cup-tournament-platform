@@ -17,8 +17,8 @@
   // distance). Paths and moving aircraft follow curves between samples
   // (`trackAt`, `smoothPiece`).
   import { onDestroy, onMount, untrack } from "svelte";
-  import { loadFlightTable } from "#lib/wt-units.js";
-  import { airData, flapsLimit, attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, modelFor, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replays.js";
+  import { loadFlightTable } from "#lib/vehicles/wt-units.js";
+  import { airData, flapsLimit, attitude, attitudeAt, cameraAt, clockLabel, weaponLabel, controlsAt, controlsLabel, modelFor, planeModel, smoothPiece, trackAt, trackRounds } from "#lib/replay/replays.js";
   import PlayIcon from "@lucide/svelte/icons/play";
   import PauseIcon from "@lucide/svelte/icons/pause";
   import ZoomInIcon from "@lucide/svelte/icons/zoom-in";

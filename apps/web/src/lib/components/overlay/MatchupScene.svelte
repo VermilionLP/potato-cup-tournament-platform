@@ -6,15 +6,15 @@
   // the tape (MMR, win rate, record in this event, events played) and their
   // head to head (series and games, the last five meetings). Ladder data
   // from /ladder/players/:id, vehicles from /banpick/stats?player=
-  // (#lib/versus.js).
-  import GlyphText from "#lib/components/GlyphText.svelte";
+  // (#lib/overlay/versus.js).
+  import GlyphText from "#lib/components/common/GlyphText.svelte";
   import { fade, fly, scale } from "svelte/transition";
   import { API } from "#lib/api.js";
-  import { matchStageLabels } from "#lib/overlay.js";
-  import { eventRecord, eventsPlayed, headToHeadRecent } from "#lib/versus.js";
-  import { recentForm } from "#lib/player-profile.js";
-  import { tierEnglish } from "#lib/overlay.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import { matchStageLabels } from "#lib/overlay/overlay.js";
+  import { eventRecord, eventsPlayed, headToHeadRecent } from "#lib/overlay/versus.js";
+  import { recentForm } from "#lib/player/player-profile.js";
+  import { tierEnglish } from "#lib/overlay/overlay.js";
+  import Flag from "#lib/components/common/Flag.svelte";
   import OverlayTopBar from "./OverlayTopBar.svelte";
   import LeagueBadge from "./LeagueBadge.svelte";
 

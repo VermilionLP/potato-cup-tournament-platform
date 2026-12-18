@@ -4,7 +4,7 @@
   // live" toggle, Ban / Pick (named after the drawn vehicle once there is
   // one), a pending report ("待确认" / "有争议"), "my
   // match" and the correction marker.
-  import { reportBadge } from "#lib/match-card.js";
+  import { reportBadge } from "#lib/bracket/match-card.js";
 
   let {
     match,

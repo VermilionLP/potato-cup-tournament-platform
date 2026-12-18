@@ -1,6 +1,6 @@
 <script>
   // Ladder division: game mode × event type ("" = all), e.g. AB 螺旋桨.
-  import { GAME_MODES, VEHICLE_POOLS } from "#lib/tournament.js";
+  import { GAME_MODES, VEHICLE_POOLS } from "#lib/event/tournament.js";
   import { FilterBar, FilterGroup } from "#lib/components/ui/filter-group/index.js";
 
   let { mode = "", pool = "", onchange } = $props();

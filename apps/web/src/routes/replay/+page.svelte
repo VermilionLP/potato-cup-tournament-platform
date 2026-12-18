@@ -1,12 +1,12 @@
 <script>
   // Everyone: a quick look at a War Thunder replay without playing it back.
-  // A .wrpl file is read in the browser (#lib/replays.js); a server replay
+  // A .wrpl file is read in the browser (#lib/replay/replays.js); a server replay
   // (link or battle id, kept in the address as ?server=<id> to share) is
   // read by the API from Gaijin's CDN (routes/replays.js). A replay
   // attached to a match (in its result dialog) opens here with
   // ?t=<event>&m=<match>&r=<replay>, its two players marked; with &play=1
   // (the dialog's links) the flight paths scroll into view and play.
-  import PageHeader from "#lib/components/PageHeader.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import ToolsTabs from "#lib/components/layout/ToolsTabs.svelte";
   import ReplayPicker from "#lib/components/replay/ReplayPicker.svelte";
   import ReplaySummary from "#lib/components/replay/ReplaySummary.svelte";
@@ -14,7 +14,7 @@
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { API } from "#lib/api.js";
-  import { matchPlayers, serverReplayId } from "#lib/replays.js";
+  import { matchPlayers, serverReplayId } from "#lib/replay/replays.js";
   import FilmIcon from "@lucide/svelte/icons/film";
 
   let summary = $state(null);

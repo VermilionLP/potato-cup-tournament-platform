@@ -1,6 +1,6 @@
 <script>
   // Top of the lobby: the event that matters now (featuredEvent in
-  // #lib/lobby.js) as one big card, with a live countdown, the sign-up bar,
+  // #lib/event/lobby.js) as one big card, with a live countdown, the sign-up bar,
   // the prize pool and one button for what to do: sign up (one click once
   // the visitor has an ID; their own ladder limit is checked by the
   // server), vote on the time, or follow the bracket.
@@ -8,13 +8,13 @@
   import { goto } from "$app/navigation";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
-  import { discord, markDiscordJoined, promptDiscordAfterRegistering } from "#lib/discord.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { discord, markDiscordJoined, promptDiscordAfterRegistering } from "#lib/notify/discord.svelte.js";
   import DiscordButton from "#lib/components/discord/DiscordButton.svelte";
-  import { needsProfile } from "#lib/profile-prompt.js";
+  import { needsProfile } from "#lib/player/profile-prompt.js";
   import { countdown } from "#lib/datetime.js";
-  import { beijingTitle, scheduledDateTime, startTimeLabel, statusLabel, statusTone } from "#lib/lobby.js";
-  import { prizeTotal } from "#lib/points.js";
+  import { beijingTitle, scheduledDateTime, startTimeLabel, statusLabel, statusTone } from "#lib/event/lobby.js";
+  import { prizeTotal } from "#lib/ranking/points.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import EventTags from "./EventTags.svelte";
   import ClockIcon from "@lucide/svelte/icons/clock";

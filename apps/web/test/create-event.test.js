@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyableEvents, createEventBody, formFromEvent, nextEventName, nextWeekTime } from "../src/lib/create-event.js";
+import { copyableEvents, createEventBody, formFromEvent, nextEventName, nextWeekTime } from "../src/lib/event/create-event.js";
 
 test("the next name and the next week's time", () => {
   assert.equal(nextEventName("Potato Cup Weekly #40"), "Potato Cup Weekly #41");
@@ -43,7 +43,7 @@ test("a copied event keeps the set-up, not the invite", () => {
 });
 
 test("bracket fields: the same body for creating and for event settings", async () => {
-  const { bracketFields, bracketProblem, formFromEvent, newEventForm } = await import("../src/lib/create-event.js");
+  const { bracketFields, bracketProblem, formFromEvent, newEventForm } = await import("../src/lib/event/create-event.js");
   const form = { ...newEventForm("2026"), format: "double_elim", grandFinalReset: false };
   assert.deepEqual(bracketFields(form), {
     format: "double_elim", loser_advances: 0, grand_final_reset: false, swiss_rounds: null, playoff_format: null, advance_per_group: null,

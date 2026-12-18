@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeTabOf, eventTabs, tabFromHash } from "../src/lib/event-tabs.js";
+import { activeTabOf, eventTabs, tabFromHash } from "../src/lib/event/event-tabs.js";
 
 test("event page tabs", () => {
   const ids = (t, o) => eventTabs(t, o).map((x) => x.id);

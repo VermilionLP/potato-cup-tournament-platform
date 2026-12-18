@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ordinal, recapTiles, recapRows, recapTitles, titleChips, pointsLine } from "../src/lib/season-recap-image.js";
+import { ordinal, recapTiles, recapRows, recapTitles, titleChips, pointsLine } from "../src/lib/images/season-recap-image.js";
 
 const recap = {
   season: "2026",

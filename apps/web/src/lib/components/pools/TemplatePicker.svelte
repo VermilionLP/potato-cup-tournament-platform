@@ -2,8 +2,8 @@
   // Templates grouped by event type, in the order events choose them; the
   // dot marks unsaved edits. Admins can start a new template.
   import { TAG_BASE, TAG_TONE } from "#lib/tags.js";
-  import { POOL_TAG } from "#lib/tournament.js";
-  import { modesLabel } from "#lib/vehicle-pools.js";
+  import { POOL_TAG } from "#lib/event/tournament.js";
+  import { modesLabel } from "#lib/vehicles/vehicle-pools.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import PlusIcon from "@lucide/svelte/icons/plus";
 

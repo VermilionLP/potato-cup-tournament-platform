@@ -7,7 +7,7 @@
   // server for a match); a draw someone else made (a new `lastEntry`) rolls
   // here too, so everyone watching sees it land.
   import { untrack } from "svelte";
-  import { availableGroups, availableVehicles, removedNames } from "#lib/banpick.js";
+  import { availableGroups, availableVehicles, removedNames } from "#lib/vehicles/banpick.js";
   import VehicleSlot from "./VehicleSlot.svelte";
 
   let { bp, grouped = [], run, can = () => true, busy = false, lastEntry = null, rolling = $bindable(false) } = $props();

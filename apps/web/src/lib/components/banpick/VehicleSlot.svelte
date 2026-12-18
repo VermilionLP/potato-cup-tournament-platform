@@ -3,9 +3,9 @@
   // dark gradient, name top right, BR bottom right (as on the 载具池 tab).
   // Ban / Pick uses it for the drawn group's vehicles and the result.
   // `state`: "" | "chosen" | "rolling" | "out". Cached picture first, then
-  // the wiki, then none (#lib/wt-units.js).
-  import GlyphText from "#lib/components/GlyphText.svelte";
-  import { slotImage, slotImageDirect, unitIdOf } from "#lib/wt-units.js";
+  // the wiki, then none (#lib/vehicles/wt-units.js).
+  import GlyphText from "#lib/components/common/GlyphText.svelte";
+  import { slotImage, slotImageDirect, unitIdOf } from "#lib/vehicles/wt-units.js";
 
   let { vehicle, size = "md", state = "" } = $props();
 

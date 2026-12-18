@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { eliminationStandings, placeLabel } from "../src/lib/standings.js";
+import { eliminationStandings, placeLabel } from "../src/lib/bracket/standings.js";
 
 const m = (bracket, round, position, p1, p2, winner, status = "completed") => ({
   bracket, round, position, player1_id: p1, player2_id: p2, winner_id: winner, status,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DELTA_TYPES, mergeLive } from "../src/lib/live-merge.js";
+import { DELTA_TYPES, mergeLive } from "../src/lib/live/live-merge.js";
 
 test("a live delta replaces changed matches, drops removed ones, keeps players", () => {
   const current = {

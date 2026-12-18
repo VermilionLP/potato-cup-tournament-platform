@@ -5,7 +5,7 @@
   // settings are saved on the server per TSS event (a new event starts from
   // the last one of the same kind); other people's are kept in their
   // browser (localStorage), per event.
-  import PageHeader from "#lib/components/PageHeader.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import ToolsTabs from "#lib/components/layout/ToolsTabs.svelte";
   import TssGuide from "#lib/components/tss/TssGuide.svelte";
   import TssDraftLink from "#lib/components/tss/TssDraftLink.svelte";
@@ -17,7 +17,7 @@
   import { goto } from "$app/navigation";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import { copyText } from "#lib/clipboard.js";
   import { formatInZone } from "#lib/datetime.js";
   import FileTextIcon from "@lucide/svelte/icons/file-text";

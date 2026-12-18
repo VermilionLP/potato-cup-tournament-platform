@@ -7,10 +7,10 @@
   import { tick } from "svelte";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { POINTS_PRESETS, cleanTable, copyTable, currentSeason, pointsTableProblem } from "#lib/points.js";
+  import { POINTS_PRESETS, cleanTable, copyTable, currentSeason, pointsTableProblem } from "#lib/ranking/points.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import PointsEditor from "#lib/components/PointsEditor.svelte";
+  import PointsEditor from "#lib/components/points/PointsEditor.svelte";
   import EventTagControls from "./EventTagControls.svelte";
   import EventBracketSettings from "./EventBracketSettings.svelte";
   import EventNotesEditor from "./EventNotesEditor.svelte";

@@ -5,8 +5,8 @@
   // event has none of the three.
   import { onMount } from "svelte";
   import { API } from "#lib/api.js";
-  import { roundLabeler } from "#lib/event-view.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import { roundLabeler } from "#lib/event/event-view.js";
+  import Flag from "#lib/components/common/Flag.svelte";
   import SparklesIcon from "@lucide/svelte/icons/sparkles";
   import ZapIcon from "@lucide/svelte/icons/zap";
   import SwordsIcon from "@lucide/svelte/icons/swords";

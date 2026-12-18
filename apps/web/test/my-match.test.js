@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { myMatchInfo, nextMatchOf, reportView } from "../src/lib/my-match.js";
+import { myMatchInfo, nextMatchOf, reportView } from "../src/lib/event/my-match.js";
 
 const players = ["a", "b", "c", "d"].map((id) => ({ id, display_name: id.toUpperCase(), battle_tags: { qq: "1" } }));
 const m = (o) => ({ id: 1, bracket: "main", round: 2, position: 1, player1_id: "a", player2_id: "b", status: "pending", winner_id: null, pending_report: null, ...o });
@@ -49,7 +49,7 @@ test("reports from each side", () => {
 });
 
 test("the phone action bar: register, check in, report, confirm", async () => {
-  const { playerAction } = await import("../src/lib/my-match.js");
+  const { playerAction } = await import("../src/lib/event/my-match.js");
   const reg = { status: "registration", players: [{ id: "me" }], checkin: { enabled: true, open: true } };
   assert.equal(playerAction({ ...reg, players: [] }, "me", { canSignUp: true }).kind, "register");
   assert.equal(playerAction(reg, "me", { canSignUp: true, isRegistered: true }).kind, "checkin");
@@ -67,7 +67,7 @@ test("the phone action bar: register, check in, report, confirm", async () => {
 });
 
 test("Ban / Pick in my match: done before the score, the vehicle shown; the phone bar asks for it first", async () => {
-  const { playerAction, banPickView } = await import("../src/lib/my-match.js");
+  const { playerAction, banPickView } = await import("../src/lib/event/my-match.js");
   const todo = event({ matches: [m({})] });
   assert.equal(myMatchInfo(todo, "a").bp, null, "Ban / Pick off: nothing");
   assert.deepEqual(myMatchInfo(todo, "a", { banpick: true }).bp, { done: false, started: false, vehicle: null, group: null });

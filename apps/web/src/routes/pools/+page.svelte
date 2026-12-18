@@ -3,21 +3,21 @@
   // event type, can be limited to game modes and carries its own Ban / Pick
   // rules. Events use the best-matching template unless an admin picks one.
   // Everyone can view and export them; admins create, copy, edit and delete.
-  // Draft and save helpers are in #lib/pool-editor.js.
+  // Draft and save helpers are in #lib/vehicles/pool-editor.js.
   import { Chip } from "#lib/components/ui/chip/index.js";
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
-  import PageHeader from "#lib/components/PageHeader.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import MapsTabs from "#lib/components/maps/MapsTabs.svelte";
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
-  import { groupVehicles, rulesSummary } from "#lib/banpick.js";
-  import { VEHICLE_POOLS } from "#lib/tournament.js";
-  import { modesLabel, parsePoolFile, poolToCsv, poolToJson } from "#lib/vehicle-pools.js";
-  import { NEW_ID, draftOf, draftProblem, emptyVehicle, newDraft, saveBody, templatesByType, toggleMode as toggled } from "#lib/pool-editor.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { groupVehicles, rulesSummary } from "#lib/vehicles/banpick.js";
+  import { VEHICLE_POOLS } from "#lib/event/tournament.js";
+  import { modesLabel, parsePoolFile, poolToCsv, poolToJson } from "#lib/vehicles/vehicle-pools.js";
+  import { NEW_ID, draftOf, draftProblem, emptyVehicle, newDraft, saveBody, templatesByType, toggleMode as toggled } from "#lib/vehicles/pool-editor.js";
   import { downloadText } from "#lib/download.js";
   import TemplatePicker from "#lib/components/pools/TemplatePicker.svelte";
   import TemplateSettings from "#lib/components/pools/TemplateSettings.svelte";

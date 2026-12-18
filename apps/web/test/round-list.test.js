@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentTabKey, roundTabs } from "../src/lib/round-list.js";
+import { currentTabKey, roundTabs } from "../src/lib/bracket/round-list.js";
 
 const m = (id, round, o = {}) => ({ id, bracket: "main", round, position: id, player1_id: "a", player2_id: "b", status: "pending", winner_id: null, ...o });
 const label = (x) => ({ 3: "第 1 轮", 2: "半决赛", 1: "决赛", 0: "三四名决赛" })[x.round];

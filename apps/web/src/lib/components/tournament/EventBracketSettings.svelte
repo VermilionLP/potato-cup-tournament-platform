@@ -6,7 +6,7 @@
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { bracketFields, bracketProblem, formFromEvent, isTwoStage, stepSummary } from "#lib/create-event.js";
+  import { bracketFields, bracketProblem, formFromEvent, isTwoStage, stepSummary } from "#lib/event/create-event.js";
   import CreateStepFormat from "#lib/components/lobby/CreateStepFormat.svelte";
   import CreateStepGroup from "#lib/components/lobby/CreateStepGroup.svelte";
   import CreateStepPlayoff from "#lib/components/lobby/CreateStepPlayoff.svelte";

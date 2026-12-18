@@ -13,7 +13,7 @@ import {
   playableMatchIds,
   roundLabel,
   roundShortLabel,
-} from "../src/lib/bracket.js";
+} from "../src/lib/bracket/bracket.js";
 
 test("round labels count up from the first round", () => {
   // 16-player bracket: internal round 4 is the first round.

@@ -3,11 +3,11 @@
   // nation's flag and the group as a pill; admins edit rows inline and
   // remove them. The import format is in a fold below. The Wiki ID column shows the
   // War Thunder unit id the picture comes from: typed in, or matched by
-  // name (#lib/wt-units.js, shown greyed). 复制自 (copy_of): the vehicles
+  // name (#lib/vehicles/wt-units.js, shown greyed). 复制自 (copy_of): the vehicles
   // this one is a copy of, for the spaded filter of Ban / Pick.
-  import GlyphText from "#lib/components/GlyphText.svelte";
+  import GlyphText from "#lib/components/common/GlyphText.svelte";
   import { onMount } from "svelte";
-  import { loadUnitIndex, nationFlag, unitIdOf, wikiPage } from "#lib/wt-units.js";
+  import { loadUnitIndex, nationFlag, unitIdOf, wikiPage } from "#lib/vehicles/wt-units.js";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
 
   let { rows = [], isAdmin = false, query = "", onedit, onremove } = $props();

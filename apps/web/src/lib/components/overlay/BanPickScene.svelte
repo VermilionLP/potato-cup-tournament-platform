@@ -8,19 +8,19 @@
   //      drawn group and the bans) and the group's vehicles take the stage;
   //   3. locked in — everything else leaves and the vehicle (or, for a
   //      template that ends at the group, the group) is shown in detail:
-  //      its specifications from the War Thunder wiki (#lib/vehicle-specs.js)
+  //      its specifications from the War Thunder wiki (#lib/vehicles/vehicle-specs.js)
   //      in four cards, or the group's vehicles and the bans without them.
   // A new draw rolls through the options for a moment before it lands.
-  import GlyphText from "#lib/components/GlyphText.svelte";
+  import GlyphText from "#lib/components/common/GlyphText.svelte";
   import { withoutExcluded } from "@potato-cup/shared/spaded.js";
   import { untrack } from "svelte";
   import { fade } from "svelte/transition";
-  import { availableGroups, availableVehicles, bansOf, effectiveLog, groupVehicles, initialBanPick, matchRules, removedNames } from "#lib/banpick.js";
-  import { matchStageLabels, tierEnglish } from "#lib/overlay.js";
-  import { slotImage, slotImageDirect, unitImage, unitImageDirect } from "#lib/wt-units.js";
-  import { loadVehicleSpecs, specCards } from "#lib/vehicle-specs.js";
+  import { availableGroups, availableVehicles, bansOf, effectiveLog, groupVehicles, initialBanPick, matchRules, removedNames } from "#lib/vehicles/banpick.js";
+  import { matchStageLabels, tierEnglish } from "#lib/overlay/overlay.js";
+  import { slotImage, slotImageDirect, unitImage, unitImageDirect } from "#lib/vehicles/wt-units.js";
+  import { loadVehicleSpecs, specCards } from "#lib/vehicles/vehicle-specs.js";
   import { API } from "#lib/api.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
   import OverlayTopBar from "./OverlayTopBar.svelte";
   import LeagueBadge from "./LeagueBadge.svelte";
 

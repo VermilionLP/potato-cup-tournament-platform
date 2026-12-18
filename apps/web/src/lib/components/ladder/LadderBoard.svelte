@@ -10,12 +10,12 @@
   import * as Card from "#lib/components/ui/card/index.js";
   import SearchIcon from "@lucide/svelte/icons/search";
   import TrophyIcon from "@lucide/svelte/icons/trophy";
-  import { formatWinRate, daysAgo } from "#lib/ladder.js";
-  import TierBadge from "#lib/components/TierBadge.svelte";
-  import Flag from "#lib/components/Flag.svelte";
-  import { userState } from "#lib/user.svelte.js";
-  import { PAGE_SIZE, scrollToRow, visibleRows } from "#lib/expand-row.js";
-  import ShowMoreRows from "#lib/components/ShowMoreRows.svelte";
+  import { formatWinRate, daysAgo } from "#lib/ranking/ladder.js";
+  import TierBadge from "#lib/components/common/TierBadge.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { PAGE_SIZE, scrollToRow, visibleRows } from "#lib/ranking/expand-row.js";
+  import ShowMoreRows from "#lib/components/common/ShowMoreRows.svelte";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
 
   let {

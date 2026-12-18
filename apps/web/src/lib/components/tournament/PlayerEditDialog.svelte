@@ -4,12 +4,12 @@
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
-  import { userState } from "#lib/user.svelte.js";
-  import { buildContact, parseContact } from "#lib/contact.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { buildContact, parseContact } from "#lib/player/contact.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
   import SettingsIcon from "@lucide/svelte/icons/settings";
 
   let { tid, ensureAdmin, onsaved } = $props();

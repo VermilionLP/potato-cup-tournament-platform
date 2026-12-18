@@ -7,7 +7,7 @@
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { copyText } from "#lib/clipboard.js";
-  import { channelUrl, countdownState, formatCountdown } from "#lib/live-channels.js";
+  import { channelUrl, countdownState, formatCountdown } from "#lib/live/live-channels.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import SettingsIcon from "@lucide/svelte/icons/settings";
@@ -16,7 +16,7 @@
   import TimerIcon from "@lucide/svelte/icons/timer";
   import GamepadIcon from "@lucide/svelte/icons/gamepad-2";
   import { untrack } from "svelte";
-  import { gameStatus } from "#lib/game-scene.js";
+  import { gameStatus } from "#lib/live/game-scene.js";
 
   let {
     tournament,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { draftOf, draftProblem, emptyVehicle, newDraft, saveBody, templatesByType, toggleMode } from "../src/lib/pool-editor.js";
+import { draftOf, draftProblem, emptyVehicle, newDraft, saveBody, templatesByType, toggleMode } from "../src/lib/vehicles/pool-editor.js";
 
 const tpl = { id: "a", name: "螺旋桨", event_type: "prop", game_modes: ["rb"], rules: { bansPerPlayer: 2 }, sort_order: 5, vehicles: [{ name: "P-47D", br: "4.3", group: "美国" }] };
 

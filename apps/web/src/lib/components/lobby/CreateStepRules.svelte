@@ -1,6 +1,6 @@
 <script>
   // Create-event wizard: match rules — Ban / Pick, check-in, ladder limit.
-  import { gameModeLabel, vehiclePoolLabel } from "#lib/tournament.js";
+  import { gameModeLabel, vehiclePoolLabel } from "#lib/event/tournament.js";
   import LadderLimitPicker from "#lib/components/tournament/LadderLimitPicker.svelte";
   import ToggleCard from "./ToggleCard.svelte";
   import SwordsIcon from "@lucide/svelte/icons/swords";

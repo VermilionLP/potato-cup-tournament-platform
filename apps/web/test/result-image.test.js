@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { placeOf, resultRows, topVehicle } from "../src/lib/result-image.js";
+import { placeOf, resultRows, topVehicle } from "../src/lib/images/result-image.js";
 
 test("result rows: places, prizes and points from the table", () => {
   assert.deepEqual(placeOf("第 1 名 (冠军)"), { from: 1, to: 1 });
@@ -24,7 +24,7 @@ test("the most played vehicle", () => {
 });
 
 test("English info line and rewards", async () => {
-  const { infoLine, rewardText } = await import("../src/lib/result-image.js");
+  const { infoLine, rewardText } = await import("../src/lib/images/result-image.js");
   assert.equal(infoLine({ scheduled_time: "2026-10-31T20:00", game_mode: "rb", vehicle_pool: "prop", format: "single_elim", player_count: 15 }), "2026-10-31  ·  RB  ·  Prop  ·  Single Elimination  ·  15 Players");
   assert.equal(infoLine({ scheduled_time: "2026/1/5 20:00", format: "swiss", playoff_format: "double_elim" }), "2026-01-05  ·  Swiss Groups + Double Elimination");
   assert.equal(rewardText({ prize: 10000, points: 100 }), "10,000 GE  ·  100 PTS");

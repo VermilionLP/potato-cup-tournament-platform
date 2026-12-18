@@ -1,6 +1,6 @@
 <script>
   // The event page before there is an event to show: loading, or not found.
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import { goto } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.js";
   import TrophyIcon from "@lucide/svelte/icons/trophy";

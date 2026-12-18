@@ -1,11 +1,11 @@
 <script>
   // Choosing a replay: drop or pick a .wrpl file (read in the browser,
-  // #lib/replays.js readReplayFile), or several parts of a server replay
+  // #lib/replay/replays.js readReplayFile), or several parts of a server replay
   // (merged here first, `mergeReplayFiles`, and offered for download), or
   // paste a server replay link / battle id. `onfile({ summary, parts }, fileName)` and `onserver(id)` (lower-case
   // hex) are the parent's; `busy` disables both while it works.
   import { Button } from "#lib/components/ui/button/index.js";
-  import { mergeReplayFiles, readReplayFile, serverReplayId } from "#lib/replays.js";
+  import { mergeReplayFiles, readReplayFile, serverReplayId } from "#lib/replay/replays.js";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import FileUpIcon from "@lucide/svelte/icons/file-up";
   import LinkIcon from "@lucide/svelte/icons/link";

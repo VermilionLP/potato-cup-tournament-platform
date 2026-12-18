@@ -1,7 +1,7 @@
 // Tags: one pill shape for the whole site, coloured only when the colour
 // means something (status, tier, prize, live). Descriptive tags (mode, type,
 // format) stay neutral grey. Used by <Tag> (#lib/components/ui/tag) and by
-// the class maps in #lib/tournament.js and #lib/lobby.js.
+// the class maps in #lib/event/tournament.js and #lib/event/lobby.js.
 
 /** Shape shared by every tag. */
 export const TAG_BASE =

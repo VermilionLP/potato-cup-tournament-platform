@@ -2,8 +2,8 @@
   // The best-of of one bracket round, after the round's name in its header
   // ("· BO3"). Admins pick it there: BO1 / BO3 / BO5 / BO7 or none. Reads
   // the bracket's settings from the context EventBracketCard sets
-  // (#lib/round-format.js); shows nothing outside it.
-  import { BEST_OF_CHOICES, roundFormat, winsNeeded } from "#lib/round-format.js";
+  // (#lib/bracket/round-format.js); shows nothing outside it.
+  import { BEST_OF_CHOICES, roundFormat, winsNeeded } from "#lib/bracket/round-format.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import CheckIcon from "@lucide/svelte/icons/check";
 

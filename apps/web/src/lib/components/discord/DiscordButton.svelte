@@ -2,7 +2,7 @@
   // "加入 Discord": opens the server invite in a new tab. `variant`:
   // "solid" (Discord blurple, the main action) or "outline" (a header
   // button next to others).
-  import { DISCORD_INVITE } from "#lib/discord.svelte.js";
+  import { DISCORD_INVITE } from "#lib/notify/discord.svelte.js";
   import DiscordIcon from "./DiscordIcon.svelte";
 
   let { variant = "solid", label = "加入 Discord", class: className = "", onclick = null } = $props();

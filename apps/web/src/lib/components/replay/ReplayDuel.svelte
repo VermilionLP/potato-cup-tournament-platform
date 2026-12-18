@@ -1,13 +1,13 @@
 <script>
   // Two aircraft against each other over a replay (duelSeries in
-  // #lib/replays.js): who sat on whose tail (bands), the range and how fast
+  // #lib/replay/replays.js): who sat on whose tail (bands), the range and how fast
   // it closed, and how far each one's flight path pointed off the other.
   // Clicking or dragging on the charts moves the replay's moment (`at`).
   // `view` picks what shows (the tabs of ReplayAnalysis): "duel" the range,
   // closing speed and angles; "advantage" energy against angles; "merges"
   // the merges; "pursuit" lead, pure and lag pursuit. `bare` leaves out the
   // card's frame and title.
-  import { clockLabel, duelMerges, duelPair, duelSeries, duelTotals, energyAngles, energySeries, OFFENSIVE, PURSUIT, pursuitKind, pursuitTotals, trackRounds } from "#lib/replays.js";
+  import { clockLabel, duelMerges, duelPair, duelSeries, duelTotals, energyAngles, energySeries, OFFENSIVE, PURSUIT, pursuitKind, pursuitTotals, trackRounds } from "#lib/replay/replays.js";
 
   let { tracks = [], kills = [], duration = null, at = $bindable(0), highlight = {}, view = "duel", bare = false } = $props();
 

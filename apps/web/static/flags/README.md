@@ -13,7 +13,7 @@ needed: `apps/web/static` is copied verbatim by adapter-static, so they
 are served from `/flags/<code>.svg`.
 
 To add a country, drop another `<code>.svg` here. Unknown or missing
-codes fall back to the plain code text in `$lib/components/Flag.svelte`.
+codes fall back to the plain code text in `$lib/components/common/Flag.svelte`.
 
 `xx.svg` is not a country: it is a plain white flag (light grey edge so it
 shows on white backgrounds) for players who prefer not to show a

@@ -1,17 +1,17 @@
 <script>
-  // Admins: what admins changed (GET /admin/log, #lib/admin-log.js words
+  // Admins: what admins changed (GET /admin/log, #lib/admin/admin-log.js words
   // each row), newest first, by day. ?event=<id> shows one event (the link
   // in its settings dialog). Each row opens to the stored fields.
-  import PageHeader from "#lib/components/PageHeader.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import AdminTabs from "#lib/components/layout/AdminTabs.svelte";
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import { formatInZone } from "#lib/datetime.js";
-  import { describeEntry, groupByDay } from "#lib/admin-log.js";
+  import { describeEntry, groupByDay } from "#lib/admin/admin-log.js";
   import ShieldIcon from "@lucide/svelte/icons/shield";
 
   let isAdmin = $derived(!!userState.adminToken);

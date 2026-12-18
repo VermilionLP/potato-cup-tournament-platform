@@ -5,7 +5,7 @@
   // Ban / Pick (BanPickRecap) across the page.
   import * as Card from "#lib/components/ui/card/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
   import BanPickRecap from "./BanPickRecap.svelte";
   import EventHighlights from "./EventHighlights.svelte";
   import PrizeCard from "./PrizeCard.svelte";

@@ -3,15 +3,15 @@
   // recently active players first (your own entry on top), inactive ones
   // folded away; a row opens the player's page. Rankings are in 排行. Table, cards and the edit dialog live
   // in #lib/components/players.
-  import PageHeader from "#lib/components/PageHeader.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import UsersIcon from "@lucide/svelte/icons/users";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import { onMount } from "svelte";
-  import { PAGE_SIZE } from "#lib/expand-row.js";
+  import { PAGE_SIZE } from "#lib/ranking/expand-row.js";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
-  import { filterPlayers, isRecentlySeen, mineFirst } from "#lib/players.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { filterPlayers, isRecentlySeen, mineFirst } from "#lib/player/players.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import PlayerTable from "#lib/components/players/PlayerTable.svelte";
   import PlayerCards from "#lib/components/players/PlayerCards.svelte";
@@ -60,7 +60,7 @@
   let inactivePlayers = $derived(filteredPlayers.filter((p) => !isRecentlySeen(p)));
   let searching = $derived(searchQuery.trim() !== "" || Boolean(nation || team));
   let shownPlayers = $derived(searching || showInactive ? [...activePlayers, ...inactivePlayers] : activePlayers);
-  // 30 at a time (#lib/expand-row.js PAGE_SIZE); a new search starts over.
+  // 30 at a time (#lib/ranking/expand-row.js PAGE_SIZE); a new search starts over.
   let limit = $state(PAGE_SIZE);
   $effect(() => {
     searchQuery;

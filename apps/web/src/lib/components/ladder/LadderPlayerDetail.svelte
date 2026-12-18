@@ -5,9 +5,9 @@
   import { Badge } from "#lib/components/ui/badge/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import MmrChart from "#lib/components/ladder/mmr-chart.svelte";
-  import TierBadge from "#lib/components/TierBadge.svelte";
-  import Flag from "#lib/components/Flag.svelte";
-  import { formatWinRate, daysAgo } from "#lib/ladder.js";
+  import TierBadge from "#lib/components/common/TierBadge.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
+  import { formatWinRate, daysAgo } from "#lib/ranking/ladder.js";
 
   let { player, detail = null, detailLoading = false } = $props();
   let chartMode = $state("time");
