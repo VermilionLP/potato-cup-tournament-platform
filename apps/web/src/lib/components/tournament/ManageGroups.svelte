@@ -217,7 +217,7 @@
     {/if}
   </div>
 
-  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 {view.count >= 3 ? 'xl:grid-cols-3' : ''}">
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
     {#each view.groups as g (g.group)}
       <div
         role="list"
