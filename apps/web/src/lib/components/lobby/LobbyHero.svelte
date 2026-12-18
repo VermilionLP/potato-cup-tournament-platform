@@ -13,7 +13,7 @@
   import DiscordButton from "#lib/components/discord/DiscordButton.svelte";
   import { needsProfile } from "#lib/profile-prompt.js";
   import { countdown } from "#lib/datetime.js";
-  import { beijingTitle, displayCapacity, scheduledDateTime, startTimeLabel, statusLabel, statusTone } from "#lib/lobby.js";
+  import { beijingTitle, scheduledDateTime, startTimeLabel, statusLabel, statusTone } from "#lib/lobby.js";
   import { prizeTotal } from "#lib/points.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import EventTags from "./EventTags.svelte";
@@ -48,7 +48,7 @@
   });
   let start = $derived(scheduledDateTime(t));
   let clock = $derived(start ? countdown(start, now) : null);
-  let capacity = $derived(displayCapacity(t));
+  let capacity = $derived(Number(t.player_capacity) || 128);
   let filled = $derived(Math.min(100, ((t.player_count || 0) / (capacity || 1)) * 100));
   let prize = $derived(prizeTotal(t.points_table || []));
 

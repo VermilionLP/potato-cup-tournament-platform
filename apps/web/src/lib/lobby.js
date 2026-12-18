@@ -78,7 +78,7 @@ export function actionLabel(t) {
   return "查看";
 }
 
-/** Capacity shown next to the player count: the next bracket size up. */
+/** The next bracket size up (at most the cap). Not shown any more: the lobby shows the real cap, as the event page does. */
 export function displayCapacity(t) {
   const count = t?.player_count || 0;
   const tier = [8, 16, 32, 64, 128].find((value) => value > count) ?? 128;

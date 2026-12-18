@@ -1,10 +1,10 @@
 <script>
   // Event tags under an event's title: tier, mode · type · format, then the
-  // detail and the event ID in muted text.
+  // detail in muted text; admins also see the event ID.
   import { TAG_BASE, TAG_TONE } from "#lib/tags.js";
   import { POOL_TAG, TIER_TAG, eventSummary, tierTagText } from "#lib/tournament.js";
 
-  let { t } = $props();
+  let { t, showId = false } = $props();
   let info = $derived(eventSummary(t));
 </script>
 
@@ -20,5 +20,5 @@
   {#if info.detail}
     <span class="text-small text-muted-foreground">{info.detail}</span>
   {/if}
-  <span class="num text-small text-muted-foreground/70" title="赛事 ID">#{t.id}</span>
+  {#if showId}<span class="num text-small text-muted-foreground/70" title="赛事 ID">#{t.id}</span>{/if}
 </div>

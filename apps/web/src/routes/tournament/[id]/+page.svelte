@@ -326,8 +326,8 @@
     {/await}
   {/snippet}
 
-  {#snippet roster()}
-    <RosterCard {tournament} {isAdmin} onmore={() => selectTab("players")} onedit={(p) => playerEditor?.edit(p)} onunregister={doUnregister} oncheckin={checkInFor} />
+  {#snippet roster(wide = false)}
+    <RosterCard {tournament} {isAdmin} {wide} onmore={() => selectTab("players")} onedit={(p) => playerEditor?.edit(p)} onunregister={doUnregister} oncheckin={checkInFor} />
   {/snippet}
 
   {#snippet bracket()}

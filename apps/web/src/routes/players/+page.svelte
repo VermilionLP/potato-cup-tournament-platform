@@ -48,7 +48,15 @@
   // away so active players find themselves quickly. A search always looks
   // through everyone.
   let showInactive = $state(false);
-  let activePlayers = $derived(mineFirst(filteredPlayers.filter((p) => isRecentlySeen(p)), userState.id));
+  // Most recently seen first (the API lists by ID, which put names like
+  // "__xX" and "_123" on top).
+  const seenAt = (p) => new Date(p.last_seen_at || 0).getTime() || 0;
+  let activePlayers = $derived(
+    mineFirst(
+      filteredPlayers.filter((p) => isRecentlySeen(p)).sort((a, b) => seenAt(b) - seenAt(a)),
+      userState.id,
+    ),
+  );
   let inactivePlayers = $derived(filteredPlayers.filter((p) => !isRecentlySeen(p)));
   let searching = $derived(searchQuery.trim() !== "" || Boolean(nation || team));
   let shownPlayers = $derived(searching || showInactive ? [...activePlayers, ...inactivePlayers] : activePlayers);
@@ -161,6 +169,9 @@
     {/if}
     {#if nation || team}
       <button type="button" class="text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline cursor-pointer" onclick={() => ((nation = ""), (team = ""))}>清除筛选</button>
+    {/if}
+    {#if !userState.id && !userState.adminToken}
+      <span class="ml-auto hidden text-small text-muted-foreground sm:inline">选手的 QQ / Discord 登录后可见</span>
     {/if}
   </div>
 

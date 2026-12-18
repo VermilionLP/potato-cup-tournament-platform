@@ -21,7 +21,7 @@
   import SearchIcon from "@lucide/svelte/icons/search";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
 
-  let { tournament, isAdmin = false, detailed = false, onmore = undefined, onedit, onunregister, oncheckin } = $props();
+  let { tournament, isAdmin = false, detailed = false, wide = false, onmore = undefined, onedit, onunregister, oncheckin } = $props();
   let players = $derived(tournament?.players || []);
   let checkinShown = $derived(Boolean(tournament?.checkin?.enabled) && tournament?.status === "registration");
   let checkedCount = $derived(players.filter((p) => p.checked_in_at).length);
@@ -146,14 +146,15 @@
           </tbody>
         </table>
         {#if players.length === 0}
-          <EmptyState compact title="暂无选手报名" />
+          <div class="col-span-full"><EmptyState compact title="暂无选手报名" /></div>
         {:else if rows.length === 0}
           <p class="py-6 text-center text-small text-muted-foreground">没有匹配的选手</p>
         {/if}
       </div>
     {:else}
       <!-- One line per player; a long name is cut with "…" (full name on hover). -->
-      <div class="max-h-100 space-y-0.5 overflow-y-auto pr-1">
+      <!-- `wide` (the main column of the overview): every player shown in columns, no inner scroll box. -->
+      <div class={wide ? "grid gap-x-4 gap-y-0.5 sm:grid-cols-2 xl:grid-cols-3" : "max-h-100 space-y-0.5 overflow-y-auto pr-1"}>
         {#each players as p (p.id)}
           <div class="group flex h-8 items-center gap-2 rounded-md px-2 transition-colors hover:bg-background/80">
             <span class="num w-7 shrink-0 text-right text-small font-bold {p.seed ? 'text-amber-500' : 'text-muted-foreground/50'}">{p.seed ? `#${p.seed}` : "—"}</span>
@@ -171,7 +172,7 @@
           </div>
         {/each}
         {#if players.length === 0}
-          <EmptyState compact title="暂无选手报名" />
+          <div class="col-span-full"><EmptyState compact title="暂无选手报名" /></div>
         {/if}
       </div>
       {#if onmore && players.length}

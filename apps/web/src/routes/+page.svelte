@@ -33,7 +33,15 @@
   let defaultPointsSeason = $state("");
 
   let activeTournaments = $derived(tournaments.filter((t) => t.status !== "completed"));
-  let historyTournaments = $derived(tournaments.filter((t) => t.status === "completed"));
+  // Newest first by the day it was played (the API lists by creation, which
+  // put an event created early but played late in the wrong place).
+  let historyTournaments = $derived(
+    tournaments
+      .filter((t) => t.status === "completed")
+      .map((t) => ({ t, day: eventDate(t)?.getTime() || 0 }))
+      .sort((a, b) => b.day - a.day)
+      .map((x) => x.t),
+  );
   // The event on top (LobbyHero); the list below shows the others.
   // A signed-in player's own events first (the hero, then the list).
   let mine = $state(new Set());

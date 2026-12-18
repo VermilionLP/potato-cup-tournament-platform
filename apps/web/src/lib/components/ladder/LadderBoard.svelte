@@ -58,16 +58,25 @@
   // The first rows only, until asked for more (search shows everything).
   let limit = $state(PAGE_SIZE);
   let shownPlayers = $derived(visibleRows(filteredPlayers, limit, { selectedId: selected?.id, searching: query.trim() !== "" }));
+
+  // Plain clicks on a player's name expand the row like the rest of it;
+  // modified clicks fall through to the link so it opens in a new tab.
+  // Phones fold the score window / inactive / games filters behind one button.
+  let showFilters = $state(false);
+
+  function keepRowClick(e) {
+    if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) e.preventDefault();
+  }
 </script>
 
 <Card.Root class="border-border bg-card/40">
-  <Card.Header class="p-5 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <Card.Header class="p-4 sm:p-5 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
     <div>
       <Card.Title class="text-base font-bold flex items-center gap-2">
         <TrophyIcon class="w-4 h-4 text-amber-500" />
         排行榜
       </Card.Title>
-      <Card.Description class="text-small">
+      <Card.Description class="hidden sm:block text-small">
         段位按大师 4%、钻石/白金/黄金/白银各 23%、青铜 4%；大段内按名次分 I/II/III；宗师为前 1%（不足 50 人不设）。
         <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="size-1.5 rounded-full bg-amber-400"></span>定级中（前 10 场）</span>
       </Card.Description>
@@ -76,6 +85,8 @@
       {#if me}
         <button type="button" onclick={showMe} class="h-7 rounded-md border border-primary/40 bg-primary/10 px-2 text-small font-semibold text-brand-ink hover:bg-primary/20 cursor-pointer">我的天梯</button>
       {/if}
+      <button type="button" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters} class="sm:hidden h-7 rounded-md border border-border px-2 text-small font-semibold text-muted-foreground cursor-pointer"><span>筛选</span> <span aria-hidden="true">{showFilters ? "▴" : "▾"}</span></button>
+      <div class="{showFilters ? 'flex' : 'hidden'} sm:contents flex-wrap items-center gap-3 w-full">
       <div class="flex flex-wrap items-center gap-2" role="group" aria-label="计分范围">
         {#each [["all", "全部历史"], ["year", "最近一年"]] as [value, label] (value)}
           <Chip selected={scoreWindow === value} onclick={() => onwindow(value)}>{label}</Chip>
@@ -100,6 +111,7 @@
         <option value={5}>≥ 5 场</option>
         <option value={10}>≥ 10 场</option>
       </select>
+      </div>
       <div class="relative w-full sm:w-56">
         <SearchIcon class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
         <Input bind:value={query} placeholder="搜索选手 / 战队" class="pl-8" />
@@ -148,7 +160,8 @@
                   {#if p.team}
                     <span class="text-small text-muted-foreground font-bold num shrink-0">[{p.team}]</span>
                   {/if}
-                  <span class="truncate">{p.display_name}</span>
+                  <!-- A real link (middle / Ctrl click opens the player page in a new tab); a plain click still opens the detail below. -->
+                  <a href="/player/{encodeURIComponent(p.id)}" class="truncate hover:underline" onclick={keepRowClick}>{p.display_name}</a>
                   {#if p.provisional}
                     <span class="size-1.5 shrink-0 rounded-full bg-amber-400" title="定级中：前 10 场，分数变化更大" aria-label="定级中"></span>
                   {/if}

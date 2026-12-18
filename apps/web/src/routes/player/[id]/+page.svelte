@@ -117,8 +117,8 @@
         <div class="text-small text-muted-foreground">最佳 {stats?.best_place ? placeText(stats.best_place) : "—"}</div>
       </div>
       <div class="rounded-xl border border-border bg-card/40 p-3">
-        <div class="text-small text-muted-foreground">参赛 / 对局</div>
-        <div class="text-2xl font-black">{stats?.tournaments_played ?? 0} <span class="text-sm font-semibold text-muted-foreground">/ {stats?.matches_played ?? 0}</span></div>
+        <div class="text-small text-muted-foreground">参赛</div>
+        <div class="text-2xl font-black">{stats?.tournaments_played ?? 0} <span class="text-sm font-semibold text-muted-foreground">届 · {stats?.matches_played ?? 0} 场比赛</span></div>
         <div class="text-small text-muted-foreground">{stats?.matches_won ?? 0} 胜 {stats?.matches_lost ?? 0} 负 · 胜率 {pct(stats?.match_win_rate)}</div>
       </div>
       <div class="rounded-xl border border-border bg-card/40 p-3">
@@ -162,7 +162,10 @@
             <div class="divide-y divide-border/50">
               {#each events as e (e.id)}
                 <a href="/tournament/{encodeURIComponent(e.id)}" class="flex items-center justify-between gap-3 py-2 text-xs hover:text-brand-ink">
-                  <span class="truncate">{e.name}{e.qualifier ? "（预选赛）" : ""}</span>
+                  <span class="flex min-w-0 items-center gap-2">
+                    {#if e.date}<span class="num shrink-0 text-small text-muted-foreground" title={new Date(e.date).toLocaleString("zh-CN")}>{new Date(e.date).toLocaleDateString("zh-CN")}</span>{/if}
+                    <span class="truncate">{e.name}{e.qualifier ? "（预选赛）" : ""}</span>
+                  </span>
                   {#if e.place}
                     <span class="shrink-0 rounded px-1.5 py-0.5 text-small font-bold {placeClass(e.place)}">{placeText(e.place)}</span>
                   {:else}

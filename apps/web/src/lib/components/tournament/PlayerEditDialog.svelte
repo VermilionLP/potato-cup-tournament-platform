@@ -114,14 +114,14 @@
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div class="space-y-1.5">
-          <label for="edit-flag" class="text-small font-semibold text-muted-foreground">国籍/地区 (Flag)</label>
+          <label for="edit-flag" class="text-small font-semibold text-muted-foreground">国籍/地区</label>
           <div class="flex items-center gap-2">
             <Flag code={flag} size={20} />
             <Input id="edit-flag" bind:value={flag} placeholder="例如: cn, hk, tw" class="bg-background flex-1" />
           </div>
         </div>
         <div class="space-y-1.5">
-          <label for="edit-team" class="text-small font-semibold text-muted-foreground">战队前缀 (Team Tag)</label>
+          <label for="edit-team" class="text-small font-semibold text-muted-foreground">战队前缀</label>
           <Input id="edit-team" bind:value={team} placeholder="例如: AlphaX" class="bg-background" />
         </div>
       </div>

@@ -124,7 +124,7 @@
 
 <svelte:head><title>天梯 · 排行 · Potato Cup</title></svelte:head>
 
-<div class="space-y-6">
+<div class="space-y-4 sm:space-y-6">
   <div class="space-y-3">
     <PageHeader steady title="排行" icon={SwordsIcon} description="天梯 MMR：全部已完成对局按日期顺序用 Elo 计算，初始 MMR 3000">
       {#snippet badge()}

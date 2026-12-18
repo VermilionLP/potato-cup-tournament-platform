@@ -252,7 +252,7 @@
       </div>
 
       <div class="border-t border-border/40 pt-3 space-y-3">
-        <span class="font-semibold text-muted-foreground block">直播大屏控制 (Overlay Control):</span>
+        <span class="font-semibold text-muted-foreground block">直播大屏控制：</span>
         <div class="flex flex-col gap-2.5 bg-primary/5 p-3 rounded-xl border border-primary/20">
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-brand-ink block text-small shrink-0">当前显示大屏:</span>
@@ -363,7 +363,7 @@
 
       <div class="space-y-2.5">
         <div class="space-y-1.5 p-2.5 rounded-xl border border-primary/20 bg-primary/5">
-          <span class="font-bold text-brand-ink block text-small">✨ 推荐：全自动智能切换直播源 (Unified Auto)</span>
+          <span class="font-bold text-brand-ink block text-small">✨ 推荐：全自动智能切换直播源</span>
           <span class="text-small text-muted-foreground block leading-normal mb-1">
             放入 OBS 浏览器源即可（放在游戏画面采集上面，OBS 里只用这一个场景，大屏自己带转场），跟随上面「当前显示大屏」的选择。选 Auto 时：直播对局开启了 Ban/Pick 时显示 Ban/Pick 画面，确认结果后展示抽中的载具 20 秒，再切到游戏 HUD（透明底，已保存实时比分时立即切换；运行自动切换脚本时先显示对位预告，进入战斗才切 HUD）；无直播对局时显示场间对阵大屏（深色底）。
           </span>

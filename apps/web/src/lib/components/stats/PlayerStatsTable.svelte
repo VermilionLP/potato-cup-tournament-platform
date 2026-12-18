@@ -31,7 +31,11 @@
   }
 
   let statsSearchQuery = $state("");
-  let minMatchesFilter = $state(0); // 0 = all, 2, 5, 10
+  // 0 = all, 2, 5, 10. Starts at 10 so the default win-rate sort isn't led
+  // by players with one or two games (the hall of fame uses the same bar).
+  let minMatchesFilter = $state(10);
+  // Phones fold the filters behind one button.
+  let showFilters = $state(false);
   // As on the ladder: hide players with no rated game in the last year, and
   // players with no rated game at all (未定级), unless asked for.
   let showInactive = $state(false);
@@ -86,12 +90,14 @@
 </script>
 
 <div class="bg-card border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
-  <div class="p-4 border-b border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3 bg-muted/5">
+  <div class="p-4 border-b border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-muted/5">
     <div>
       <h3 class="text-sm font-bold text-foreground">选手表现总览</h3>
-      <p class="text-small text-muted-foreground mt-0.5">点击选手，在下方展开详细数据</p>
+      <p class="hidden sm:block text-small text-muted-foreground mt-0.5">点击选手，在下方展开详细数据</p>
     </div>
     <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+      <button type="button" onclick={() => (showFilters = !showFilters)} aria-expanded={showFilters} class="sm:hidden h-7 rounded-md border border-border px-2 text-small font-semibold text-muted-foreground cursor-pointer"><span>筛选</span> · <span>{minMatchesFilter ? `≥ ${minMatchesFilter} 场` : "全部场次"}</span> <span aria-hidden="true">{showFilters ? "▴" : "▾"}</span></button>
+      <div class="{showFilters ? 'flex' : 'hidden'} sm:contents w-full flex-wrap items-center gap-2">
       {#if me}
         <button type="button" onclick={showMe} class="h-7 shrink-0 rounded-md border border-primary/40 bg-primary/10 px-2 text-xs font-semibold text-brand-ink hover:bg-primary/20 cursor-pointer">我的数据</button>
       {/if}
@@ -113,6 +119,7 @@
         <input type="checkbox" bind:checked={showUnrated} class="accent-primary" />
         显示未定级
       </label>
+      </div>
       <!-- Search -->
       <div class="relative w-full sm:w-52">
         <SearchIcon class="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-muted-foreground/60" />
@@ -311,9 +318,15 @@
         <div class="bg-muted/10 p-2">{@render detail(p)}</div>
       {/if}
     {/each}
-    {#if sortedStatsPlayers.length === 0}
-      <div class="py-10 text-center text-xs text-muted-foreground italic">没有匹配的选手。</div>
-    {/if}
   </div>
+  {#if sortedStatsPlayers.length === 0}
+    <!-- Wide and narrow screens alike; offers to drop the games filter when that is what hides everyone. -->
+    <div class="flex flex-col items-center gap-2 py-10 text-center text-xs text-muted-foreground">
+      <span class="italic">没有匹配的选手。</span>
+      {#if minMatchesFilter}
+        <button type="button" onclick={() => (minMatchesFilter = 0)} class="rounded-md border border-border px-2 py-1 font-semibold hover:border-primary/50 hover:text-brand-ink cursor-pointer">显示全部场次</button>
+      {/if}
+    </div>
+  {/if}
   <ShowMoreRows shown={shownStatsPlayers.length} total={sortedStatsPlayers.length} onmore={() => (limit = shownStatsPlayers.length + PAGE_SIZE)} onall={() => (limit = Infinity)} />
 </div>

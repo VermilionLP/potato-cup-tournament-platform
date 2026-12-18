@@ -1,6 +1,5 @@
 <script>
   // One finished event in the lobby's history list.
-  import { goto } from "$app/navigation";
   import { beijingTitle, eventDate, relativeDay, startTimeLabel } from "#lib/lobby.js";
   import { Tag } from "#lib/components/ui/tag/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -17,30 +16,27 @@
   let href = $derived(`/tournament/${encodeURIComponent(t.id)}`);
 </script>
 
+<!-- The name is a real link stretched over the whole row (so it opens in a new tab with a middle / Ctrl click); the buttons sit above it. -->
 <div
-  role="button"
-  tabindex="0"
-  onclick={() => goto(href)}
-  onkeydown={(e) => e.key === "Enter" && goto(href)}
-  class="group flex flex-col sm:flex-row sm:items-center justify-between px-4 py-3 sm:p-4 hover:bg-muted/40 transition-colors cursor-pointer gap-2 sm:gap-3"
+  class="group relative focus-within:bg-muted/40 flex flex-col sm:flex-row sm:items-center justify-between px-4 py-3 sm:p-4 hover:bg-muted/40 transition-colors cursor-pointer gap-2 sm:gap-3"
 >
   <div class="flex items-center gap-3.5 min-w-0 flex-1">
     <EventMark tier={t.tier} size="sm" />
     <div class="min-w-0">
       <div class="flex items-center gap-2 flex-wrap">
         <h3 class="font-bold text-sm text-foreground group-hover:text-brand-ink transition-colors truncate max-w-[240px] sm:max-w-[360px]">
-          {t.name}
+          <a {href} class="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">{t.name}</a>
         </h3>
         <Tag>已完结</Tag>
       </div>
-      <EventTags {t} />
+      <EventTags {t} showId={isAdmin} />
     </div>
   </div>
 
   <div class="flex items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0 sm:flex-nowrap pl-12 sm:pl-0">
     <div class="min-w-0">
       <div class="flex flex-wrap sm:grid sm:grid-cols-[205px_105px_110px] items-center gap-x-3 gap-y-1 text-xs text-muted-foreground/80">
-        <div class="flex items-center gap-1 text-brand-ink font-bold whitespace-nowrap tabular-nums">
+        <div class="flex items-center gap-1 text-muted-foreground font-semibold whitespace-nowrap tabular-nums">
           <ClockIcon class="w-3.5 h-3.5 shrink-0" />
           <span title={beijingTitle(t.scheduled_time, false)}>{startTimeLabel(t.scheduled_time) || "时间未记录"}</span>
         </div>
@@ -58,7 +54,7 @@
       </div>
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="relative z-10 flex items-center gap-2">
       {#if isAdmin}
         <button
           type="button"
@@ -74,6 +70,7 @@
           <Trash2Icon class="w-4 h-4" />
         </button>
       {/if}
+      {#if isAdmin}
       <Button
         variant="outline"
         size="sm"
@@ -85,7 +82,8 @@
       >
         <DownloadIcon class="w-3 h-3" /> 导出
       </Button>
-      <div class="hidden sm:flex items-center justify-center w-7.5 h-7.5 rounded-full bg-muted/30 group-hover:bg-muted group-hover:text-foreground transition-all duration-300">
+      {/if}
+      <div class="pointer-events-none hidden sm:flex items-center justify-center w-7.5 h-7.5 rounded-full bg-muted/30 group-hover:bg-muted group-hover:text-foreground transition-all duration-300">
         <ArrowRightIcon class="w-3.5 h-3.5" />
       </div>
     </div>

@@ -3,8 +3,7 @@
   // status and tags; then when, how many players and the action. On phones
   // the second half is one line.
   import { Tag } from "#lib/components/ui/tag/index.js";
-  import { goto } from "$app/navigation";
-  import { actionLabel, beijingTitle, countdownLabel, displayCapacity, startTimeLabel, statusLabel, statusTone } from "#lib/lobby.js";
+  import { actionLabel, beijingTitle, countdownLabel, startTimeLabel, statusLabel, statusTone } from "#lib/lobby.js";
   import EventTags from "./EventTags.svelte";
   import EventMark from "./EventMark.svelte";
   import ClockIcon from "@lucide/svelte/icons/clock";
@@ -18,12 +17,9 @@
   let filled = $derived(t.status === "voting" ? t.voter_count || 0 : t.player_count || 0);
 </script>
 
+<!-- The name is a real link stretched over the whole row (so it opens in a new tab with a middle / Ctrl click); the buttons sit above it. -->
 <div
-  role="button"
-  tabindex="0"
-  onclick={() => goto(href)}
-  onkeydown={(e) => e.key === "Enter" && goto(href)}
-  class="group flex flex-col md:flex-row md:items-center justify-between px-4 py-3 md:p-4.5 hover:bg-muted/40 transition-colors cursor-pointer gap-2.5 md:gap-4"
+  class="group relative focus-within:bg-muted/40 flex flex-col md:flex-row md:items-center justify-between px-4 py-3 md:p-4.5 hover:bg-muted/40 transition-colors cursor-pointer gap-2.5 md:gap-4"
 >
   <!-- Left: avatar + title -->
   <div class="flex items-center gap-3 md:gap-4 min-w-0 flex-1">
@@ -31,12 +27,12 @@
     <div class="min-w-0">
       <div class="flex items-center gap-2 flex-wrap">
         <h3 class="font-bold text-base text-foreground group-hover:text-brand-ink transition-colors truncate max-w-[280px] sm:max-w-[400px]">
-          {t.name}
+          <a {href} class="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">{t.name}</a>
         </h3>
         <Tag tone={statusTone(t.status)} dot={t.status === "in_progress"}>{statusLabel(t.status)}</Tag>
         {#if registered}<Tag tone="success">已报名</Tag>{/if}
       </div>
-      <EventTags {t} />
+      <EventTags {t} showId={isAdmin} />
     </div>
   </div>
 
@@ -74,18 +70,18 @@
         {#if t.status === "voting"}
           <span>{t.voter_count || 0} 人投票</span>
         {:else}
-          <span>{t.player_count || 0} / {displayCapacity(t)}</span>
+          <span>{t.player_count || 0} / {t.player_capacity || 128}</span>
         {/if}
       </div>
       <div class="hidden md:block flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
         <div
           class="h-full bg-primary rounded-full transition-all duration-500"
-          style="width: {Math.min(100, (filled / displayCapacity(t)) * 100)}%"
+          style="width: {Math.min(100, (filled / (t.player_capacity || 128)) * 100)}%"
         ></div>
       </div>
     </div>
 
-    <div class="flex items-center gap-1.5">
+    <div class="relative z-10 flex items-center gap-1.5">
       {#if isAdmin}
         <button
           type="button"
@@ -101,7 +97,7 @@
           <Trash2Icon class="w-4 h-4" />
         </button>
       {/if}
-      <div class="flex items-center gap-1.5 text-small font-bold text-muted-foreground/70 group-hover:text-brand-ink transition-colors">
+      <div class="pointer-events-none flex items-center gap-1.5 text-small font-bold text-muted-foreground/70 group-hover:text-brand-ink transition-colors">
         <span class="hidden sm:inline">{actionLabel(t)}</span>
         <div class="flex items-center justify-center w-8 h-8 rounded-full bg-muted/40 group-hover:bg-primary group-hover:text-primary-foreground transition-all duration-300">
           <ArrowRightIcon class="w-4 h-4 transition-transform group-hover:translate-x-0.5" />

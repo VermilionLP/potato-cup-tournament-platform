@@ -10,6 +10,8 @@
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import MissionCard from "#lib/components/maps/MissionCard.svelte";
+  import MissionThumb from "#lib/components/maps/MissionThumb.svelte";
+  import { levelName } from "@potato-cup/shared/mission-blk.js";
   import MissionHowTo from "#lib/components/maps/MissionHowTo.svelte";
   import MissionCreateDialog from "#lib/components/maps/MissionCreateDialog.svelte";
   import MapsTabs from "#lib/components/maps/MapsTabs.svelte";
@@ -20,6 +22,17 @@
   let missions = $state([]);
   let loading = $state(true);
   let creating = $state(false);
+  // Maps grouped by place (most share one), in list order: one picture per
+  // place instead of the same picture on every card.
+  let places = $derived.by(() => {
+    const groups = new Map();
+    for (const m of missions) {
+      const key = m.location || levelName(m.summary?.level) || "";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(m);
+    }
+    return [...groups].map(([place, list]) => ({ place, list }));
+  });
 
   async function load() {
     try {
@@ -42,7 +55,7 @@
 <svelte:head><title>比赛地图 · Potato Cup</title></svelte:head>
 
 <!-- The same frame as /pools (its tab), so switching tabs moves nothing. -->
-<div class="mx-auto w-full min-w-0 max-w-6xl space-y-4 px-1 sm:px-4 py-2 sm:py-6">
+<div class="w-full min-w-0 space-y-4">
   <div class="space-y-3">
   <PageHeader steady title="比赛地图" icon={MapIcon} description="复制开房链接，在自定义战斗里用 Missions by URL 创建比赛房间。">
     {#snippet more()}
@@ -60,11 +73,22 @@
   {:else if !missions.length}
     <EmptyState icon={MapIcon} title="还没有比赛地图" hint={isAdmin ? "点右上角「添加地图」上传 .blk 文件或从链接导入。" : "管理员添加后会显示在这里。"} />
   {:else}
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {#each missions as m (m.id)}
-        <MissionCard mission={m} />
-      {/each}
-    </div>
+    {#each places as g (g.place)}
+      <section class="space-y-3">
+        <div class="flex items-center gap-3">
+          <MissionThumb mission={g.list[0]} class="w-28 shrink-0 rounded-lg sm:w-36" />
+          <div class="min-w-0">
+            <h2 class="truncate text-heading font-bold" data-no-i18n>{g.place || "其他"}</h2>
+            <p class="text-small text-muted-foreground">{g.list.length} 张地图</p>
+          </div>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {#each g.list as m (m.id)}
+            <MissionCard mission={m} thumb={false} />
+          {/each}
+        </div>
+      </section>
+    {/each}
   {/if}
 </div>
 

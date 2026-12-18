@@ -12,6 +12,12 @@
   import UsersIcon from "@lucide/svelte/icons/users";
 
   let { players = [], isAdmin = false, emptyText = "", onedit, footer } = $props();
+  // Guests get no contacts from the server, so the column would only repeat
+  // 「登录后可见」 on every row: it is left out and said once under the table.
+  let guest = $derived(!userState.id && !userState.adminToken);
+  // Only admins and signed-in players (their own row) have anything to edit.
+  let canEdit = $derived(isAdmin || Boolean(userState.id));
+  let columns = $derived(4 + (guest ? 0 : 1) + (isAdmin ? 1 : 0) + (canEdit ? 1 : 0));
 </script>
 
 <div class="hidden sm:block bg-card border border-border rounded-xl overflow-hidden shadow-sm">
@@ -22,10 +28,10 @@
           <th class="px-5 py-3">选手</th>
           <th class="px-5 py-3">战队</th>
           <th class="px-5 py-3">国籍</th>
-          <th class="px-5 py-3">联系方式</th>
+          {#if !guest}<th class="px-5 py-3">联系方式</th>{/if}
           <th class="px-5 py-3">Liquipedia</th>
           {#if isAdmin}<th class="px-5 py-3">IP 地址</th>{/if}
-          <th class="px-5 py-3 text-right">操作</th>
+          {#if canEdit}<th class="px-5 py-3 text-right">操作</th>{/if}
         </tr>
       </thead>
       <tbody class="divide-y divide-border/50">
@@ -49,7 +55,7 @@
             </td>
             <td class="px-5 py-3">
               {#if p.team}
-                <Badge variant="outline" class="text-small px-1.5 py-0 bg-secondary/10 text-secondary border-secondary/25 font-semibold">
+                <Badge variant="outline" class="text-small px-1.5 py-0 bg-muted text-foreground/80 border-border font-semibold">
                   {p.team}
                 </Badge>
               {:else}
@@ -62,11 +68,13 @@
                 <span class="text-xs text-muted-foreground uppercase">{p.flag || "—"}</span>
               </span>
             </td>
-            <td class="px-5 py-3">
-              <div class="flex flex-wrap gap-1 max-w-[280px]">
-                <ContactBadges tags={p.battle_tags} />
-              </div>
-            </td>
+            {#if !guest}
+              <td class="px-5 py-3">
+                <div class="flex flex-wrap gap-1 max-w-[280px]">
+                  <ContactBadges tags={p.battle_tags} />
+                </div>
+              </td>
+            {/if}
             <td class="px-5 py-3">
               {#if p.link}
                 <a href={wikiUrl(p.link)} target="_blank" rel="noopener" class="text-small text-brand-ink hover:underline truncate block max-w-[160px]" title={p.link}>
@@ -77,6 +85,7 @@
               {/if}
             </td>
             {#if isAdmin}<td class="px-5 py-3 num text-xs text-muted-foreground/85">{p.last_ip || "—"}</td>{/if}
+            {#if canEdit}
             <td class="px-5 py-3 text-right">
               {#if isAdmin || p.id === userState.id}
                 <Button
@@ -89,12 +98,13 @@
                 </Button>
               {/if}
             </td>
+            {/if}
           </tr>
         {/each}
 
         {#if players.length === 0}
           <tr>
-            <td colspan={isAdmin ? 7 : 6} class="px-5 py-16 text-center">
+            <td colspan={columns} class="px-5 py-16 text-center">
               <div class="flex flex-col items-center gap-2 text-muted-foreground">
                 <UsersIcon class="w-8 h-8 opacity-30" />
                 <p class="text-sm">{emptyText}</p>

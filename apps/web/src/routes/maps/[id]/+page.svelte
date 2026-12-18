@@ -62,7 +62,7 @@
 
 <svelte:head><title>{mission ? `${mission.name} · Potato Cup` : "比赛地图 · Potato Cup"}</title></svelte:head>
 
-<div class="mx-auto max-w-5xl space-y-5 px-4 py-6">
+<div class="w-full min-w-0 space-y-5">
   <a href="/maps" class="inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeftIcon class="size-4" />比赛地图</a>
 
   {#if loading}

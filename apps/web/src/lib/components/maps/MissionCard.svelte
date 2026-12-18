@@ -12,7 +12,8 @@
   import EyeOffIcon from "@lucide/svelte/icons/eye-off";
   import MapPinIcon from "@lucide/svelte/icons/map-pin";
 
-  let { mission, compact = false } = $props();
+  // `thumb = false`: no picture (the /maps list shows one per place above its maps).
+  let { mission, compact = false, thumb = true } = $props();
 
   const summary = $derived(mission.summary);
   const modes = $derived(modeLabels(summary));
@@ -26,21 +27,30 @@
   }
 </script>
 
+{#snippet marks(onPicture)}
+  {@const cls = onPicture ? "bg-black/55 text-white backdrop-blur-sm" : "bg-muted text-foreground/80"}
+  {#each modes as m (m)}<span class="rounded-md px-2 py-0.5 text-small font-semibold {cls}">{m}</span>{/each}
+  {#if mission.hidden}<span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-small font-semibold {cls}"><EyeOffIcon class="size-3" />已隐藏</span>{/if}
+  {#if !summary}<span class="rounded-md bg-loss px-2 py-0.5 text-small font-semibold text-white">文件读不出来</span>{/if}
+{/snippet}
+
 <article class="flex flex-col overflow-hidden rounded-xl border border-border bg-card {mission.hidden ? 'opacity-70' : ''}">
+  {#if thumb}
   <a href="/maps/{mission.id}" class="group relative block" aria-label={mission.name}>
     <MissionThumb {mission} class="transition-transform duration-300 group-hover:scale-[1.02]" />
     <div class="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
-      {#each modes as m (m)}<span class="rounded-md bg-black/55 px-2 py-0.5 text-small font-semibold text-white backdrop-blur-sm">{m}</span>{/each}
-      {#if mission.hidden}<span class="inline-flex items-center gap-1 rounded-md bg-black/55 px-2 py-0.5 text-small font-semibold text-white"><EyeOffIcon class="size-3" />已隐藏</span>{/if}
-      {#if !summary}<span class="rounded-md bg-loss px-2 py-0.5 text-small font-semibold text-white">文件读不出来</span>{/if}
+      {@render marks(true)}
     </div>
   </a>
+  {/if}
 
   <div class="flex flex-1 flex-col gap-3 p-4">
     <div class="min-w-0">
       <a href="/maps/{mission.id}" class="block truncate text-base font-bold leading-snug hover:text-brand-ink" data-no-i18n>{mission.name}</a>
-      {#if place}
+      {#if place && thumb}
         <p class="mt-0.5 flex items-center gap-1 truncate text-small text-muted-foreground"><MapPinIcon class="size-3 shrink-0" /><span class="truncate" data-no-i18n>{place}</span></p>
+      {:else if !thumb}
+        <div class="mt-1 flex flex-wrap gap-1.5">{@render marks(false)}</div>
       {/if}
     </div>
 

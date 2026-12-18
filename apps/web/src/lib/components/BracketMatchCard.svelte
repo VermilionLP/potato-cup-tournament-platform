@@ -65,7 +65,8 @@
       <!-- The drawn vehicle; on the BP button instead when there is one. -->
       {#if bpResult(match) && !(banpickEnabled && playable)}
         <span class="min-w-0 truncate rounded-full bg-brand-soft px-1.5 leading-[15px] font-bold text-brand-soft-foreground" title={bpResult(match)}>{bpResult(match)}</span>
-      {:else if bpUnderWay(match)}
+      {:else if playable && bpUnderWay(match)}
+        <!-- Only while the match can still be played: a finished match with an unfinished BP has nothing in progress. -->
         <span class="shrink-0 whitespace-nowrap rounded-full border border-dashed border-brand-300 px-1.5 leading-[13px] font-bold text-brand-ink" title="Ban/Pick 进行中">BP 中</span>
       {/if}
       {#if hasLiveScore(match)}
