@@ -7,7 +7,7 @@
 //   `{ rev, groups: { playerId: groupNumber } }`); players nobody placed
 //   (late sign-ups, or the admin placed only some) are added in seed order to
 //   the group with the fewest players (the first such group on a tie).
-// 选人仪式 events form their groups by the draft instead (group-draft.js).
+// An admin runs a draft (选人) by placing players one by one in 管理小组.
 //
 // How many groups (like Challonge): admins add and delete groups in
 // 「管理小组」 (`tournaments.group_count`, migration 065); the bracket
@@ -21,8 +21,7 @@ export const DEFAULT_GROUP_COUNT = 2;
 export const MAX_GROUP_COUNT = 26;
 
 /**
- * Number of groups of a two-stage event (not 选人仪式, which always has
- * four) with `playerCount` players: `t` = { group_count, swiss_group_size }.
+ * Number of groups of a two-stage event with `playerCount` players: `t` = { group_count, swiss_group_size }.
  */
 export function eventGroupCount(t, playerCount) {
   const stored = Number(t?.group_count);

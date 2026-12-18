@@ -46,18 +46,15 @@ test("bracket fields: the same body for creating and for event settings", async 
   const { bracketFields, bracketProblem, formFromEvent, newEventForm } = await import("../src/lib/create-event.js");
   const form = { ...newEventForm("2026"), format: "double_elim", grandFinalReset: false };
   assert.deepEqual(bracketFields(form), {
-    format: "double_elim", loser_advances: 0, grand_final_reset: false, swiss_rounds: null, playoff_format: null, advance_per_group: null, group_draft_enabled: false,
+    format: "double_elim", loser_advances: 0, grand_final_reset: false, swiss_rounds: null, playoff_format: null, advance_per_group: null,
   });
   // From a saved event and back: unchanged.
   const saved = { format: "swiss", swiss_rounds: 5, playoff_format: "single_elim", swiss_group_size: 4, advance_per_group: 2, grand_final_reset: false };
   assert.deepEqual(bracketFields(formFromEvent(saved)), {
-    format: "swiss", loser_advances: 0, grand_final_reset: false, swiss_rounds: 5, playoff_format: "single_elim", advance_per_group: 2, group_draft_enabled: false,
+    format: "swiss", loser_advances: 0, grand_final_reset: false, swiss_rounds: 5, playoff_format: "single_elim", advance_per_group: 2,
   });
-  // 选人仪式 round-trips; always four groups, so no group size is sent or needed.
-  const drafted = bracketFields(formFromEvent({ ...saved, swiss_group_size: null, group_draft_enabled: true }));
-  assert.equal(drafted.group_draft_enabled, true);
-  assert.equal("swiss_group_size" in drafted, false);
-  assert.equal(bracketProblem({ ...form, format: "two_stage", groupFormat: "double_elim", groupDraft: true }), "");
+  // No group size is sent: groups are made in 管理小组.
+  assert.equal("swiss_group_size" in bracketFields(formFromEvent(saved)), false);
   assert.equal(bracketProblem({ ...form, format: "swiss", swissRoundsMode: "manual", swissRounds: 99 }).length > 0, true);
   // Groups are made in 管理小组; double-elimination groups still need 2+ qualifiers.
   assert.match(bracketProblem({ ...form, format: "two_stage", groupFormat: "double_elim", advancePerGroup: 1 }), /至少晋级 2 人/);

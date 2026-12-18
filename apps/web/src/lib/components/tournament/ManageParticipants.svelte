@@ -2,7 +2,7 @@
   // 「管理选手」 tab of ParticipantsCard (admins, during registration): the
   // seed table. Drag a row by its handle (or use the arrows) to change the
   // seeds, re-seed automatically (ladder MMR, or the season points
-  // leaderboard for 选人仪式 events), shuffle similar seeds, edit a player's
+  // leaderboard 年度积分榜: seed_mode 'points'), shuffle similar seeds, edit a player's
   // profile or remove them. Any manual change switches to manual seeding.
   import { gameModeInfo, vehiclePoolLabel } from "#lib/tournament.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
@@ -22,10 +22,9 @@
 
   let { tournament, seedOrder = [], playerName, onauto, onrandom, onreorder, onedit, onremove } = $props();
 
-  // 选人仪式 events seed by the season points leaderboard (年度积分榜), not the ladder.
-  let byPoints = $derived(Boolean(tournament.group_draft_enabled && tournament.playoff_format));
-  // Seeds can't change once the 选人仪式 has started (its captains are fixed).
-  let locked = $derived(Boolean(byPoints && tournament.group_draft));
+  // seed_mode 'points': seeded by the season points leaderboard (年度积分榜),
+  // e.g. for a draft run by hand in 管理小组; 'auto': by the ladder.
+  let byPoints = $derived(tournament.seed_mode === "points");
   let division = $derived(
     gameModeInfo(tournament.game_mode).code + (vehiclePoolLabel(tournament.vehicle_pool) ? ` ${vehiclePoolLabel(tournament.vehicle_pool)}` : ""),
   );
@@ -39,7 +38,7 @@
     return rows.filter((r) => r.id.toLowerCase().includes(q) || (r.p?.display_name || "").toLowerCase().includes(q));
   });
   // Dragging needs the whole list in view.
-  let canDrag = $derived(!query.trim() && !locked);
+  let canDrag = $derived(!query.trim());
 
   let dragFrom = $state(/** @type {number | null} */ (null));
   let dragOver = $state(/** @type {number | null} */ (null));
@@ -75,15 +74,12 @@
       </Badge>
       <span class="text-small text-muted-foreground">
         {#if byPoints}
-          年度积分榜（本场赛季、同类型）靠前的在前，前 4 名当 A–D 组种子；没有积分的按天梯排在后面。
+          年度积分榜（本场赛季、同类型）靠前的在前；没有积分的按天梯排在后面。新报名的选手也按这个顺序插入。
         {:else}
           按 {division} 分榜 MMR，高种子在前，轮空优先给高种子；没有该分榜对局的选手排在最后。
         {/if}
       </span>
     </div>
-    {#if locked}
-      <p class="text-small text-amber-600 dark:text-amber-400">选人仪式已经开始，种子不能再改（重新开始选人时才会按新的种子确定各组种子）。</p>
-    {/if}
   </div>
 
   <div class="flex flex-wrap items-center gap-2">
@@ -93,9 +89,13 @@
       <SearchIcon class="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
     </label>
     <div class="ml-auto flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" onclick={onauto} disabled={locked} class="gap-1">
+      <Button variant="outline" size="sm" onclick={() => onauto?.("ladder")} class="gap-1">
         <RefreshCwIcon class="size-3.5" />
-        {byPoints ? "按年度积分榜重排" : "按天梯分重排"}
+        按天梯分重排
+      </Button>
+      <Button variant="outline" size="sm" onclick={() => onauto?.("points")} class="gap-1">
+        <RefreshCwIcon class="size-3.5" />
+        按年度积分榜重排
       </Button>
       {#if !byPoints}
         <Button variant="outline" size="sm" onclick={onrandom} class="gap-1" title="只打乱 MMR 相近的选手，前 2 / 后 2 名不动">
@@ -165,7 +165,7 @@
             <Button variant="ghost" size="icon-xs" title="编辑选手资料" onclick={() => p && onedit?.(p)}>
               <PencilIcon class="size-3.5" />
             </Button>
-            <Button variant="ghost" size="icon-xs" title="注销此选手" disabled={locked} onclick={() => remove(id)} class="hover:text-red-600 dark:hover:text-red-400">
+            <Button variant="ghost" size="icon-xs" title="注销此选手" onclick={() => remove(id)} class="hover:text-red-600 dark:hover:text-red-400">
               <TrashIcon class="size-3.5" />
             </Button>
           </span>

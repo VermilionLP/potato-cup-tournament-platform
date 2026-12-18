@@ -3571,4 +3571,12 @@ export default {
   "小组数必须是 1–{0}": "The number of groups must be 1–{0}",
   "分 {0} 组": "{0} groups",
   "分 {0} 组，每组前 {1} 名晋级": "{0} groups, top {1} advance",
+  "各组按「管理小组」里的分组进行，打完后由管理员确认进入淘汰赛。": "Groups are played as set in Manage groups; an admin confirms the move to the playoffs once they finish.",
+  "{0} 分到 {1} 组": "{0} moved to group {1}",
+  "可以把选手拖到另一组，或用「分配选手」挑人（现场选人也在这里操作）。": "Drag a player onto another group, or pick players with Assign players (a live draft is run here too).",
+  "勾选要移到这一组的选手（按种子排序）。": "Tick the players to move to this group (by seed).",
+  "年度积分榜（本场赛季、同类型）靠前的在前；没有积分的按天梯排在后面。新报名的选手也按这个顺序插入。": "Higher on the season points leaderboard (this event's season and type) first; players without points follow by ladder. New sign-ups are placed the same way.",
+  "选手的 QQ / Discord 登录后可见": "Players' QQ / Discord are shown after signing in",
+  "已按年度积分榜重排种子": "Re-seeded by the season points leaderboard",
+  " · 每组前 {0} 名晋级": " · top {0} per group advance",
 };
