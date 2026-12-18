@@ -1,13 +1,12 @@
 // Groups of a two-stage event (小组赛 + 淘汰赛), the way the 「管理小组」
 // tab of the event page forms them (the server's match generation and the
 // page use these functions, so the preview and the start agree):
-// - automatically: players in seed order dealt to the groups in snake order
-//   (A B C D D C B A …);
-// - by hand: an admin puts players into groups (`tournaments.group_assignment`,
-//   `{ rev, groups: { playerId: groupNumber } }`); players nobody placed
-//   (late sign-ups, or the admin placed only some) are added in seed order to
-//   the group with the fewest players (the first such group on a tie).
-// An admin runs a draft (选人) by placing players one by one in 管理小组.
+// like Challonge, the groups start empty and an admin puts players into them
+// (`tournaments.group_assignment`, `{ rev, groups: { playerId: groupNumber } }`,
+// NULL = nobody placed yet): by hand, one by one (a draft, 选人), or all at
+// once in snake order by seed (`snakeGroups`: A B C D D C B A …). Players
+// nobody placed (late sign-ups too) wait in 「未分配」; the event can't start
+// until everyone is in a group.
 //
 // How many groups (like Challonge): admins add and delete groups in
 // 「管理小组」 (`tournaments.group_count`, migration 065); the bracket
@@ -34,7 +33,7 @@ export function eventGroupCount(t, playerCount) {
 
 /**
  * The placements after deleting group `group` (1-based) of `count`: its
- * players are no longer placed (they join the smallest group again) and the
+ * players are no longer placed (back to 「未分配」) and the
  * groups after it move up a letter. Returns the new { playerId: n }.
  */
 export function deleteGroup(groups, group, count) {
@@ -75,29 +74,22 @@ export function cleanAssignment(groups, playerIds, groupCount) {
 }
 
 /**
- * The groups the event will play: `assignment` is the stored record (or null
- * for automatic groups). Returns Map id -> group for every player.
+ * The groups of the players placed so far: `assignment` is the stored record
+ * (or null: nobody placed). Returns Map id -> group for the placed players
+ * only, in seed order; see `unplacedIds` for the rest.
  */
 export function resolveGroups(idsBySeed, groupCount, assignment) {
   const ids = idsBySeed.map(String);
-  const count = Math.max(1, Number(groupCount) || 1);
-  const placed = cleanAssignment(assignment?.groups, ids, count);
-  if (!assignment || !Object.keys(placed).length) return snakeGroups(ids, count);
+  const placed = cleanAssignment(assignment?.groups, ids, groupCount);
   const result = new Map();
-  const sizes = Array(count).fill(0);
-  for (const id of ids) {
-    if (placed[id] === undefined) continue;
-    result.set(id, placed[id]);
-    sizes[placed[id] - 1] += 1;
-  }
-  for (const id of ids) {
-    if (result.has(id)) continue;
-    let best = 0;
-    for (let g = 1; g < count; g += 1) if (sizes[g] < sizes[best]) best = g;
-    result.set(id, best + 1);
-    sizes[best] += 1;
-  }
+  for (const id of ids) if (placed[id] !== undefined) result.set(id, placed[id]);
   return result;
+}
+
+/** Players (in seed order) not in any group yet (「未分配」). */
+export function unplacedIds(idsBySeed, groupCount, assignment) {
+  const placed = cleanAssignment(assignment?.groups, idsBySeed, groupCount);
+  return idsBySeed.map(String).filter((id) => placed[id] === undefined);
 }
 
 /** Group sizes [size of A, size of B, …] of a resolved Map. */

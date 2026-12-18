@@ -39,7 +39,7 @@
       />
     </label>
     <p class="min-w-0 flex-1 pb-1 text-small text-muted-foreground">
-      小组像 Challonge 一样在赛事页的「管理小组」里添加、删除和分配选手（新赛事默认 A、B 两组，按种子蛇形分组）。
+      小组像 Challonge 一样在赛事页的「管理小组」里添加、删除和分配选手（新赛事默认 A、B 两个空组，可一键按种子蛇形分组）。
     </p>
   </div>
   {#if problem}

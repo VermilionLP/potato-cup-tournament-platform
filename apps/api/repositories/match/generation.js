@@ -20,9 +20,10 @@ import { buildRounds, insertDoubleElimRows, insertSwissRound, loadSeededPlayers,
 // everything else is the playoff.
 const GROUP_STAGE_BRACKETS = [SWISS_BRACKET, ...GROUP_BRACKETS];
 
-// The groups of a two-stage event: dealt in snake order by seed, or as an
-// admin placed them in 「管理小组」 (`group_assignment`; the number of groups
-// is `group_count`, @potato-cup/shared/group-assign.js).
+// The groups of a two-stage event as an admin placed them in 「管理小组」
+// (`group_assignment`; the number of groups is `group_count`,
+// @potato-cup/shared/group-assign.js). Before everyone is placed the
+// preview shows the groups with 2+ players only (the start is refused).
 function groupsOf(t, players) {
   const groupCount = eventGroupCount(t, players.length);
   return { groups: resolveGroups(players.map((p) => p.id), groupCount, t.group_assignment), groupCount };
@@ -95,6 +96,7 @@ export function matchGeneration(db, { getByTournament }) {
       await saveGroups(client, tournamentId, players, groups);
       for (let g = 1; g <= groupCount; g += 1) {
         const own = players.filter((p) => groups.get(p.id) === g);
+        if (own.length < 2) continue;
         const totalRounds = effectiveSwissRounds(t.swiss_rounds, own.length);
         await insertSwissRound(client, tournamentId, 1, pairSwissRound(own, [], 1, { totalRounds }), g);
       }
@@ -166,6 +168,7 @@ export function matchGeneration(db, { getByTournament }) {
       await saveGroups(client, tournamentId, players, groups);
       for (let g = 1; g <= groupCount; g += 1) {
         const own = players.filter((p) => groups.get(p.id) === g).map((p) => p.id);
+        if (own.length < 2) continue;
         await insertDoubleElimRows(client, tournamentId, groupBracketRows(t.format, own, t.advance_per_group, g));
       }
     });

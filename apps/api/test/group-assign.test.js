@@ -1,31 +1,32 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_GROUP_COUNT, assignmentProblem, cleanAssignment, deleteGroup, eventGroupCount, groupSizes, resolveGroups, snakeGroups } from '@potato-cup/shared/group-assign.js';
+import { DEFAULT_GROUP_COUNT, assignmentProblem, cleanAssignment, deleteGroup, eventGroupCount, groupSizes, resolveGroups, snakeGroups, unplacedIds } from '@potato-cup/shared/group-assign.js';
 import { assignGroups, assignedGroupsProblem } from '../lib/group-stage.js';
 import { assignedStartProblem } from '../repositories/group-assign-repo.js';
 
 const ids = (n) => Array.from({ length: n }, (_, i) => `p${i + 1}`);
 const groupsOf = (map) => Object.fromEntries(map);
 
-test('automatic groups are the snake order by seed (as before)', () => {
+test('按种子自动分组 is the snake order by seed', () => {
   const players = ids(8);
   const snake = snakeGroups(players, 4);
   assert.deepEqual([...snake.values()], [1, 2, 3, 4, 4, 3, 2, 1]);
   assert.deepEqual(groupsOf(snake), groupsOf(assignGroups(players.map((id) => ({ id })), 4)));
-  assert.deepEqual(groupsOf(resolveGroups(players, 4, null)), groupsOf(snake));
 });
 
-test('hand-placed players stay; the others join the smallest group in seed order', () => {
+test('groups start empty; only placed players are in a group', () => {
   const players = ids(8);
-  const groups = resolveGroups(players, 2, { rev: 1, groups: { p1: 1, p2: 1, p3: 1 } });
-  assert.deepEqual(groupsOf(groups), { p1: 1, p2: 1, p3: 1, p4: 2, p5: 2, p6: 2, p7: 1, p8: 2 });
-  assert.deepEqual(groupSizes(groups, 2), [4, 4]);
+  assert.deepEqual(groupsOf(resolveGroups(players, 2, null)), {});
+  assert.deepEqual(unplacedIds(players, 2, null), players);
+  const groups = resolveGroups(players, 2, { rev: 1, groups: { p1: 1, p2: 1, p3: 2 } });
+  assert.deepEqual(groupsOf(groups), { p1: 1, p2: 1, p3: 2 });
+  assert.deepEqual(groupSizes(groups, 2), [2, 1]);
+  assert.deepEqual(unplacedIds(players, 2, { groups: { p1: 1, p2: 1, p3: 2 } }), ['p4', 'p5', 'p6', 'p7', 'p8']);
 });
 
 test('players who left and groups past the count are ignored', () => {
   assert.deepEqual(cleanAssignment({ p1: 2, gone: 1, p2: 5, p3: '1' }, ids(4), 2), { p1: 2, p3: 1 });
-  // Nothing left placed: back to the snake order.
-  assert.deepEqual(groupsOf(resolveGroups(ids(4), 2, { groups: { gone: 1 } })), groupsOf(snakeGroups(ids(4), 2)));
+  assert.deepEqual(unplacedIds(ids(4), 2, { groups: { gone: 1, p2: 5 } }), ids(4));
 });
 
 test('an assignment sent by an admin is checked', () => {
@@ -43,11 +44,15 @@ test('uneven hand-placed groups must still be playable', () => {
   assert.match(assignedGroupsProblem([6, 2], { format: 'single_elim', perGroup: 2 }), /B 组（2 人）/);
 });
 
-test('the start checks hand-placed groups', () => {
-  const t = { playoff_format: 'single_elim', format: 'swiss', swiss_group_size: 4, swiss_rounds: 'auto', advance_per_group: 1 };
-  assert.equal(assignedStartProblem({ ...t, group_assignment: null }, ids(8)), null); // 2 groups of 4
-  const lopsided = { rev: 1, groups: { p1: 1, p2: 1, p3: 1, p4: 1, p5: 1, p6: 1, p7: 1 } };
+test('the start needs everyone in a group, and playable groups', () => {
+  const t = { playoff_format: 'single_elim', format: 'swiss', group_count: 2, swiss_rounds: 'auto', advance_per_group: 1 };
+  assert.match(assignedStartProblem({ ...t, group_assignment: null }, ids(8)), /还有 8 名选手没有分组/);
+  const snake = { rev: 1, groups: Object.fromEntries(snakeGroups(ids(8), 2)) };
+  assert.equal(assignedStartProblem({ ...t, group_assignment: snake }, ids(8)), null);
+  const lopsided = { rev: 1, groups: { p1: 1, p2: 1, p3: 1, p4: 1, p5: 1, p6: 1, p7: 1, p8: 2 } };
   assert.match(assignedStartProblem({ ...t, group_assignment: lopsided }, ids(8)), /B 组只有 1 人/);
+  // Removed at the start: only who will play counts.
+  assert.equal(assignedStartProblem({ ...t, group_assignment: snake }, ids(7)), null);
 });
 
 test('the number of groups: set in 管理小组, else from an old group size, else two', () => {
@@ -62,8 +67,8 @@ test('deleting a group unplaces its players and moves the later groups up', () =
   assert.deepEqual(deleteGroup({ a: 1, b: 2 }, 2, 2), { a: 1 });
 });
 
-test('automatic groups are checked by their real sizes at the start too', () => {
-  const t = { playoff_format: 'single_elim', format: 'swiss', group_count: 5, swiss_rounds: 'auto', advance_per_group: 1, group_assignment: null };
-  assert.match(assignedStartProblem(t, ids(8)), /只有 1 人/);
-  assert.equal(assignedStartProblem({ ...t, group_count: 2 }, ids(8)), null);
+test('empty groups are checked at the start too', () => {
+  const groups = Object.fromEntries(snakeGroups(ids(8), 2));
+  const t = { playoff_format: 'single_elim', format: 'swiss', group_count: 3, swiss_rounds: 'auto', advance_per_group: 1, group_assignment: { rev: 1, groups } };
+  assert.match(assignedStartProblem(t, ids(8)), /C 组只有 0 人/);
 });
