@@ -96,22 +96,19 @@ export function registrationActions(ctx) {
     }
   }
 
-  async function moveSeed(idx, dir) {
+  // A whole new seed order (管理选手: a row dragged to another place).
+  async function reorderSeeds(order) {
     if (!ctx.ensureAdmin()) return;
-    const target = idx + dir;
-    const order = [...ctx.seedOrder()];
-    if (target < 0 || target >= order.length) return;
-    [order[idx], order[target]] = [order[target], order[idx]];
+    const before = ctx.seedOrder();
     ctx.setSeedOrder(order);
     try {
       await API.setSeeds(ctx.tid(), order);
-      // Reload so the seed panel keeps the ladder MMR/tier fields and the
-      // preview stays in sync with the server-side seed order.
       await ctx.load();
     } catch (e) {
+      ctx.setSeedOrder(before);
       toast.error("保存种子排序失败: " + e.message);
     }
   }
 
-  return { doRegister, doBatchRegister, doUnregister, autoSeed, randomizeSeed, moveSeed };
+  return { doRegister, doBatchRegister, doUnregister, autoSeed, randomizeSeed, reorderSeeds };
 }

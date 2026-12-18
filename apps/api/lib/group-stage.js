@@ -247,3 +247,27 @@ export function twoStageStartBlockedReason(playerCount, { rounds, groupSize, per
   }
   return null;
 }
+
+/**
+ * Why groups an admin placed by hand (「管理小组」, uneven sizes are possible)
+ * cannot be played, or null. `sizes`: players per group, A first.
+ */
+export function assignedGroupsProblem(sizes, { format, rounds, perGroup }) {
+  if (!sizes.length) return null;
+  const label = (i) => groupLabel(i + 1);
+  const k = Number(perGroup) || 0;
+  for (let i = 0; i < sizes.length; i += 1) {
+    const size = sizes[i];
+    if (size < MIN_GROUP_SIZE) return `${label(i)} 组只有 ${size} 人，每组至少需要 ${MIN_GROUP_SIZE} 人`;
+    if (format === 'swiss') {
+      if (k > size) return `每组晋级 ${k} 人，但 ${label(i)} 组只有 ${size} 人`;
+      if (!isAutoRounds(rounds) && Number(rounds) > roundRobinRounds(size)) {
+        return `${label(i)} 组只有 ${size} 人，最多只能打 ${roundRobinRounds(size)} 轮瑞士轮（当前设置 ${rounds} 轮）`;
+      }
+    } else {
+      const problem = groupBracketProblem(format, size, k);
+      if (problem) return `${label(i)} 组（${size} 人）：${problem}`;
+    }
+  }
+  return null;
+}

@@ -5,15 +5,15 @@
   // groups: it runs during registration and the start uses its groups. The
   // captain on turn picks here; admins start / restart it, pick for a
   // captain and undo the last pick. Live: every change reloads the event.
+  // Shown in the 「管理小组」 tab of ParticipantsCard (the groups of a
+  // 选人仪式 event are formed here instead of by hand).
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
   import { draftGroupLabel, draftOrderText, draftView } from "#lib/group-draft.js";
-  import * as Card from "#lib/components/ui/card/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import Flag from "#lib/components/Flag.svelte";
-  import UsersIcon from "@lucide/svelte/icons/users";
   import UndoIcon from "@lucide/svelte/icons/undo-2";
   import RotateIcon from "@lucide/svelte/icons/rotate-ccw";
 
@@ -76,10 +76,9 @@
   }
 </script>
 
-<Card.Root class="border-primary/30 bg-card/40">
-  <Card.Header class="p-5 pb-3">
-    <Card.Title class="flex flex-wrap items-center gap-2 text-sm font-bold">
-      <UsersIcon class="size-4 text-brand-ink" />
+<div class="space-y-4">
+  <div class="space-y-1.5">
+    <p class="flex flex-wrap items-center gap-2 text-sm font-bold">
       <span class="mr-auto">选人仪式</span>
       <Badge variant="outline" class="text-small num">{draftOrderText(groupCount)}</Badge>
       {#if !view}
@@ -89,16 +88,15 @@
       {:else}
         <Badge variant="outline" class="text-small border-primary/30 bg-primary/10 text-brand-ink">进行中</Badge>
       {/if}
-    </Card.Title>
-    <Card.Description class="text-small">
+    </p>
+    <p class="text-small text-muted-foreground">
       {#if tournament?.format === "swiss"}
         年度积分榜排名前 {groupCount} 位各当一组的种子，每轮按 {draftOrderText(groupCount)} 的顺序轮流从其余选手中选人，组成自己的小组；之后各组打组内瑞士轮。
       {:else}
         年度积分榜排名前 {groupCount} 位各当一组的种子，每轮按 {draftOrderText(groupCount)} 的顺序轮流从其余选手中选人，组成自己的小组；之后各组进行组内比赛。
       {/if}
-    </Card.Description>
-  </Card.Header>
-  <Card.Content class="space-y-4 p-5 pt-0">
+    </p>
+  </div>
     {#if !view}
       <div class="space-y-2">
         <p class="text-small text-muted-foreground">按年度积分榜排出的种子，各组种子是：</p>
@@ -206,5 +204,4 @@
         </div>
       {/if}
     {/if}
-  </Card.Content>
-</Card.Root>
+</div>

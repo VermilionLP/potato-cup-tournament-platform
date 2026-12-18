@@ -115,6 +115,8 @@ export const CACHE_NEUTRAL_ROUTES = new Set([
   'DELETE /tournaments/:id/matches/:matchId/replays/:replayId',
   // 选人仪式 picks (routes/group-draft.js): groups and unplayed matches only.
   'POST /tournaments/:id/group-draft',
+  // 「管理小组」 hand-placed groups: groups and unplayed matches only.
+  'PUT /tournaments/:id/groups',
   'POST /players/:id/touch',
   'POST /push/subscribe',
   'DELETE /push/unsubscribe',
