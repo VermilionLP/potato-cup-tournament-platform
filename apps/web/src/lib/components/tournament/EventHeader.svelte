@@ -4,18 +4,18 @@
   // type, format, ladder limit; rewards: points and prizes), the player
   // count and the match time (with check-in). Admins change the tags and
   // points in EventSettingsDialog (the 设置 button, loaded for admins only).
-  import { groupCountOf } from "#lib/group-assign.js";
-  import { statusTone } from "#lib/lobby.js";
+  import { groupCountOf } from "#lib/bracket/group-assign.js";
+  import { statusTone } from "#lib/event/lobby.js";
   import { Tag } from "#lib/components/ui/tag/index.js";
   import { goto } from "$app/navigation";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { placeName, prizeRows, prizeTotal } from "#lib/points.js";
+  import { placeName, prizeRows, prizeTotal } from "#lib/ranking/points.js";
   import { lazy } from "#lib/lazy.js";
-  import { eventFormatLabel } from "#lib/tournament.js";
+  import { eventFormatLabel } from "#lib/event/tournament.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import MatchTime from "#lib/components/MatchTime.svelte";
+  import MatchTime from "#lib/components/common/MatchTime.svelte";
   import EventTagControls from "./EventTagControls.svelte";
   import LadderLimitTag from "./LadderLimitTag.svelte";
   import SettingsIcon from "@lucide/svelte/icons/settings";

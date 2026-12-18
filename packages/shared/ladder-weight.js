@@ -4,7 +4,7 @@
 // the same as weekly cups) times the tier's (tournaments.tier, S-D; C, the
 // weekly cups' default, is 1). Used by the server's ladder
 // (apps/api/lib/ladder.js) and the site's MMR preview
-// (apps/web/src/lib/ladder-sim.js), so both agree.
+// (apps/web/src/lib/ranking/ladder-sim.js), so both agree.
 
 export const LADDER_WEIGHTS = Object.freeze({
   major: 1.5, // 大型赛事

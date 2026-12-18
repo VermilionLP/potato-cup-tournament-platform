@@ -45,5 +45,48 @@ export function matchQueries(db) {
     await db.query('DELETE FROM axsuck.matches WHERE tournament_id = $1', [tournamentId]);
   }
 
-  return { getById, getByTournament, getNextPosition, create, clearMatches };
+  /** The score while the match is played (nulls clear it); the row, or null once decided. */
+  async function setLiveScore(id, score1, score2, at) {
+    const res = await db.query(
+      `UPDATE axsuck.matches SET live_score1 = $2, live_score2 = $3, live_score_at = $4
+       WHERE id = $1 AND status = 'pending' RETURNING *`,
+      [id, score1, score2, at],
+    );
+    return res.rows[0];
+  }
+
+  async function clearPendingReport(id) {
+    await db.query('UPDATE axsuck.matches SET pending_report = NULL WHERE id = $1', [id]);
+  }
+
+  /** Corrects the score only: no winner change, no advancement. */
+  async function setScore(id, score1, score2) {
+    await db.query('UPDATE axsuck.matches SET score1 = $1, score2 = $2 WHERE id = $3', [score1, score2, id]);
+  }
+
+  /** What Ban / Pick needs of the event: its settings and every pool template. */
+  async function banpickSetup(tournamentId) {
+    const event = (await db.query(
+      'SELECT vehicle_pool, game_mode, vehicle_template, banpick_enabled FROM axsuck.tournaments WHERE id = $1',
+      [tournamentId],
+    )).rows[0];
+    const templates = event?.banpick_enabled ? (await db.query(
+      'SELECT id, event_type, game_modes, rules, sort_order, vehicles FROM axsuck.vehicle_pools',
+    )).rows : [];
+    return { event, templates };
+  }
+
+  /** The Ban / Pick record, locked until the transaction `client` ends. */
+  async function lockBanpick(id, client) {
+    return (await client.query('SELECT banpick FROM axsuck.matches WHERE id = $1 FOR UPDATE', [id])).rows[0]?.banpick ?? null;
+  }
+
+  async function saveBanpick(id, record, runner = db) {
+    await runner.query('UPDATE axsuck.matches SET banpick = $2::jsonb WHERE id = $1', [id, JSON.stringify(record)]);
+  }
+
+  return {
+    getById, getByTournament, getNextPosition, create, clearMatches,
+    setLiveScore, clearPendingReport, setScore, banpickSetup, lockBanpick, saveBanpick,
+  };
 }

@@ -18,7 +18,7 @@
     gameModeLabel,
     gameModeTitle,
     vehiclePoolLabel,
-  } from "#lib/tournament.js";
+  } from "#lib/event/tournament.js";
 
   let { tournament = $bindable(), tid, isAdmin = false, editable = false } = $props();
 

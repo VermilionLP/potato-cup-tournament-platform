@@ -1,6 +1,6 @@
 <script>
   // Create-event wizard: Potato Cup points and prizes (金鹰币).
-  import PointsEditor from "#lib/components/PointsEditor.svelte";
+  import PointsEditor from "#lib/components/points/PointsEditor.svelte";
   import ToggleCard from "./ToggleCard.svelte";
   import AwardIcon from "@lucide/svelte/icons/award";
 

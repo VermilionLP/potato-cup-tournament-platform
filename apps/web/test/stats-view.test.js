@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getGradient, getModeCode, getModeName, modeColors, placeClass, placeText, POOL_COLORS } from "../src/lib/stats-view.js";
-import { VEHICLE_POOLS } from "../src/lib/tournament.js";
+import { getGradient, getModeCode, getModeName, modeColors, placeClass, placeText, POOL_COLORS } from "../src/lib/ranking/stats-view.js";
+import { VEHICLE_POOLS } from "../src/lib/event/tournament.js";
 
 test("statistics page helpers", () => {
   assert.equal(placeText({ from: 3, to: 3 }), "第 3 名");

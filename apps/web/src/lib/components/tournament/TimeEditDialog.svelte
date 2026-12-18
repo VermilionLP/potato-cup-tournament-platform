@@ -3,7 +3,7 @@
   // with the current time; onsaved(tournament) gets the updated event.
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import DateTimePicker from "#lib/components/DateTimePicker.svelte";
+  import DateTimePicker from "#lib/components/common/DateTimePicker.svelte";
   import ClockIcon from "@lucide/svelte/icons/clock";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";

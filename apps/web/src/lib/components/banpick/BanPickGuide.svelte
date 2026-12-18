@@ -5,8 +5,8 @@
   // quieter buttons. Pinned to the top of the dialog while the groups
   // scroll. Draws go through `ondraw(kind)` (the draw strip rolls them),
   // everything else through `run(action)`; `onscore` moves on once locked.
-  import { plainGlyphs } from "#lib/wt-glyphs.js";
-  import { availableGroups, availableVehicles, banTurn, canConfirm, rerollsLeft, resultLabel } from "#lib/banpick.js";
+  import { plainGlyphs } from "#lib/vehicles/wt-glyphs.js";
+  import { availableGroups, availableVehicles, banTurn, canConfirm, rerollsLeft, resultLabel } from "#lib/vehicles/banpick.js";
   import CheckIcon from "@lucide/svelte/icons/check";
   import DicesIcon from "@lucide/svelte/icons/dices";
   import LockIcon from "@lucide/svelte/icons/lock";

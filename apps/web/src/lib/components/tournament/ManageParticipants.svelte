@@ -4,13 +4,13 @@
   // seeds, re-seed automatically (ladder MMR, or the season points
   // leaderboard 年度积分榜: seed_mode 'points'), shuffle similar seeds, edit a player's
   // profile or remove them. Any manual change switches to manual seeding.
-  import { gameModeInfo, vehiclePoolLabel } from "#lib/tournament.js";
+  import { gameModeInfo, vehiclePoolLabel } from "#lib/event/tournament.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
-  import TierBadge from "#lib/components/TierBadge.svelte";
-  import Flag from "#lib/components/Flag.svelte";
+  import TierBadge from "#lib/components/common/TierBadge.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
   import GripIcon from "@lucide/svelte/icons/grip-vertical";
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import TrashIcon from "@lucide/svelte/icons/trash-2";

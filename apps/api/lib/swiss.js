@@ -1,3 +1,5 @@
+import { roundRobinRounds, isAutoRounds, MIN_SWISS_ROUNDS } from '@potato-cup/shared/event-format.js';
+export { suggestedSwissRounds, roundRobinRounds, isAutoRounds, MIN_SWISS_ROUNDS } from '@potato-cup/shared/event-format.js';
 // Swiss-system tournament logic. Pure functions, no database access, so the
 // rules can be unit tested on their own.
 //
@@ -16,36 +18,12 @@
 // number (1, 2, 3 ...). A bye is a completed match with only player1 set.
 
 export const SWISS_BRACKET = 'sw';
-export const MIN_SWISS_ROUNDS = 1;
 export const MAX_SWISS_ROUNDS = 15;
-
-/** Suggested number of rounds for `playerCount` players: ceil(log2 N). */
-export function suggestedSwissRounds(playerCount) {
-  const n = Number(playerCount) || 0;
-  if (n < 2) return MIN_SWISS_ROUNDS;
-  return Math.max(MIN_SWISS_ROUNDS, Math.ceil(Math.log2(n)));
-}
-
-/**
- * Rounds needed for every player to meet every other player once. With an odd
- * number of players each round has one bye, so it takes as many rounds as
- * there are players (everyone sits out once).
- */
-export function roundRobinRounds(playerCount) {
-  const n = Number(playerCount) || 0;
-  if (n < 2) return 1;
-  return n % 2 === 0 ? n - 1 : n;
-}
 
 /** Fewest players needed to play `rounds` rounds without a rematch. */
 export function minPlayersForRounds(rounds) {
   const r = Number(rounds) || 1;
   return Math.max(2, r % 2 === 0 ? r + 1 : r);
-}
-
-/** A stored round count of null / '' / 'auto' means "automatic". */
-export function isAutoRounds(value) {
-  return value === null || value === undefined || value === '' || value === 'auto';
 }
 
 /**

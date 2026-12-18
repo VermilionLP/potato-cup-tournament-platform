@@ -1,11 +1,11 @@
 <script>
   // Under the header: the most urgent thing the player has to do now (their
   // match, ban turn, a score to confirm, check-in, the start), from
-  // #lib/reminders.svelte.js, with one button to it. Closed per item for
+  // #lib/notify/reminders.svelte.js, with one button to it. Closed per item for
   // this browser session; more items show as "+N". Items about the page
   // being shown are left out: the event page's 我的比赛 card says the same.
-  import { reminders } from "#lib/reminders.svelte.js";
-  import { itemText } from "#lib/reminders.js";
+  import { reminders } from "#lib/notify/reminders.svelte.js";
+  import { itemText } from "#lib/notify/reminders.js";
   import { page } from "$app/state";
   import BellRingIcon from "@lucide/svelte/icons/bell-ring";
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";

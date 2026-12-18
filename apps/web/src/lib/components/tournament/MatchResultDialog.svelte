@@ -8,11 +8,11 @@
   // replays (MatchReplays: attach and compare).
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import BanPickPanel from "#lib/components/BanPickPanel.svelte";
-  import ScoreForm from "#lib/components/ScoreForm.svelte";
-  import { resultLabel } from "#lib/banpick.js";
-  import { hasLiveScore } from "#lib/match-card.js";
-  import { bestOfFor, scoreProblem, winsNeeded } from "#lib/round-format.js";
+  import BanPickPanel from "#lib/components/banpick/BanPickPanel.svelte";
+  import ScoreForm from "#lib/components/tournament/ScoreForm.svelte";
+  import { resultLabel } from "#lib/vehicles/banpick.js";
+  import { hasLiveScore } from "#lib/bracket/match-card.js";
+  import { bestOfFor, scoreProblem, winsNeeded } from "#lib/bracket/round-format.js";
   import PendingReportPanel from "./PendingReportPanel.svelte";
   import LadderPreview from "./LadderPreview.svelte";
   import MatchReplays from "./MatchReplays.svelte";

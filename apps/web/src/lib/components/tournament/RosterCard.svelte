@@ -11,9 +11,9 @@
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import Flag from "#lib/components/Flag.svelte";
-  import { parseContact } from "#lib/contact.js";
-  import { userState } from "#lib/user.svelte.js";
+  import Flag from "#lib/components/common/Flag.svelte";
+  import { parseContact } from "#lib/player/contact.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import TrashIcon from "@lucide/svelte/icons/trash-2";
   import CheckIcon from "@lucide/svelte/icons/circle-check";

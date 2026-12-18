@@ -4,7 +4,7 @@
   // confirms or disputes, the reporter withdraws, an admin applies the
   // report or the counter-report.
   import { Button } from "#lib/components/ui/button/index.js";
-  import { formatReport } from "#lib/match-card.js";
+  import { formatReport } from "#lib/bracket/match-card.js";
 
   let { match, viewerId = "", isAdmin = false, playerName, busy = false, onconfirm, ondispute, onwithdraw } = $props();
 

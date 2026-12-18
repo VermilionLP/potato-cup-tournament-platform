@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   VOTE_TIME_SLOTS, formatVoteTime, groupVoteDates, nextVoteOccurrence,
   pastVotes, suggestedVoteTimes, voteIso, voteOptionsFrom,
-} from "../src/lib/votes.js";
+} from "../src/lib/event/votes.js";
 
 test("time slots run 13:00 to 23:30 every half hour", () => {
   assert.equal(VOTE_TIME_SLOTS.length, 22);

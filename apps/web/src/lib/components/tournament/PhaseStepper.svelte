@@ -3,11 +3,11 @@
   // the current step, a dot per step (done / now / to come) and what this
   // step means; the button opens every step, numbered, with a line on each,
   // optional ones marked (可选) and a skipped time vote (已跳过). Steps come
-  // from #lib/event-phases.js.
+  // from #lib/event/event-phases.js.
   import * as Popover from "#lib/components/ui/popover/index.js";
   import CheckIcon from "@lucide/svelte/icons/check";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
-  import { eventPhases } from "#lib/event-phases.js";
+  import { eventPhases } from "#lib/event/event-phases.js";
 
   let { tournament } = $props();
 

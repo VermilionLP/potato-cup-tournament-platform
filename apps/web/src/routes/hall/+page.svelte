@@ -7,8 +7,8 @@
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import PageHeader from "#lib/components/PageHeader.svelte";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import RankingTabs from "#lib/components/rankings/RankingTabs.svelte";
   import RankingBoards from "#lib/components/stats/RankingBoards.svelte";
   import HallOfFame from "#lib/components/stats/HallOfFame.svelte";

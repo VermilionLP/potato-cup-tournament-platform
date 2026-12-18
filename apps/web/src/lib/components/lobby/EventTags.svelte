@@ -2,7 +2,7 @@
   // Event tags under an event's title: tier, mode · type · format, then the
   // detail in muted text; admins also see the event ID.
   import { TAG_BASE, TAG_TONE } from "#lib/tags.js";
-  import { POOL_TAG, TIER_TAG, eventSummary, tierTagText } from "#lib/tournament.js";
+  import { POOL_TAG, TIER_TAG, eventSummary, tierTagText } from "#lib/event/tournament.js";
 
   let { t, showId = false } = $props();
   let info = $derived(eventSummary(t));

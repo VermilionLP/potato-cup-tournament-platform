@@ -3,21 +3,21 @@
   // / running events (filtered by status, 8 at a time), then finished ones
   // filtered by event type and tier (10 at a time). Rows and the create-event wizard live in #lib/components/lobby.
   import { FilterBar, FilterGroup } from "#lib/components/ui/filter-group/index.js";
-  import PageHeader from "#lib/components/PageHeader.svelte";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
   import { downloadText } from "#lib/download.js";
-  import { userState } from "#lib/user.svelte.js";
-  import { EVENT_TIERS, VEHICLE_POOLS } from "#lib/tournament.js";
-  import { eventDate, featuredEvent, relativeDay } from "#lib/lobby.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { EVENT_TIERS, VEHICLE_POOLS } from "#lib/event/tournament.js";
+  import { eventDate, featuredEvent, relativeDay } from "#lib/event/lobby.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import ActiveEventRow from "#lib/components/lobby/ActiveEventRow.svelte";
   import HistoryEventRow from "#lib/components/lobby/HistoryEventRow.svelte";
   import LobbyHero from "#lib/components/lobby/LobbyHero.svelte";
-  import { copyableEvents } from "#lib/create-event.js";
+  import { copyableEvents } from "#lib/event/create-event.js";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import CreateEventDialog from "#lib/components/lobby/CreateEventDialog.svelte";
   import ClockIcon from "@lucide/svelte/icons/clock";

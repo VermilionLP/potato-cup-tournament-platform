@@ -2,7 +2,7 @@
 // admin token) to a route listed in ACTIONS is stored in axsuck.admin_log
 // with who (the x-player-id the admin's browser sent), what (an action code
 // plus the request's fields, secrets dropped) and on which event / match.
-// The website words each action (#lib/admin-log.js); GET /admin/log reads
+// The website words each action (#lib/admin/admin-log.js); GET /admin/log reads
 // them (routes/admin-log.js). Busy match-day controls (the live match, the
 // overlay, countdowns, live scores, Ban / Pick steps, bracket previews) are
 // not logged.

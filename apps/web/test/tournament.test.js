@@ -11,7 +11,7 @@ import {
   gameModeLabel,
   canCorrectResult,
   minPlayersForFormat,
-} from "../src/lib/tournament.js";
+} from "../src/lib/event/tournament.js";
 
 test("game modes are the three WarThunder battle modes", () => {
   assert.deepEqual(
@@ -70,7 +70,7 @@ test("swiss is selectable and its start rules match the server", () => {
 });
 
 test("score outcome follows the server's winner and advancement rules", async () => {
-  const { scoreOutcome } = await import("../src/lib/tournament.js");
+  const { scoreOutcome } = await import("../src/lib/event/tournament.js");
   assert.deepEqual(scoreOutcome(2, 1), { tie: false, winner: 1, advancer: 1 });
   assert.deepEqual(scoreOutcome("0", "2"), { tie: false, winner: 2, advancer: 2 });
   assert.deepEqual(scoreOutcome(1, 1), { tie: true, winner: null, advancer: null });
@@ -80,7 +80,7 @@ test("score outcome follows the server's winner and advancement rules", async ()
 });
 
 test("two-stage start rules match the server", async () => {
-  const { startBlockedMessage, groupCountFor, groupLabel } = await import("../src/lib/tournament.js");
+  const { startBlockedMessage, groupCountFor, groupLabel } = await import("../src/lib/event/tournament.js");
   const two = { groupSize: 8, perGroup: 2, playoffFormat: "single_elim" };
   assert.equal(startBlockedMessage("swiss", 32, 3, two), null);
   assert.equal(startBlockedMessage("swiss", 9, 4, two), "最小的组只有 4 人，最多打 3 轮（当前 4 轮）");
@@ -94,7 +94,7 @@ test("two-stage start rules match the server", async () => {
 });
 
 test("automatic Swiss rounds are a full round robin", async () => {
-  const { autoSwissRounds, roundRobinRounds, isAutoRounds } = await import("../src/lib/tournament.js");
+  const { autoSwissRounds, roundRobinRounds, isAutoRounds } = await import("../src/lib/event/tournament.js");
   assert.equal(roundRobinRounds(4), 3);
   assert.equal(roundRobinRounds(3), 3);
   assert.equal(autoSwissRounds(40), 15);
@@ -103,7 +103,7 @@ test("automatic Swiss rounds are a full round robin", async () => {
 });
 
 test("two-stage labels and elimination-group start checks", async () => {
-  const { eventFormatLabel, groupBracketProblem, startBlockedMessage } = await import("../src/lib/tournament.js");
+  const { eventFormatLabel, groupBracketProblem, startBlockedMessage } = await import("../src/lib/event/tournament.js");
   assert.equal(eventFormatLabel({ format: "double_elim", playoff_format: "double_elim" }), "双败小组 → 双败淘汰");
   assert.equal(eventFormatLabel({ format: "swiss", playoff_format: "single_elim" }), "瑞士轮小组 → 单败淘汰");
   assert.equal(eventFormatLabel({ format: "single_elim" }), "单败淘汰");
@@ -114,7 +114,7 @@ test("two-stage labels and elimination-group start checks", async () => {
 });
 
 test("vehicle pool labels", async () => {
-  const { vehiclePoolLabel, VEHICLE_POOLS } = await import("../src/lib/tournament.js");
+  const { vehiclePoolLabel, VEHICLE_POOLS } = await import("../src/lib/event/tournament.js");
   assert.deepEqual(VEHICLE_POOLS.map((p) => p.id), ["prop", "legacy-jet", "top-jet", "proleague"]);
   assert.equal(vehiclePoolLabel("prop"), "螺旋桨");
   assert.equal(vehiclePoolLabel("legacy-jet"), "早期喷气");
@@ -123,7 +123,7 @@ test("vehicle pool labels", async () => {
 });
 
 test("event summary: mode code, type, format and one detail", async () => {
-  const { eventSummary } = await import("../src/lib/tournament.js");
+  const { eventSummary } = await import("../src/lib/event/tournament.js");
   assert.deepEqual(eventSummary({ game_mode: "rb", vehicle_pool: "prop", format: "swiss", swiss_rounds: 5 }), {
     mode: "RB", modeTitle: "历史模式 · Realistic", pool: "螺旋桨", format: "瑞士轮 · 5 轮", detail: "",
   });
@@ -135,7 +135,7 @@ test("event summary: mode code, type, format and one detail", async () => {
 });
 
 test("event tiers: tag text and titles per tier", async () => {
-  const { tierTagText, tierBreakdown, tierLabel, kindLabel } = await import("../src/lib/tournament.js");
+  const { tierTagText, tierBreakdown, tierLabel, kindLabel } = await import("../src/lib/event/tournament.js");
   assert.equal(tierTagText({ tier: "A", event_kind: "major" }), "A 级 · 大型赛事");
   assert.equal(tierTagText({ tier: null, event_kind: "weekly" }), "周赛");
   assert.equal(tierTagText({ tier: "B" }), "B 级");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync } from "node:fs";
-import { COMMON_FLAGS, FLAG_CODES, flagOptions, flagProblem, looksLikeAccountId } from "../src/lib/flag-options.js";
+import { COMMON_FLAGS, FLAG_CODES, flagOptions, flagProblem, looksLikeAccountId } from "../src/lib/player/flag-options.js";
 
 test("nationality options: every flag shipped, common ones first", () => {
   for (const code of FLAG_CODES) assert.ok(existsSync(new URL(`../static/flags/${code}.svg`, import.meta.url)), code);

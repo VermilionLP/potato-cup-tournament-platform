@@ -4,7 +4,7 @@
   // Missions by URL.
   import { toast } from "svelte-sonner";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { copyText, missionFacts, missionFile, missionLink, modeLabels } from "#lib/missions.js";
+  import { copyText, missionFacts, missionFile, missionLink, modeLabels } from "#lib/vehicles/missions.js";
   import { levelName } from "@potato-cup/shared/mission-blk.js";
   import MissionThumb from "./MissionThumb.svelte";
   import CopyIcon from "@lucide/svelte/icons/copy";

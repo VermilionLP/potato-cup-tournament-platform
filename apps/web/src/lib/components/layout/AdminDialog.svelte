@@ -3,7 +3,7 @@
   // (userState.adminToken, sessionStorage).
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";

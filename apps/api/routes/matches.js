@@ -68,13 +68,9 @@ export default async function matchesRoutes(fastify) {
     await requireMatchPlayerOrAdmin(fastify, req, match);
     requireOpenMatch(match);
     const clear = score1 === null;
-    const res = await fastify.db.query(
-      `UPDATE axsuck.matches SET live_score1 = $2, live_score2 = $3, live_score_at = $4
-       WHERE id = $1 AND status = 'pending' RETURNING *`,
-      [match.id, clear ? null : Number(score1), clear ? null : Number(score2), clear ? null : new Date()],
-    );
+    const updated = await repo.setLiveScore(match.id, clear ? null : Number(score1), clear ? null : Number(score2), clear ? null : new Date());
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'match_live_score', matchId: match.id });
-    return { match: res.rows[0] };
+    return { match: updated };
   });
 
   // Ban / Pick on the server (lib/banpick.js): the two players and admins
@@ -90,14 +86,8 @@ export default async function matchesRoutes(fastify) {
     const admin = isAdminRequest(req);
     if (!match.player1_id || !match.player2_id) throw fastify.httpErrors.badRequest('双方选手确定后才能 Ban/Pick');
     if (!admin && match.status !== 'pending') throw fastify.httpErrors.badRequest('这场比赛已经结束了');
-    const t = (await fastify.db.query(
-      'SELECT vehicle_pool, game_mode, vehicle_template, banpick_enabled FROM axsuck.tournaments WHERE id = $1',
-      [req.params.id],
-    )).rows[0];
+    const { event: t, templates } = await repo.banpickSetup(req.params.id);
     if (!t?.banpick_enabled) throw fastify.httpErrors.badRequest('这场赛事没有开启 Ban/Pick');
-    const templates = (await fastify.db.query(
-      'SELECT id, event_type, game_modes, rules, sort_order, vehicles FROM axsuck.vehicle_pools',
-    )).rows;
     const template = resolveTemplate(templates, t);
     if (!template) throw fastify.httpErrors.badRequest('这场赛事没有载具池模板');
     const rules = normalizeRules(template.rules);
@@ -106,7 +96,7 @@ export default async function matchesRoutes(fastify) {
     const side = requester && requester === match.player1_id ? 'A' : requester && requester === match.player2_id ? 'B' : null;
 
     const out = await inTransaction(fastify.db, async (client) => {
-      const row = (await client.query('SELECT banpick FROM axsuck.matches WHERE id = $1 FOR UPDATE', [match.id])).rows[0];
+      const row = { banpick: await repo.lockBanpick(match.id, client) };
       const fresh = !row?.banpick?.state;
       if (rev !== null && rev !== undefined && Number(rev) !== (fresh ? 0 : row.banpick.rev)) {
         return { conflict: true, record: fresh ? emptyRecord(rules) : row.banpick };
@@ -128,7 +118,7 @@ export default async function matchesRoutes(fastify) {
       });
       if (result.error) return { ...result, record };
       result.record.excluded = excluded;
-      await client.query('UPDATE axsuck.matches SET banpick = $2::jsonb WHERE id = $1', [match.id, JSON.stringify(result.record)]);
+      await repo.saveBanpick(match.id, result.record, client);
       return result;
     });
     if (out.conflict) throw fastify.httpErrors.conflict('Ban/Pick 刚刚被别人更新了，已刷新为最新状态');
@@ -190,7 +180,7 @@ export default async function matchesRoutes(fastify) {
     if (!isAdminRequest(req) && report.by !== getRequesterId(req)) {
       throw fastify.httpErrors.forbidden('只能撤回自己提交的结果');
     }
-    await fastify.db.query('UPDATE axsuck.matches SET pending_report = NULL WHERE id = $1', [match.id]);
+    await repo.clearPendingReport(match.id);
     emitReport(req.params.id, match.id, 'match_report_withdrawn');
     return { match: await repo.getById(match.id) };
   });
@@ -232,85 +222,7 @@ export default async function matchesRoutes(fastify) {
     if (!match) throw fastify.httpErrors.notFound('Match not found');
     await rejectGroupEditDuringPlayoffs(match);
 
-    await inTransaction(fastify.db, async (client) => {
-      async function recursiveRollback(mId, depth = 0) {
-        if (depth > 64) return;
-        const mRes = await client.query('SELECT * FROM axsuck.matches WHERE id = $1', [mId]);
-        const m = mRes.rows[0];
-        if (!m) return;
-
-        // Rolling back the first grand final also removes a pending reset match.
-        if (m.bracket === 'gf' && m.position === 1) {
-          const resetRes = await client.query(`
-            SELECT id FROM axsuck.matches
-            WHERE tournament_id = $1 AND bracket = 'gf' AND position = 2
-          `, [m.tournament_id]);
-          for (const reset of resetRes.rows) {
-            // A live channel showing it drops it (live_channels FK).
-            await client.query('DELETE FROM axsuck.matches WHERE id = $1', [reset.id]);
-          }
-        }
-
-        await client.query(`
-          UPDATE axsuck.matches SET score1 = 0, score2 = 0, winner_id = NULL, status = 'pending', pending_report = NULL
-          WHERE id = $1
-        `, [mId]);
-
-        const targets = [];
-        if (m.next_match_id && m.next_slot) {
-          targets.push({ id: m.next_match_id, slot: m.next_slot });
-        }
-        if (m.loser_next_match_id && m.loser_next_slot) {
-          targets.push({ id: m.loser_next_match_id, slot: m.loser_next_slot });
-        }
-
-        // Legacy single-elimination brackets advance by position, not by link.
-        if (targets.length === 0 && (!m.bracket || m.bracket === 'main')) {
-          const nextRound = m.round - 1;
-          if (nextRound >= 1) {
-            const nextPosition = Math.ceil(m.position / 2);
-            const nextRes = await client.query(`
-              SELECT * FROM axsuck.matches
-              WHERE tournament_id = $1 AND bracket = 'main' AND round = $2 AND position = $3
-            `, [m.tournament_id, nextRound, nextPosition]);
-            const nextMatch = nextRes.rows[0];
-            if (nextMatch) {
-              targets.push({
-                id: nextMatch.id,
-                slot: m.position % 2 === 1 ? 1 : 2,
-              });
-            }
-          }
-        }
-
-        for (const target of targets) {
-          const playerColumn = target.slot === 1 ? 'player1_id' : 'player2_id';
-          const voidColumn = target.slot === 1 ? 'slot1_void' : 'slot2_void';
-          await client.query(`
-            UPDATE axsuck.matches SET ${playerColumn} = NULL, ${voidColumn} = FALSE
-            WHERE id = $1
-          `, [target.id]);
-
-          const targetRes = await client.query('SELECT * FROM axsuck.matches WHERE id = $1', [target.id]);
-          const nextMatch = targetRes.rows[0];
-          if (nextMatch && (nextMatch.winner_id || nextMatch.status !== 'pending')) {
-            await recursiveRollback(nextMatch.id, depth + 1);
-          }
-        }
-      }
-
-      // Swiss rounds after this one were paired from its result, so they go
-      // (only in the match's own group for two-stage events).
-      if (match.bracket === 'sw') {
-        await client.query(`
-          DELETE FROM axsuck.matches
-          WHERE tournament_id = $1 AND bracket = 'sw' AND round > $2
-            AND swiss_group IS NOT DISTINCT FROM $3
-        `, [match.tournament_id, match.round, match.swiss_group ?? null]);
-      }
-
-      await recursiveRollback(matchId);
-    });
+    await repo.rollback(match);
 
     // Trigger real-time broadcast
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'match_rolled_back', matchId });
@@ -323,10 +235,7 @@ export default async function matchesRoutes(fastify) {
     const { score1, score2 } = req.body;
     const match = await repo.getById(parseInt(req.params.matchId));
     if (!match) throw fastify.httpErrors.notFound('Match not found');
-    await fastify.db.query(
-      'UPDATE axsuck.matches SET score1 = $1, score2 = $2 WHERE id = $3',
-      [score1 ?? 0, score2 ?? 0, match.id]
-    );
+    await repo.setScore(match.id, score1 ?? 0, score2 ?? 0);
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'score_updated', matchId: match.id });
     return { success: true };
   });

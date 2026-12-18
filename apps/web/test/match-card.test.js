@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasLiveScore, isCompletedBye, isMine, isPlayableIn, slotScore } from '../src/lib/match-card.js';
-import { columnConnectors, numberMatches, treePositions, withGrandFinalColumn } from '../src/lib/bracket.js';
+import { hasLiveScore, isCompletedBye, isMine, isPlayableIn, slotScore } from '../src/lib/bracket/match-card.js';
+import { columnConnectors, numberMatches, treePositions, withGrandFinalColumn } from '../src/lib/bracket/bracket.js';
 
 const m = (o) => ({ id: 1, status: 'pending', player1_id: 'a', player2_id: 'b', winner_id: null, score1: 0, score2: 0, ...o });
 
@@ -63,7 +63,7 @@ test('a pending match shows its live score', () => {
 });
 
 test("Ban / Pick on the card: the confirmed result, or under way", async () => {
-  const { bpResult, bpUnderWay } = await import("../src/lib/match-card.js");
+  const { bpResult, bpUnderWay } = await import("../src/lib/bracket/match-card.js");
   assert.equal(bpResult({}), "");
   assert.equal(bpResult({ banpick: { state: { phase: "done", group: "GA", vehicle: "a1" } } }), "a1");
   assert.equal(bpResult({ banpick: { state: { phase: "done", group: "GA", vehicle: null } } }), "GA（组内任选）");

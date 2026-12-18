@@ -5,24 +5,24 @@
   // section on desktop, 16 on phones). On phones elimination brackets open
   // as a list per round (BracketRoundList), with a switch to the bracket.
   import { onMount, tick } from "svelte";
-  import { userState } from "#lib/user.svelte.js";
-  import { maxRound } from "#lib/bracket.js";
-  import { eventFormatLabel } from "#lib/tournament.js";
-  import { bracketSections, eliminationRounds, groupStageMatchesOf, myFocusMatch, sectionOfMatch } from "#lib/event-view.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { maxRound } from "#lib/bracket/bracket.js";
+  import { eventFormatLabel } from "#lib/event/tournament.js";
+  import { bracketSections, eliminationRounds, groupStageMatchesOf, myFocusMatch, sectionOfMatch } from "#lib/event/event-view.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import DoubleElimBracket from "#lib/components/DoubleElimBracket.svelte";
-  import SwissView from "#lib/components/SwissView.svelte";
-  import PlayoffPanel from "#lib/components/PlayoffPanel.svelte";
-  import GroupBracketsView from "#lib/components/GroupBracketsView.svelte";
-  import SingleElimBracket from "./SingleElimBracket.svelte";
-  import BracketRoundList from "./BracketRoundList.svelte";
+  import DoubleElimBracket from "#lib/components/bracket/DoubleElimBracket.svelte";
+  import SwissView from "#lib/components/bracket/SwissView.svelte";
+  import PlayoffPanel from "#lib/components/bracket/PlayoffPanel.svelte";
+  import GroupBracketsView from "#lib/components/bracket/GroupBracketsView.svelte";
+  import SingleElimBracket from "../bracket/SingleElimBracket.svelte";
+  import BracketRoundList from "../bracket/BracketRoundList.svelte";
   import ShieldCheckIcon from "@lucide/svelte/icons/shield-check";
   import LocateFixedIcon from "@lucide/svelte/icons/locate-fixed";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { setRoundFormat } from "#lib/round-format.js";
+  import { setRoundFormat } from "#lib/bracket/round-format.js";
 
   let {
     tournament, // as the console's live channel sees it (withChannel)

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatLine, prizeLine, scheduledUnix, shareMessage, splitForDiscord, stamp, useTranslator } from "../src/lib/discord-share.js";
+import { formatLine, prizeLine, scheduledUnix, shareMessage, splitForDiscord, stamp, useTranslator } from "../src/lib/notify/discord-share.js";
 import { translate } from "../src/lib/i18n/translate.js";
 
 useTranslator(translate);

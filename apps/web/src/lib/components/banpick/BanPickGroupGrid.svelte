@@ -4,8 +4,8 @@
   // drawn result are marked. Pointing at
   // (or tapping) a vehicle shows its wiki slot picture in the preview bar
   // above, so the grid stays the same size.
-  import GlyphText from "#lib/components/GlyphText.svelte";
-  import { bannedBy, isGroupBanned, removedNames } from "#lib/banpick.js";
+  import GlyphText from "#lib/components/common/GlyphText.svelte";
+  import { bannedBy, isGroupBanned, removedNames } from "#lib/vehicles/banpick.js";
   import VehicleSlot from "./VehicleSlot.svelte";
 
   // `banning`: the viewer may ban now; onban(group, vehicle) bans.

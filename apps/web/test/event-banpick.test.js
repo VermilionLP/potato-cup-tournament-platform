@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { eventBanpickRecap } from "../src/lib/event-banpick.js";
+import { eventBanpickRecap } from "../src/lib/event/event-banpick.js";
 
 const bp = (state, log = [{ action: "ban", n: 1 }]) => ({ state, log });
 

@@ -7,7 +7,7 @@
 // Swiss: the standings order. Two-stage events: playoff placings first, then
 // everyone knocked out in the groups by group placing (all group 3rds share
 // the next places, then all 4ths...), as Liquipedia prize pools do.
-// Mirrors apps/web/src/lib/standings.js.
+// Mirrors apps/web/src/lib/bracket/standings.js.
 
 import { computeStandings, SWISS_BRACKET } from './swiss.js';
 import { tournamentChampion } from './champions.js';

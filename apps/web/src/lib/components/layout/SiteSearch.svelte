@@ -9,8 +9,8 @@
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { API } from "#lib/api.js";
   import { flatResults, searchSite } from "#lib/site-search.js";
-  import { eventStatusLabel } from "#lib/event-view.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import { eventStatusLabel } from "#lib/event/event-view.js";
+  import Flag from "#lib/components/common/Flag.svelte";
   import SearchIcon from "@lucide/svelte/icons/search";
   import UserIcon from "@lucide/svelte/icons/user";
   import TrophyIcon from "@lucide/svelte/icons/trophy";

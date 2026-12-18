@@ -7,7 +7,7 @@
   import { API } from "#lib/api.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
 
   let { tid, tournament, onstarted } = $props();
 

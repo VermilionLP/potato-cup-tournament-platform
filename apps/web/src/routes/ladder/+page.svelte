@@ -1,13 +1,13 @@
 <script>
-  import { LADDER_WEIGHTS, TIER_WEIGHTS } from "#lib/ladder-sim.js";
+  import { LADDER_WEIGHTS, TIER_WEIGHTS } from "#lib/ranking/ladder-sim.js";
   import SwordsIcon from "@lucide/svelte/icons/swords";
-  import PageHeader from "#lib/components/PageHeader.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import RankingTabs from "#lib/components/rankings/RankingTabs.svelte";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import DivisionPicker from "#lib/components/ladder/DivisionPicker.svelte";
   import LadderSummary from "#lib/components/ladder/LadderSummary.svelte";
@@ -15,7 +15,7 @@
   import LadderPlayerDetail from "#lib/components/ladder/LadderPlayerDetail.svelte";
   import { page } from "$app/state";
   import { replaceState } from "$app/navigation";
-  import { GAME_MODES, VEHICLE_POOLS } from "#lib/tournament.js";
+  import { GAME_MODES, VEHICLE_POOLS } from "#lib/event/tournament.js";
 
   let data = $state(null);
   let loading = $state(true);

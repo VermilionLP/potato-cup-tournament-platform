@@ -6,7 +6,7 @@
   // 排行 tabs; phones get short labels. (The vehicle pool templates are a tab
   // of 地图, next to 比赛地图: MapsTabs.)
   import { page } from "$app/state";
-  import { adminPending } from "#lib/admin-pending.svelte.js";
+  import { adminPending } from "#lib/admin/admin-pending.svelte.js";
   import GaugeIcon from "@lucide/svelte/icons/gauge";
   import HistoryIcon from "@lucide/svelte/icons/history";
   import BugIcon from "@lucide/svelte/icons/bug";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { availableGroups, availableVehicles, groupVehicles, initialBanPick, localAct } from "../src/lib/banpick.js";
+import { availableGroups, availableVehicles, groupVehicles, initialBanPick, localAct } from "../src/lib/vehicles/banpick.js";
 
 // Each step as an action (the transitions are the server's, @potato-cup/shared).
 const ban = (s, group, vehicle = null) => localAct(s, [], group ? "ban" : "pass", { group, vehicle });
@@ -96,7 +96,7 @@ test("every bundled pool groups without duplicate names", async () => {
 });
 
 test("a drawn vehicle can be confirmed, which locks the result", async () => {
-  const { canConfirm } = await import("../src/lib/banpick.js");
+  const { canConfirm } = await import("../src/lib/vehicles/banpick.js");
   let s = ban(ban(initialBanPick(), null), null);
   s = confirmGroup(drawGroup(s, grouped, first));
   assert.equal(canConfirm(s), false, "nothing drawn yet");
@@ -112,7 +112,7 @@ test("a drawn vehicle can be confirmed, which locks the result", async () => {
 });
 
 test("templates set the number of bans, alternating A and B", async () => {
-  const { banTurn, bansOf } = await import("../src/lib/banpick.js");
+  const { banTurn, bansOf } = await import("../src/lib/vehicles/banpick.js");
   let s = initialBanPick({ bansPerPlayer: 2 });
   assert.equal(banTurn(s), "A");
   s = ban(s, "A");
@@ -128,7 +128,7 @@ test("templates set the number of bans, alternating A and B", async () => {
 });
 
 test("removal limits stop removing and free redraws", async () => {
-  const { rerollsLeft } = await import("../src/lib/banpick.js");
+  const { rerollsLeft } = await import("../src/lib/vehicles/banpick.js");
   let s = initialBanPick({ bansPerPlayer: 0, groupRerolls: 1, vehicleRerolls: 0 });
   s = drawGroup(s, grouped, first);
   assert.equal(drawGroup(s, grouped, first), s, "no free redraw with a limit");
@@ -144,7 +144,7 @@ test("removal limits stop removing and free redraws", async () => {
 });
 
 test("a template can end the draw at the group", async () => {
-  const { canConfirm, resultLabel } = await import("../src/lib/banpick.js");
+  const { canConfirm, resultLabel } = await import("../src/lib/vehicles/banpick.js");
   let s = initialBanPick({ bansPerPlayer: 0, drawVehicle: false });
   s = drawGroup(s, grouped, first);
   assert.equal(confirmGroup(s), s, "no vehicle step");
@@ -155,7 +155,7 @@ test("a template can end the draw at the group", async () => {
 });
 
 test("rules are normalized like the server does", async () => {
-  const { normalizeRules, rulesSummary, DEFAULT_BP_RULES } = await import("../src/lib/banpick.js");
+  const { normalizeRules, rulesSummary, DEFAULT_BP_RULES } = await import("../src/lib/vehicles/banpick.js");
   assert.deepEqual(normalizeRules(), DEFAULT_BP_RULES);
   assert.equal(normalizeRules({ groupRerolls: "" }).groupRerolls, null);
   assert.equal(normalizeRules({ groupRerolls: "2" }).groupRerolls, 2);

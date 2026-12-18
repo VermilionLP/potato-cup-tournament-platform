@@ -1,12 +1,12 @@
 <script>
   // After a player registers: "报名成功" and the next steps
-  // (#lib/discord.svelte.js): joining the Discord server, and, for events
+  // (#lib/notify/discord.svelte.js): joining the Discord server, and, for events
   // with Ban / Pick, linking their Statshark profile when it isn't. Mounted
   // once in the root layout. Opening the invite or saying they are in
   // already ends the Discord part for good on this browser; 不再提醒 ends the
   // Statshark part; "以后再说" only closes it.
   import * as Dialog from "#lib/components/ui/dialog/index.js";
-  import { discord, linkStatshark, markDiscordJoined, skipStatshark } from "#lib/discord.svelte.js";
+  import { discord, linkStatshark, markDiscordJoined, skipStatshark } from "#lib/notify/discord.svelte.js";
   import LinkIcon from "@lucide/svelte/icons/link";
   import DiscordButton from "./DiscordButton.svelte";
   import DiscordIcon from "./DiscordIcon.svelte";

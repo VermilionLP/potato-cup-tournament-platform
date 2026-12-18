@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calendarUrl, freshItems, itemText, webcalUrl } from "../src/lib/reminders.js";
+import { calendarUrl, freshItems, itemText, webcalUrl } from "../src/lib/notify/reminders.js";
 import { translate } from "../src/lib/i18n/translate.js";
 
 const NOW = Date.parse("2026-11-20T11:40:00Z");

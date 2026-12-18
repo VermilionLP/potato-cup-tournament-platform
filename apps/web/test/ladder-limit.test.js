@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ladderLimitLabel, limitChoice, limitFields, limitProblem } from "../src/lib/ladder-limit.js";
-import { shareMessage } from "../src/lib/discord-share.js";
+import { ladderLimitLabel, limitChoice, limitFields, limitProblem } from "../src/lib/event/ladder-limit.js";
+import { shareMessage } from "../src/lib/notify/discord-share.js";
 
 test("ladder limit form helpers", () => {
   assert.equal(ladderLimitLabel({}), "");

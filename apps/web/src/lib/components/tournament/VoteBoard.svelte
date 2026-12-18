@@ -3,9 +3,9 @@
   // vote / unvote).
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
-  import { needsProfile } from "#lib/profile-prompt.js";
-  import { groupVoteDates, pastVotes } from "#lib/votes.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { needsProfile } from "#lib/player/profile-prompt.js";
+  import { groupVoteDates, pastVotes } from "#lib/event/votes.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";

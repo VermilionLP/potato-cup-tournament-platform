@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { POINTS_PRESETS, cleanTable, currentSeason, placeColor, placeRangeLabel, pointsTableProblem } from "../src/lib/points.js";
+import { POINTS_PRESETS, cleanTable, currentSeason, placeColor, placeRangeLabel, pointsTableProblem } from "../src/lib/ranking/points.js";
 
 test("presets and labels", () => {
   assert.deepEqual(POINTS_PRESETS[0].table.map((r) => r.points), [100, 60, 35, 10]);
@@ -31,7 +31,7 @@ test("placing colours follow Liquipedia", () => {
 });
 
 test("prizes in Golden Eagles sit in the points table", async () => {
-  const { POINTS_PRESETS, cleanTable, placeName, pointsTableProblem, prizeRows, prizeTotal } = await import("../src/lib/points.js");
+  const { POINTS_PRESETS, cleanTable, placeName, pointsTableProblem, prizeRows, prizeTotal } = await import("../src/lib/ranking/points.js");
   const weekly = POINTS_PRESETS[0].table;
   assert.deepEqual(weekly.map((r) => [r.points, r.prize ?? 0]), [[100, 2500], [60, 1000], [35, 150], [10, 0]]);
   assert.equal(prizeTotal(weekly), 2500 + 1000 + 150 * 2);

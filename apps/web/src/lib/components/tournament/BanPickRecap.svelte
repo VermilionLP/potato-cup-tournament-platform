@@ -1,9 +1,9 @@
 <script>
   // Finished event: the vehicles flown and the Ban / Pick of every match
-  // (#lib/event-banpick.js). Hidden when the event had no Ban / Pick.
-  import GlyphText from "#lib/components/GlyphText.svelte";
+  // (#lib/event/event-banpick.js). Hidden when the event had no Ban / Pick.
+  import GlyphText from "#lib/components/common/GlyphText.svelte";
   import * as Card from "#lib/components/ui/card/index.js";
-  import { eventBanpickRecap } from "#lib/event-banpick.js";
+  import { eventBanpickRecap } from "#lib/event/event-banpick.js";
   import SwordsIcon from "@lucide/svelte/icons/swords";
 
   let { tournament, playerName } = $props();

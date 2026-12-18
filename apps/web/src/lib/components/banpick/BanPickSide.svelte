@@ -1,9 +1,9 @@
 <script>
   // One player in Ban / Pick: slot (A / B), name and their bans; while it is
   // their turn to ban (and the viewer may), a 空过 (skip) button.
-  import { plainGlyphs } from "#lib/wt-glyphs.js";
-  import Flag from "#lib/components/Flag.svelte";
-  import { bansOf } from "#lib/banpick.js";
+  import { plainGlyphs } from "#lib/vehicles/wt-glyphs.js";
+  import Flag from "#lib/components/common/Flag.svelte";
+  import { bansOf } from "#lib/vehicles/banpick.js";
 
   let { slot = undefined, player = undefined, active = false, bp = undefined, canPass = true, onpass = undefined } = $props();
   const rules = $derived(bp.rules);

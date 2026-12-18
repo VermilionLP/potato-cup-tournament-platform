@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchDayBoard, minutesToAutoConfirm } from "../src/lib/match-day.js";
+import { matchDayBoard, minutesToAutoConfirm } from "../src/lib/event/match-day.js";
 
 const m = (id, o = {}) => ({ id, bracket: "main", round: 1, position: id, player1_id: "a" + id, player2_id: "b" + id, status: "pending", winner_id: null, pending_report: null, ...o });
 const now = Date.parse("2026-11-03T12:00:00Z");

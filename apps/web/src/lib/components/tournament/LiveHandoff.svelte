@@ -13,7 +13,7 @@
   //   3. prep    — time to start the game (the scene stays), then the
   //                in-game HUD; an admin undoing the Ban / Pick result goes
   //                back to 2. With the auto-scene script checking in
-  //                (#lib/game-scene.js) there is no timer: the battle
+  //                (#lib/live/game-scene.js) there is no timer: the battle
   //                starting switches the overlay to the HUD by itself;
   //   4. review  — after the result: the bracket scene, then the next-match
   //                dialog (blocking while the event is in progress and no
@@ -24,12 +24,12 @@
   import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { saveStreamMode } from "#lib/live-channels.js";
+  import { saveStreamMode } from "#lib/live/live-channels.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import NextMatchDialog from "./NextMatchDialog.svelte";
   import StreamChecklistDialog from "./StreamChecklistDialog.svelte";
   import ClockIcon from "@lucide/svelte/icons/clock";
-  import { gameStatus } from "#lib/game-scene.js";
+  import { gameStatus } from "#lib/live/game-scene.js";
 
   let {
     tournament,

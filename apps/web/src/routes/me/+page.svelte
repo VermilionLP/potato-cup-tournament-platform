@@ -1,22 +1,22 @@
 <script>
   // 我的: the signed-in player's own page. What needs them now (the live
   // reminders), their events still to play and ones they could join
-  // (#lib/my-page.js), their profile, MMR and this season in numbers (with
+  // (#lib/player/my-page.js), their profile, MMR and this season in numbers (with
   // the recap image), and their achievements. Visitors are asked to set
   // their player ID first. The full record stays on /player/:id.
   import { onMount } from "svelte";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
-  import { reminders } from "#lib/reminders.svelte.js";
-  import { itemText } from "#lib/reminders.js";
-  import { openProfile } from "#lib/profile-prompt.js";
-  import { countdownLabel } from "#lib/lobby.js";
-  import { eventStatusLabel } from "#lib/event-view.js";
-  import { myActiveEvents, openToJoin } from "#lib/my-page.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { reminders } from "#lib/notify/reminders.svelte.js";
+  import { itemText } from "#lib/notify/reminders.js";
+  import { openProfile } from "#lib/player/profile-prompt.js";
+  import { countdownLabel } from "#lib/event/lobby.js";
+  import { eventStatusLabel } from "#lib/event/event-view.js";
+  import { myActiveEvents, openToJoin } from "#lib/player/my-page.js";
   import { lazy } from "#lib/lazy.js";
-  import PageHeader from "#lib/components/PageHeader.svelte";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
-  import Flag from "#lib/components/Flag.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
   import PlayerAchievements from "#lib/components/players/PlayerAchievements.svelte";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Button } from "#lib/components/ui/button/index.js";

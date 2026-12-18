@@ -1,12 +1,12 @@
 <script>
-  // Phones: the one thing the player should do now (#lib/my-match.js
+  // Phones: the one thing the player should do now (#lib/event/my-match.js
   // playerAction) in a bar above the bottom tab bar, shown once the place
   // that has the same button (我的比赛, the registration card) is out of
   // view, so the action is always a thumb away.
   import { tick } from "svelte";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { playerAction } from "#lib/my-match.js";
+  import { playerAction } from "#lib/event/my-match.js";
   import { Button } from "#lib/components/ui/button/index.js";
 
   let { tournament, tid, playerId = "", order = null, canSignUp = false, isRegistered = false, banpick = false, needsIdentity = () => false, onregister, onbanpick = undefined, onreport, onreload } = $props();

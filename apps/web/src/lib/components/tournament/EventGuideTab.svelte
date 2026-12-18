@@ -1,9 +1,9 @@
 <script>
-  // The event page's 说明 tab (#lib/event-guide.js): the organisers' own
+  // The event page's 说明 tab (#lib/event/event-guide.js): the organisers' own
   // notes, key facts, the steps from signing up to the end (the current one
   // marked), the event's 比赛地图, then the rules: format, Ban / Pick, score reports, reminders
   // and tools, and common questions.
-  import { eventGuide } from "#lib/event-guide.js";
+  import { eventGuide } from "#lib/event/event-guide.js";
   import EventMapsCard from "#lib/components/maps/EventMapsCard.svelte";
   import * as Card from "#lib/components/ui/card/index.js";
   import MegaphoneIcon from "@lucide/svelte/icons/megaphone";

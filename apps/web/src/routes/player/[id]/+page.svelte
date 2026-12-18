@@ -4,14 +4,14 @@
   // type and game mode, this season's points (with the season recap image,
   // SeasonRecapDialog), achievements (PlayerAchievements) and head-to-head records. All
   // from existing endpoints (/players/:id, /players/statistics,
-  // /ladder/players/:id, /points-leaderboard); maths in #lib/player-profile.js.
+  // /ladder/players/:id, /points-leaderboard); maths in #lib/player/player-profile.js.
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import { page } from "$app/state";
   import { API } from "#lib/api.js";
-  import { TIER_TAG, tierBreakdown } from "#lib/tournament.js";
-  import { placeClass, placeText } from "#lib/stats-view.js";
-  import { eventRows, headToHead, modeRows, opponentsOf, pointsRows, poolRows } from "#lib/player-profile.js";
+  import { TIER_TAG, tierBreakdown } from "#lib/event/tournament.js";
+  import { placeClass, placeText } from "#lib/ranking/stats-view.js";
+  import { eventRows, headToHead, modeRows, opponentsOf, pointsRows, poolRows } from "#lib/player/player-profile.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import PlayerCard from "#lib/components/players/PlayerCard.svelte";
   import DivisionPicker from "#lib/components/ladder/DivisionPicker.svelte";

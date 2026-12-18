@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bracketImageLayout, bracketShareInput, CARD_H, CARD_W, eventTimeText } from "../src/lib/bracket-image.js";
+import { bracketImageLayout, bracketShareInput, CARD_H, CARD_W, eventTimeText } from "../src/lib/bracket/bracket-image.js";
 
 const players = ["a", "b", "c", "d"].map((id, i) => ({ id, display_name: id.toUpperCase(), flag: i ? "cn" : "us" }));
 

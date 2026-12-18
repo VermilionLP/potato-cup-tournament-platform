@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeEntry, groupByDay, roundKeyLabel } from "../src/lib/admin-log.js";
+import { describeEntry, groupByDay, roundKeyLabel } from "../src/lib/admin/admin-log.js";
 import { translate } from "../src/lib/i18n/translate.js";
 
 const match = { player1: "Alice", player2: "Bob", before: null };

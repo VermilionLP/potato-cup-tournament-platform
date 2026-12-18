@@ -5,7 +5,7 @@
   // the admin operation log, the error reports, and the admin settings (sign out).
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import ShieldCheckIcon from "@lucide/svelte/icons/shield-check";
   import MonitorPlayIcon from "@lucide/svelte/icons/monitor-play";
   import PlaneIcon from "@lucide/svelte/icons/plane";
@@ -14,8 +14,8 @@
   import HistoryIcon from "@lucide/svelte/icons/history";
   import GaugeIcon from "@lucide/svelte/icons/gauge";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
-  import { adminPending } from "#lib/admin-pending.svelte.js";
-  import { pendingHref, pendingText } from "#lib/admin-pending.js";
+  import { adminPending } from "#lib/admin/admin-pending.svelte.js";
+  import { pendingHref, pendingText } from "#lib/admin/admin-pending.js";
   import SettingsIcon from "@lucide/svelte/icons/settings";
 
   let { onadmin } = $props();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pendingHref, pendingKey, pendingText } from "../src/lib/admin-pending.js";
-import { backupAge, formatBytes } from "../src/lib/backup-view.js";
+import { pendingHref, pendingKey, pendingText } from "../src/lib/admin/admin-pending.js";
+import { backupAge, formatBytes } from "../src/lib/admin/backup-view.js";
 
 test("pending matches in words", () => {
   const i = { match_id: 7, kind: "dispute", at: "x", tournament_id: "w 1", player1_id: "A", player2_id: "B", by: "A" };

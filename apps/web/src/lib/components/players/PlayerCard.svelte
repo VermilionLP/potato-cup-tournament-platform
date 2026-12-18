@@ -2,14 +2,14 @@
   // Top of the player page: a "player card" with the flag, team and name,
   // contacts, the ladder league icon and MMR with a sparkline of the last 30
   // games, the last 5 results (W / L) and the vehicles played most in Ban /
-  // Pick (GET /banpick/stats?player=). Maths in #lib/player-profile.js.
-  import GlyphText from "#lib/components/GlyphText.svelte";
+  // Pick (GET /banpick/stats?player=). Maths in #lib/player/player-profile.js.
+  import GlyphText from "#lib/components/common/GlyphText.svelte";
   import { API } from "#lib/api.js";
-  import { formatWinRate, tierBadgeClass } from "#lib/ladder.js";
-  import { leagueIcon } from "#lib/sc2-icons.js";
-  import { wikiUrl } from "#lib/players.js";
-  import { mmrSparkline, recentForm } from "#lib/player-profile.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import { formatWinRate, tierBadgeClass } from "#lib/ranking/ladder.js";
+  import { leagueIcon } from "#lib/ranking/league-icons.js";
+  import { wikiUrl } from "#lib/player/players.js";
+  import { mmrSparkline, recentForm } from "#lib/player/player-profile.js";
+  import Flag from "#lib/components/common/Flag.svelte";
   import ContactBadges from "./ContactBadges.svelte";
 
   let { profile, ladder = null, name } = $props();

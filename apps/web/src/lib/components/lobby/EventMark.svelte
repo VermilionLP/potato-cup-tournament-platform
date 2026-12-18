@@ -1,7 +1,7 @@
 <script>
   // An event's mark in the lobby lists: its tier letter in the tier's
   // colour (S-D, #lib/tags.js), or a grey trophy for an event without one.
-  import { TIER_TAG } from "#lib/tournament.js";
+  import { TIER_TAG } from "#lib/event/tournament.js";
   import TrophyIcon from "@lucide/svelte/icons/trophy";
 
   let { tier = "", size = "md" } = $props();

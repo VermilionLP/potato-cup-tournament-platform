@@ -29,7 +29,7 @@ import { canConfirm, canDispute, scoreProblem } from '../lib/match-reports.js';
 import { MatchRepo } from '../repositories/match-repo.js';
 import { requireSelfOrAdmin } from '../lib/admin.js';
 import { attentionItems } from '../lib/attention.js';
-import { getPlayerDisplayName } from '../repositories/player-repo.js';
+import { BotRepo } from '../repositories/bot-repo.js';
 
 export const BIND_CODE_TTL_MINUTES = 10;
 // One code binds a group and a private chat (different openids).
@@ -54,10 +54,11 @@ function openidOf(fastify, value) {
 }
 
 export default async function botRoutes(fastify) {
+  const repo = BotRepo(fastify.db);
   // The player bound to this openid, or 403 with code NOT_BOUND.
   async function boundPlayer(openid) {
-    const { rows } = await fastify.db.query('SELECT player_id FROM axsuck.qq_bindings WHERE openid = $1', [openid]);
-    if (rows.length) return rows[0].player_id;
+    const playerId = await repo.playerOf(openid);
+    if (playerId) return playerId;
     const err = fastify.httpErrors.forbidden(REGISTER_MESSAGES.notBound);
     err.code = 'NOT_BOUND';
     throw err;
@@ -77,7 +78,7 @@ export default async function botRoutes(fastify) {
     requireBot(fastify, req);
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number) : [];
     if (!ids.length || ids.length > 100 || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) throw fastify.httpErrors.badRequest('Bad notice ids');
-    await fastify.db.query('UPDATE axsuck.bot_notices SET sent_at = NOW() WHERE id = ANY($1::bigint[]) AND sent_at IS NULL', [ids]);
+    await repo.markSent(ids);
     return { data: { ids } };
   });
 
@@ -85,7 +86,7 @@ export default async function botRoutes(fastify) {
     requireBot(fastify, req);
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id <= 0) throw fastify.httpErrors.badRequest('Bad notice id');
-    await fastify.db.query('UPDATE axsuck.bot_notices SET sent_at = NOW() WHERE id = $1 AND sent_at IS NULL', [id]);
+    await repo.markSent([id]);
     return { data: { id } };
   });
 
@@ -94,20 +95,12 @@ export default async function botRoutes(fastify) {
   fastify.post('/players/:id/qq-bind-code', async (req) => {
     const playerId = String(req.params.id);
     await requireSelfOrAdmin(fastify, req, playerId);
-    const exists = await fastify.db.query('SELECT id FROM axsuck.players WHERE id = $1', [playerId]);
-    if (!exists.rows.length) throw fastify.httpErrors.notFound('Player not found');
-    await fastify.db.query(
-      'DELETE FROM axsuck.qq_bind_codes WHERE player_id = $1 OR expires_at < NOW()', [playerId],
-    );
+    if (!(await repo.playerExists(playerId))) throw fastify.httpErrors.notFound('Player not found');
+    await repo.clearCodes(playerId);
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-      const { rows } = await fastify.db.query(`
-        INSERT INTO axsuck.qq_bind_codes (code, player_id, expires_at)
-        VALUES ($1, $2, NOW() + ($3::int * INTERVAL '1 minute'))
-        ON CONFLICT (code) DO NOTHING
-        RETURNING code, expires_at
-      `, [code, playerId, BIND_CODE_TTL_MINUTES]);
-      if (rows.length) return { data: { code: rows[0].code, expires_at: rows[0].expires_at } };
+      const row = await repo.addCode(code, playerId, BIND_CODE_TTL_MINUTES);
+      if (row) return { data: { code: row.code, expires_at: row.expires_at } };
     }
     throw fastify.httpErrors.serviceUnavailable('Could not make a code, please try again');
   });
@@ -115,9 +108,7 @@ export default async function botRoutes(fastify) {
   fastify.get('/players/:id/qq-bindings', async (req, reply) => {
     const playerId = String(req.params.id);
     await requireSelfOrAdmin(fastify, req, playerId);
-    const { rows } = await fastify.db.query(
-      'SELECT bound_at FROM axsuck.qq_bindings WHERE player_id = $1 ORDER BY bound_at DESC', [playerId],
-    );
+    const rows = await repo.bindingsOf(playerId);
     reply.header('Cache-Control', 'no-store');
     return { data: { count: rows.length, last_bound_at: rows[0]?.bound_at ?? null } };
   });
@@ -125,8 +116,7 @@ export default async function botRoutes(fastify) {
   fastify.delete('/players/:id/qq-bindings', async (req) => {
     const playerId = String(req.params.id);
     await requireSelfOrAdmin(fastify, req, playerId);
-    await fastify.db.query('DELETE FROM axsuck.qq_bindings WHERE player_id = $1', [playerId]);
-    await fastify.db.query('DELETE FROM axsuck.qq_bind_codes WHERE player_id = $1', [playerId]);
+    await repo.unbindPlayer(playerId);
     return { data: { ok: true } };
   });
 
@@ -137,32 +127,24 @@ export default async function botRoutes(fastify) {
     const openid = openidOf(fastify, req.body?.openid);
     const code = String(req.body?.code || '').trim();
     if (!/^\d{6}$/.test(code)) throw fastify.httpErrors.badRequest(BIND_MESSAGES.badCode);
-    const used = await fastify.db.query(
-      'UPDATE axsuck.qq_bind_codes SET uses = uses + 1 WHERE code = $1 AND expires_at > NOW() AND uses < $2 RETURNING player_id',
-      [code, BIND_CODE_USES],
-    );
-    const playerId = used.rows[0]?.player_id;
+    const playerId = await repo.useCode(code, BIND_CODE_USES);
     if (!playerId) throw fastify.httpErrors.notFound(BIND_MESSAGES.unknownCode);
-    await fastify.db.query(`
-      INSERT INTO axsuck.qq_bindings (openid, player_id) VALUES ($1, $2)
-      ON CONFLICT (openid) DO UPDATE SET player_id = EXCLUDED.player_id, bound_at = NOW()
-    `, [openid, playerId]);
+    await repo.bind(openid, playerId);
     return { data: { player_id: playerId } };
   });
 
   fastify.delete('/bot/bind/:openid', async (req) => {
     requireBot(fastify, req);
     const openid = openidOf(fastify, req.params.openid);
-    const { rowCount } = await fastify.db.query('DELETE FROM axsuck.qq_bindings WHERE openid = $1', [openid]);
-    return { data: { removed: rowCount } };
+    return { data: { removed: await repo.unbind(openid) } };
   });
 
   fastify.get('/bot/whois/:openid', async (req) => {
     requireBot(fastify, req);
     const openid = openidOf(fastify, req.params.openid);
-    const { rows } = await fastify.db.query('SELECT player_id FROM axsuck.qq_bindings WHERE openid = $1', [openid]);
-    if (!rows.length) throw fastify.httpErrors.notFound('Not bound');
-    return { data: { player_id: rows[0].player_id } };
+    const playerId = await repo.playerOf(openid);
+    if (!playerId) throw fastify.httpErrors.notFound('Not bound');
+    return { data: { player_id: playerId } };
   });
 
   // What a player has coming up: their unfinished events, and what each of
@@ -170,26 +152,11 @@ export default async function botRoutes(fastify) {
   fastify.get('/bot/players/:id/schedule', async (req) => {
     requireBot(fastify, req);
     const playerId = String(req.params.id);
-    const events = (await fastify.db.query(`
-      SELECT t.id, t.name, t.status, t.scheduled_time, t.checkin_enabled, tp.checked_in_at, tp.forfeited,
-             t.game_mode, t.format, t.playoff_format, t.vehicle_pool, t.tier, t.event_kind
-      FROM axsuck.tournament_players tp
-      JOIN axsuck.tournaments t ON t.id = tp.tournament_id
-      WHERE tp.player_id = $1 AND t.status <> 'completed'
-      ORDER BY t.scheduled_time, t.id
-    `, [playerId])).rows;
+    const events = await repo.unfinishedEvents(playerId);
     const running = events.filter((e) => e.status === 'in_progress').map((e) => e.id);
-    const matches = running.length ? (await fastify.db.query(`
-      SELECT id, tournament_id, player1_id, player2_id, status, pending_report, banpick
-      FROM axsuck.matches
-      WHERE tournament_id = ANY($2::text[]) AND status = 'pending'
-        AND (player1_id = $1 OR player2_id = $1)
-        AND player1_id IS NOT NULL AND player2_id IS NOT NULL
-    `, [playerId, running])).rows : [];
+    const matches = await repo.pendingMatches(playerId, running);
     const others = [...new Set(matches.flatMap((m) => [m.player1_id, m.player2_id]).filter((id) => id !== playerId))];
-    const names = new Map(others.length ? (await fastify.db.query(
-      'SELECT id, battle_tags FROM axsuck.players WHERE id = ANY($1::text[])', [others],
-    )).rows.map((p) => [p.id, getPlayerDisplayName(p) || p.id]) : []);
+    const names = await repo.names(others);
     return {
       data: {
         player_id: playerId,
@@ -213,19 +180,8 @@ export default async function botRoutes(fastify) {
   fastify.get('/bot/open-events', async (req) => {
     requireBot(fastify, req);
     const openid = req.query?.openid ? openidOf(fastify, req.query.openid) : null;
-    const bound = openid
-      ? (await fastify.db.query('SELECT player_id FROM axsuck.qq_bindings WHERE openid = $1', [openid])).rows[0]?.player_id ?? null
-      : null;
-    const { rows } = await fastify.db.query(`
-      SELECT t.id, t.name, t.scheduled_time, t.player_capacity, t.checkin_enabled, t.status,
-             t.game_mode, t.format, t.playoff_format, t.vehicle_pool, t.tier, t.event_kind,
-             (SELECT COUNT(*)::int FROM axsuck.tournament_players p WHERE p.tournament_id = t.id) AS player_count,
-             me.player_id IS NOT NULL AS registered, me.checked_in_at
-      FROM axsuck.tournaments t
-      LEFT JOIN axsuck.tournament_players me ON me.tournament_id = t.id AND me.player_id = $1
-      WHERE t.status = 'registration'
-      ORDER BY NULLIF(t.scheduled_time, '') NULLS LAST, t.created_at, t.id
-    `, [bound]);
+    const bound = openid ? await repo.playerOf(openid) : null;
+    const rows = await repo.openEvents(bound);
     return {
       data: {
         player_id: bound,
@@ -270,11 +226,7 @@ export default async function botRoutes(fastify) {
     if (req.body?.tournament_id) {
       ids = [eventId(req.body.tournament_id)];
     } else {
-      const { rows } = await fastify.db.query(`
-        SELECT t.id, t.status, t.scheduled_time, t.checkin_enabled FROM axsuck.tournament_players tp
-        JOIN axsuck.tournaments t ON t.id = tp.tournament_id
-        WHERE tp.player_id = $1 AND t.status = 'registration' AND t.checkin_enabled
-      `, [playerId]);
+      const rows = await repo.checkinEvents(playerId);
       ids = rows.filter((t) => checkinState(t).open).map((t) => t.id);
     }
     const done = [];
@@ -290,19 +242,9 @@ export default async function botRoutes(fastify) {
   // The bound player's open matches (both players known, in running events),
   // with names for the replies.
   async function openMatchesOf(playerId) {
-    const { rows } = await fastify.db.query(`
-      SELECT m.*, t.name AS tournament_name
-      FROM axsuck.matches m
-      JOIN axsuck.tournaments t ON t.id = m.tournament_id
-      WHERE t.status = 'in_progress' AND m.status = 'pending'
-        AND (m.player1_id = $1 OR m.player2_id = $1)
-        AND m.player1_id IS NOT NULL AND m.player2_id IS NOT NULL AND m.player1_id <> m.player2_id
-      ORDER BY t.scheduled_time, m.id
-    `, [playerId]);
+    const rows = await repo.openMatches(playerId);
     const ids = [...new Set(rows.flatMap((m) => [m.player1_id, m.player2_id]))];
-    const names = new Map(ids.length ? (await fastify.db.query(
-      'SELECT id, battle_tags FROM axsuck.players WHERE id = ANY($1::text[])', [ids],
-    )).rows.map((p) => [p.id, getPlayerDisplayName(p) || p.id]) : []);
+    const names = await repo.names(ids);
     return rows.map((m) => ({ ...m, names }));
   }
   const nameOf = (m, id) => m.names.get(id) || id;

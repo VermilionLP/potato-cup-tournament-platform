@@ -6,7 +6,7 @@
   // before the value, e.g. 7 / 10 for a win rate),
   // tags?: [{ text, class }] }; each links to the player's page.
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
-  import Flag from "#lib/components/Flag.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
   import CrownIcon from "@lucide/svelte/icons/crown";
 
   // tone: the icon's and the leader value's colour class.

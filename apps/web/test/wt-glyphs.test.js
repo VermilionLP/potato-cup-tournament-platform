@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasGlyphs, plainGlyphs, splitGlyphs, WT_GLYPHS } from "../src/lib/wt-glyphs.js";
+import { hasGlyphs, plainGlyphs, splitGlyphs, WT_GLYPHS } from "../src/lib/vehicles/wt-glyphs.js";
 
 test("War Thunder's name marks become insignia parts; other text stays", () => {
   assert.deepEqual(splitGlyphs("F-16A"), [{ text: "F-16A" }]);

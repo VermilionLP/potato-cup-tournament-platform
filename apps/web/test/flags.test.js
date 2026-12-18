@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { flagSrc, normalizeFlagCode } from "../src/lib/flags.js";
+import { flagSrc, normalizeFlagCode } from "../src/lib/player/flags.js";
 
 test("normalizeFlagCode lowercases and keeps two-letter codes", () => {
   assert.equal(normalizeFlagCode("CN"), "cn");

@@ -1,20 +1,20 @@
 <script>
   // Admins: the admin panel. Matches waiting for an admin (disputed scores,
-  // walkover claims; #lib/admin-pending.svelte.js), which admins are told
+  // walkover claims; #lib/admin/admin-pending.svelte.js), which admins are told
   // about them (browser notification + @ in the QQ group), and the database
   // backups the server keeps (scripts/backup-db.sh; apps/api/lib/
   // backup-status.js): the newest, whether the daily one runs, a check that
   // a dump reads back, and a backup on demand.
-  import PageHeader from "#lib/components/PageHeader.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import AdminTabs from "#lib/components/layout/AdminTabs.svelte";
   import ShieldIcon from "@lucide/svelte/icons/shield";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import { formatInZone } from "#lib/datetime.js";
-  import { adminPending } from "#lib/admin-pending.svelte.js";
-  import { pendingHref, pendingText } from "#lib/admin-pending.js";
-  import { backupAge, formatBytes } from "#lib/backup-view.js";
+  import { adminPending } from "#lib/admin/admin-pending.svelte.js";
+  import { pendingHref, pendingText } from "#lib/admin/admin-pending.js";
+  import { backupAge, formatBytes } from "#lib/admin/backup-view.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";

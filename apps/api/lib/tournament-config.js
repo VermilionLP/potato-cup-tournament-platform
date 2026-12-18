@@ -1,5 +1,7 @@
 import { swissStartBlockedReason } from './swiss.js';
 import { eliminationGroupsBlockedReason, twoStageStartBlockedReason } from './group-stage.js';
+import { minPlayersForFormat } from '@potato-cup/shared/event-format.js';
+export { minPlayersForFormat, MIN_PLAYERS_BY_FORMAT } from '@potato-cup/shared/event-format.js';
 
 // Shared rules for creating a tournament. Kept free of database access so the
 // behaviour can be unit tested without PostgreSQL.
@@ -55,14 +57,6 @@ export function normalizeVehiclePool(value) {
   return isValidVehiclePool(value)
     ? String(value).trim().toLowerCase()
     : DEFAULT_VEHICLE_POOL;
-}
-
-// Fewest registered players each format needs before a bracket can start.
-// Double elimination needs a losers' bracket, which takes at least four.
-export const MIN_PLAYERS_BY_FORMAT = { single_elim: 2, double_elim: 4, swiss: 2 };
-
-export function minPlayersForFormat(format) {
-  return MIN_PLAYERS_BY_FORMAT[format] ?? MIN_PLAYERS_BY_FORMAT.single_elim;
 }
 
 /**

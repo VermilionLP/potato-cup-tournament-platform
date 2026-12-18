@@ -5,7 +5,7 @@
   // Admins can set the event's own list or go back to the template's.
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import MissionCard from "./MissionCard.svelte";
   import MissionHowTo from "./MissionHowTo.svelte";

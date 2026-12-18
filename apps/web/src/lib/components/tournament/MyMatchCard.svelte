@@ -1,21 +1,21 @@
 <script>
   // "我的比赛": the signed-in player's window on the event page, right under
-  // the header (#lib/my-match.js). Everything a player does in the event is
+  // the header (#lib/event/my-match.js). Everything a player does in the event is
   // here, one step at a time: check-in before the start; during it the next
   // match (round, opponent and their contact), its Ban / Pick (when the
   // event has it), the score report and the opponent's confirmation. A strip
   // of steps shows where the player is; the step to do now is one large
   // button.
-  import { bestOfFor } from "#lib/round-format.js";
+  import { bestOfFor } from "#lib/bracket/round-format.js";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { myMatchInfo } from "#lib/my-match.js";
-  import { formatReport } from "#lib/match-card.js";
+  import { myMatchInfo } from "#lib/event/my-match.js";
+  import { formatReport } from "#lib/bracket/match-card.js";
   import { formatInZone } from "#lib/datetime.js";
-  import { parseContact } from "#lib/contact.js";
+  import { parseContact } from "#lib/player/contact.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import Flag from "#lib/components/Flag.svelte";
-  import GlyphText from "#lib/components/GlyphText.svelte";
+  import Flag from "#lib/components/common/Flag.svelte";
+  import GlyphText from "#lib/components/common/GlyphText.svelte";
   import ContactBadges from "#lib/components/players/ContactBadges.svelte";
   import SwordsIcon from "@lucide/svelte/icons/swords";
   import CheckIcon from "@lucide/svelte/icons/check";

@@ -1,7 +1,7 @@
 <script>
   // Replays attached to a match (in its result dialog): the list and — for
   // the two players and admins — attaching a .wrpl file (only the bytes the
-  // summary needs are sent: #lib/replays.js) or a server replay link, and
+  // summary needs are sent: #lib/replay/replays.js) or a server replay link, and
   // removing one (whoever attached it, or an admin). Folded until opened;
   // loads when opened. The summary is not shown here (too big for the
   // dialog): each row opens the replay page in a new tab
@@ -11,7 +11,8 @@
   import ReplayPicker from "#lib/components/replay/ReplayPicker.svelte";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
-  import { attachBody, kindLabel, mapLabel, matchTimingLabel, outcomeLabel } from "#lib/replays.js";
+  import { attachBody } from "#lib/replay/replays.js";
+  import { kindLabel, mapLabel, matchTimingLabel, outcomeLabel } from "#lib/replay/replay-labels.js";
   import { formatInZone } from "#lib/datetime.js";
   import { toast } from "svelte-sonner";
   import FilmIcon from "@lucide/svelte/icons/film";

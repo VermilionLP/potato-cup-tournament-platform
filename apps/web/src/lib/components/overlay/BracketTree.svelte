@@ -1,10 +1,10 @@
 <script>
   // Overlay bracket tree, single or double elimination, always whole (layout
-  // in #lib/overlay-layout.js: layoutSingleTree / layoutDoubleTree), scaled
+  // in #lib/overlay/overlay-layout.js: layoutSingleTree / layoutDoubleTree), scaled
   // to the room HybridScene gives it (treePlacement). A connector glows when
   // the player who went through it is still in the event.
   import OverlayMatchCard from "./OverlayMatchCard.svelte";
-  import { DT } from "#lib/overlay-layout.js";
+  import { DT } from "#lib/overlay/overlay-layout.js";
 
   let { tournament, tree, scale = 1, selectedKey = null, isAlive = null, who } = $props();
 

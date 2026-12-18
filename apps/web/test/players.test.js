@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { filterPlayers, mineFirst, wikiUrl } from "../src/lib/players.js";
+import { filterPlayers, mineFirst, wikiUrl } from "../src/lib/player/players.js";
 
 const players = [
   { id: "a", display_name: "Alice", team: "PC" },

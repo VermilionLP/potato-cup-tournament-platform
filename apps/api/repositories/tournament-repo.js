@@ -395,6 +395,12 @@ export function TournamentRepo(db) {
     }));
   }
 
+  /** Ids of the events that haven't finished. */
+  async function unfinishedIds() {
+    const res = await db.query("SELECT id FROM axsuck.tournaments WHERE status != 'completed'");
+    return res.rows.map((r) => r.id);
+  }
+
   return {
-    setBracket, setDescription, list, getById, create, rename, setVehiclePool, setVehicleTemplate, setPoints, setPointsInvite, setScheduledTime, setSwissRounds, updateStatus, setTier, setLadderLimit, setGameMode, getPlayers, addPlayer, autoRegisterVoters, removePlayer, setSeeds, getMatches, getVotes };
+    setBracket, setDescription, list, getById, create, rename, setVehiclePool, setVehicleTemplate, setPoints, setPointsInvite, setScheduledTime, setSwissRounds, updateStatus, setTier, setLadderLimit, setGameMode, getPlayers, addPlayer, autoRegisterVoters, removePlayer, setSeeds, getMatches, getVotes, unfinishedIds };
 }

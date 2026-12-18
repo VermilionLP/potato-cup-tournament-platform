@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import * as labels from "../src/lib/overlay.js";
-import { matchStageLabels, overlayStages, pickStage, playersStillIn, tierEnglish } from "../src/lib/overlay.js";
+import * as labels from "../src/lib/overlay/overlay.js";
+import { matchStageLabels, overlayStages, pickStage, playersStillIn, tierEnglish } from "../src/lib/overlay/overlay.js";
 
 let id = 0;
 const m = (bracket, round, position, p1, p2, winner = null, status = winner ? "completed" : "pending") => ({

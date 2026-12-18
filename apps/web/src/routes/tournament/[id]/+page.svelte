@@ -1,9 +1,9 @@
 <script>
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
-  // Event page: wires the event's data (#lib/event-data.svelte.js: loading,
+  // Event page: wires the event's data (#lib/event/event-data.svelte.js: loading,
   // live updates, templates, players) to its sections and actions
-  // (#lib/event-registration.js, #lib/event-stage.js; reporting is
-  // MatchReport). What it shows is derived in #lib/event-view.js; the tabs
+  // (#lib/event/event-registration.js, #lib/event/event-stage.js; reporting is
+  // MatchReport). What it shows is derived in #lib/event/event-view.js; the tabs
   // are EventOverviewTab / EventBracketCard / EventPoolTab / RosterCard /
   // EventLiveTab in #lib/components/tournament. Admin-only dialogs load only
   // for admins and the share dialog on first use (#lib/lazy.js).
@@ -12,13 +12,13 @@
   import { toast } from "svelte-sonner";
   import { page } from "$app/state";
   import { pushState } from "$app/navigation";
-  import { userState } from "#lib/user.svelte.js";
-  import { EventData } from "#lib/event-data.svelte.js";
-  import { buildMatchOrder } from "#lib/bracket.js";
-  import { overlayStages, pickStage } from "#lib/overlay.js";
-  import { suggestedVoteTimes, voteOptionsFrom } from "#lib/votes.js";
-  import { activeTabOf, eventTabs, tabFromHash } from "#lib/event-tabs.js";
-  import { GROUP_FORMATS, startBlockedMessage } from "#lib/tournament.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { EventData } from "#lib/event/event-data.svelte.js";
+  import { buildMatchOrder } from "#lib/bracket/bracket.js";
+  import { overlayStages, pickStage } from "#lib/overlay/overlay.js";
+  import { suggestedVoteTimes, voteOptionsFrom } from "#lib/event/votes.js";
+  import { activeTabOf, eventTabs, tabFromHash } from "#lib/event/event-tabs.js";
+  import { GROUP_FORMATS, startBlockedMessage } from "#lib/event/tournament.js";
   import {
     bracketMatchesOf,
     eventStandings,
@@ -31,7 +31,7 @@
     playerNamer,
     podiumOf,
     roundLabeler,
-  } from "#lib/event-view.js";
+  } from "#lib/event/event-view.js";
   import EventHeader from "#lib/components/tournament/EventHeader.svelte";
   import StatusControls from "#lib/components/tournament/StatusControls.svelte";
   import PhaseStepper from "#lib/components/tournament/PhaseStepper.svelte";
@@ -40,15 +40,15 @@
   import EventTabBar from "#lib/components/tournament/EventTabBar.svelte";
   import EventOverviewTab from "#lib/components/tournament/EventOverviewTab.svelte";
   import EventBracketCard from "#lib/components/tournament/EventBracketCard.svelte";
-  import { bracketShareInput } from "#lib/bracket-share.js";
+  import { bracketShareInput } from "#lib/bracket/bracket-share.js";
   import EventPoolTab from "#lib/components/tournament/EventPoolTab.svelte";
   import RosterCard from "#lib/components/tournament/RosterCard.svelte";
   import EventPageStatus from "#lib/components/tournament/EventPageStatus.svelte";
   import MatchReport from "#lib/components/tournament/MatchReport.svelte";
-  import { registrationActions } from "#lib/event-registration.js";
-  import { stageActions } from "#lib/event-stage.js";
-  import { assignedGroupsMessage, groupCountOf } from "#lib/group-assign.js";
-  import { channelOptions, liveElsewhere, savedChannel, savedStreamMode, saveChannel, withChannel } from "#lib/live-channels.js";
+  import { registrationActions } from "#lib/event/event-registration.js";
+  import { stageActions } from "#lib/event/event-stage.js";
+  import { assignedGroupsMessage, groupCountOf } from "#lib/bracket/group-assign.js";
+  import { channelOptions, liveElsewhere, savedChannel, savedStreamMode, saveChannel, withChannel } from "#lib/live/live-channels.js";
 
   const loadAdminDialogs = lazy(async () => {
     const [wiki, time, finalTime, playerEdit, handoffPart, startCheckin] = await Promise.all([
@@ -190,7 +190,7 @@
 
   onMount(load);
 
-  // Registration and seeds (#lib/event-registration.js).
+  // Registration and seeds (#lib/event/event-registration.js).
   const { doRegister, doBatchRegister, doUnregister, autoSeed, randomizeSeed, reorderSeeds } = registrationActions({
     tid: () => tid,
     tournament: () => data.tournament,
@@ -204,7 +204,7 @@
     needsIdentity,
   });
 
-  // Status, playoffs, Swiss rounds, live match, JSON (#lib/event-stage.js).
+  // Status, playoffs, Swiss rounds, live match, JSON (#lib/event/event-stage.js).
   const { changeStatus, setCheckin, checkInFor, toggleActiveMatch, startPlayoffs, withdrawPlayoffs, editSwissRounds, downloadJson } = stageActions({
     tid: () => tid,
     tournament: () => data.tournament,
@@ -219,7 +219,7 @@
     ensureAdmin,
   });
 
-  // Tabs (#lib/event-tabs.js), kept in the address hash. Each switch is a
+  // Tabs (#lib/event/event-tabs.js), kept in the address hash. Each switch is a
   // history entry (shallow routing), so the back button moves between
   // tabs; back / forward and #guide links are read from the address.
   let chosenTab = $state("");
@@ -250,7 +250,7 @@
     changeStatus(status);
   }
 
-  // 分享 → 对阵分享图: what the bracket tab shows, in full (#lib/bracket-image.js).
+  // 分享 → 对阵分享图: what the bracket tab shows, in full (#lib/bracket/bracket-image.js).
   let bracketShare = $state(null);
   let shareInput = $derived(
     tournament && !(tournament.status === "registration" && (tournament.players?.length || 0) < (isDoubleElim ? 4 : 2))

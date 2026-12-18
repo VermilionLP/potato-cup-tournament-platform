@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coalescedRefresh } from '../src/lib/coalesced-refresh.js';
+import { coalescedRefresh } from '../src/lib/live/coalesced-refresh.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

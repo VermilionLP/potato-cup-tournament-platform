@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { simulateMatch, kForGames, expectedScore, BASE_MMR, PROVISIONAL_GAMES } from "../src/lib/ladder-sim.js";
+import { simulateMatch, kForGames, expectedScore, BASE_MMR, PROVISIONAL_GAMES } from "../src/lib/ranking/ladder-sim.js";
 import * as server from "../../api/lib/ladder.js";
 
 test("same rule as the server's ladder", () => {
@@ -34,7 +34,7 @@ test("unrated players start at 3000 with the provisional K", () => {
 
 test("events weigh by kind: majors move MMR more than weekly cups, same as the server", async () => {
   const server = await import("../../api/lib/ladder.js");
-  const { simulateMatch, ladderWeight } = await import("../src/lib/ladder-sim.js");
+  const { simulateMatch, ladderWeight } = await import("../src/lib/ranking/ladder-sim.js");
   const a = { ladder_mmr: 3200, ladder_games: 40 };
   const b = { ladder_mmr: 3100, ladder_games: 40 };
   const weekly = simulateMatch(a, b, { eventKind: "weekly" }).ifAWins.a.delta;
@@ -51,7 +51,7 @@ test("events weigh by kind: majors move MMR more than weekly cups, same as the s
 });
 
 test("a placed player's preview against a newcomer counts their game less, like the server's first pass", async () => {
-  const { simulateMatch, opponentConfidence } = await import("../src/lib/ladder-sim.js");
+  const { simulateMatch, opponentConfidence } = await import("../src/lib/ranking/ladder-sim.js");
   const server = await import("../../api/lib/ladder.js");
   const vet = { ladder_mmr: 3600, ladder_games: 40 };
   const fresh = { ladder_mmr: 3000, ladder_games: 0 };

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gameScene, gameStatus, overlayScene, GAME_STALE_MS } from "../src/lib/game-scene.js";
+import { gameScene, gameStatus, overlayScene, GAME_STALE_MS } from "../src/lib/live/game-scene.js";
 
 const now = Date.parse("2026-11-12T12:00:00Z");
 const ago = (s) => new Date(now - s * 1000).toISOString();

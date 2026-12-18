@@ -9,11 +9,11 @@
   // event count), an old ID of one, or close to one, so people find their
   // existing record instead of making a second player. `lookup` is bound so
   // the dialog can ask before a new ID is saved next to a similar one.
-  import { isRecentlySeen } from "#lib/players.js";
-  import { looksLikeAccountId } from "#lib/flag-options.js";
+  import { isRecentlySeen } from "#lib/player/players.js";
+  import { looksLikeAccountId } from "#lib/player/flag-options.js";
   import FlagSelect from "./FlagSelect.svelte";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
-  import { parseContact } from "#lib/contact.js";
+  import { parseContact } from "#lib/player/contact.js";
   import { API } from "#lib/api.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import CircleCheckIcon from "@lucide/svelte/icons/circle-check";

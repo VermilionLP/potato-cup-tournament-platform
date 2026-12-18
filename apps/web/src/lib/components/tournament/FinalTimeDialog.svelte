@@ -9,7 +9,7 @@
   import ClockIcon from "@lucide/svelte/icons/clock";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { formatVoteTime as formatTime } from "#lib/votes.js";
+  import { formatVoteTime as formatTime } from "#lib/event/votes.js";
 
   let { tid, options = [], ensureAdmin, needsIdentity, onsaved } = $props();
 

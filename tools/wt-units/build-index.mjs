@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { looseName } from '../../apps/web/src/lib/wt-units.js';
+import { looseName } from '../../apps/web/src/lib/vehicles/wt-units.js';
 
 const [csvPath] = process.argv.slice(2);
 if (!csvPath) {

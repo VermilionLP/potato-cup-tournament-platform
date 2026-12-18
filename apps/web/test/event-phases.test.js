@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { eventPhases, groupStageDone } from "../src/lib/event-phases.js";
+import { eventPhases, groupStageDone } from "../src/lib/event/event-phases.js";
 
 const ids = (t) => eventPhases(t).map((s) => s.id);
 const now = (t) => eventPhases(t).find((s) => s.state === "current");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { overlayStages } from "../src/lib/overlay.js";
+import { overlayStages } from "../src/lib/overlay/overlay.js";
 import {
   boardBands,
   layoutDoubleTree,
@@ -10,7 +10,7 @@ import {
   swissGroupViews,
   treePlacement,
   treeRounds,
-} from "../src/lib/overlay-layout.js";
+} from "../src/lib/overlay/overlay-layout.js";
 
 let id = 0;
 const m = (bracket, round, position, p1, p2, winner = null, extra = {}) => ({

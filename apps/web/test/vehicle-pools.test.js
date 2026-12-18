@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { modesLabel, parsePoolFile, poolToCsv, poolToJson, resolveTemplate, vehicleListProblem } from "../src/lib/vehicle-pools.js";
+import { modesLabel, parsePoolFile, poolToCsv, poolToJson, resolveTemplate, vehicleListProblem } from "../src/lib/vehicles/vehicle-pools.js";
 
 test("events use the most specific template of their type unless one is chosen", () => {
   const templates = [
@@ -46,7 +46,7 @@ test("bundled AB prop pool is valid", async () => {
 });
 
 test("preview: unsaved rows as Ban / Pick uses them, and a summary per group", async () => {
-  const { previewVehicles, groupSummary } = await import("../src/lib/vehicle-pools.js");
+  const { previewVehicles, groupSummary } = await import("../src/lib/vehicles/vehicle-pools.js");
   const rows = [
     { name: " F-16A ", nation: "USA", br: "12.3", type: "Jet", group: "F-16" },
     { name: "F-16C", nation: "USA", br: 13.7, type: "Jet", group: "F-16" },
@@ -70,14 +70,14 @@ test("preview: unsaved rows as Ban / Pick uses them, and a summary per group", a
 });
 
 test("the wiki unit id survives import and export", async () => {
-  const { parsePoolFile, poolToCsv, poolToJson } = await import("../src/lib/vehicle-pools.js");
+  const { parsePoolFile, poolToCsv, poolToJson } = await import("../src/lib/vehicles/vehicle-pools.js");
   const vehicles = [{ name: "Bf 109 E-7", nation: "Germany", br: 3, type: "Fighter", group: "Bf 109", wiki: "bf-109e-7" }, { name: "Yak-3", nation: "USSR", br: 4.3, type: "Fighter", group: "Yak" }];
   assert.deepEqual(parsePoolFile(poolToJson(vehicles), "a.json"), vehicles);
   assert.deepEqual(parsePoolFile(poolToCsv(vehicles), "a.csv"), vehicles);
 });
 
 test("the Ban / Pick preview keeps what a vehicle is a copy of", async () => {
-  const { previewVehicles, parsePoolFile, poolToCsv } = await import("../src/lib/vehicle-pools.js");
+  const { previewVehicles, parsePoolFile, poolToCsv } = await import("../src/lib/vehicles/vehicle-pools.js");
   const rows = [{ name: "F-80A-5", group: "F-80" }, { name: "F-86A-5", group: "F-86", copy_of: " F-80A-5 " }];
   assert.equal(previewVehicles(rows)[1].copy_of, "F-80A-5");
   assert.equal("copy_of" in previewVehicles(rows)[0], false);

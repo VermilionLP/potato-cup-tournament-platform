@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eventRecord, eventsPlayed, headToHeadRecent, meetings, versusSide } from "../src/lib/versus.js";
+import { eventRecord, eventsPlayed, headToHeadRecent, meetings, versusSide } from "../src/lib/overlay/versus.js";
 
 test("VS card sides and meetings", () => {
   const matches = [

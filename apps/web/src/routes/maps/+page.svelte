@@ -4,9 +4,9 @@
   // download the files; admins add maps here and edit them on /maps/<id>.
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { userState } from "#lib/user.svelte.js";
-  import PageHeader from "#lib/components/PageHeader.svelte";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
+  import { userState } from "#lib/player/user.svelte.js";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import MissionCard from "#lib/components/maps/MissionCard.svelte";

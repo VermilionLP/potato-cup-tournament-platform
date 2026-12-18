@@ -2,7 +2,7 @@
   // Profile fields of the signed-in player, in the profile dialog's tabs:
   // part "basic" (ID — admins only; the in-game name —, contact,
   // nationality, team) or "accounts" (Statshark and Liquipedia, optional).
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import FlagSelect from "./FlagSelect.svelte";
 

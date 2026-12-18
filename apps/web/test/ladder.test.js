@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildMmrSeries } from "../src/lib/ladder.js";
+import { buildMmrSeries } from "../src/lib/ranking/ladder.js";
 
 const history = [
   {

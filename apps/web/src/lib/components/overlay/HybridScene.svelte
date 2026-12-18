@@ -15,7 +15,7 @@
     pickFocusGroup,
     swissGroupViews,
     treePlacement,
-  } from "#lib/overlay-layout.js";
+  } from "#lib/overlay/overlay-layout.js";
   import BracketTree from "./BracketTree.svelte";
   import GroupedSwissBoard from "./GroupedSwissBoard.svelte";
   import StageBoard from "./StageBoard.svelte";

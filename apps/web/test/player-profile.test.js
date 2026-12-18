@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { headToHead, modeRows, opponentsOf, poolRows, pointsRows } from "../src/lib/player-profile.js";
+import { headToHead, modeRows, opponentsOf, poolRows, pointsRows } from "../src/lib/player/player-profile.js";
 
 const h = (opponent_id, won, f, a) => ({ opponent_id, opponent_name: opponent_id.toUpperCase(), won, score_for: f, score_against: a });
 const history = [h("b", true, 2, 1), h("c", false, 0, 2), h("b", false, 1, 2), h("b", true, 2, 0)];
@@ -26,7 +26,7 @@ test("points per board", () => {
 });
 
 test("recent form and the MMR sparkline", async () => {
-  const { recentForm, mmrSparkline } = await import("../src/lib/player-profile.js");
+  const { recentForm, mmrSparkline } = await import("../src/lib/player/player-profile.js");
   const history = [
     { game_id: 3, won: true, opponent_name: "B", score_for: 2, score_against: 1, mmr_before: 3010, mmr_after: 3030, tournament_name: "W3" },
     { game_id: 2, won: false, opponent_name: "C", score_for: 0, score_against: 2, mmr_before: 3020, mmr_after: 3010 },

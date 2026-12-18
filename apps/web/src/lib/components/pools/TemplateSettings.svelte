@@ -2,9 +2,9 @@
   // A template's settings in two panels, basics (name, event type, order,
   // game modes) and Ban / Pick rules, editable by admins; a summary for
   // everyone else.
-  import { rulesSummary } from "#lib/banpick.js";
-  import { GAME_MODES, POOL_TAG, VEHICLE_POOLS } from "#lib/tournament.js";
-  import { modesLabel } from "#lib/vehicle-pools.js";
+  import { rulesSummary } from "#lib/vehicles/banpick.js";
+  import { GAME_MODES, POOL_TAG, VEHICLE_POOLS } from "#lib/event/tournament.js";
+  import { modesLabel } from "#lib/vehicles/vehicle-pools.js";
 
   let { current, isAdmin = false, onfield, onrule, ontogglemode } = $props();
 

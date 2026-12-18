@@ -6,13 +6,7 @@ import { pointsBoardOf, VEHICLE_POOLS } from '../lib/tournament-config.js';
 import { eventPlacements } from '../lib/placements.js';
 import { buildBoard, finalsQualifiers, FINALS_SPOTS, normalizeSeason, pointsFor } from '../lib/points.js';
 import { requireAdmin } from '../lib/admin.js';
-
-const EVENTS_SQL = `
-  SELECT id, name, status, format, playoff_format, swiss_rounds, swiss_group_size, advance_per_group, vehicle_pool, points_table, points_season, points_kind, points_invite,
-         COALESCE(played_at, created_at) AS played_at, scheduled_time
-  FROM axsuck.tournaments
-  WHERE points_table IS NOT NULL AND points_season IS NOT NULL
-`;
+import { PointsRepo } from '../repositories/points-repo.js';
 
 /** Live leaderboard boards of a season (one per event type). */
 export async function computeBoards(db, season, events) {
@@ -20,11 +14,7 @@ export async function computeBoards(db, season, events) {
   if (!finished.length) return [];
 
   const ids = finished.map((e) => e.id);
-  const [matches, registrations, playerRows] = await Promise.all([
-    db.query("SELECT * FROM axsuck.matches WHERE tournament_id = ANY($1::text[]) AND status IN ('completed', 'walkover')", [ids]),
-    db.query('SELECT tournament_id, player_id, seed, swiss_group FROM axsuck.tournament_players WHERE tournament_id = ANY($1::text[])', [ids]),
-    db.query('SELECT id, flag, team FROM axsuck.players'),
-  ]);
+  const { matches, registrations, players: playerRows } = await PointsRepo(db).results(ids);
   const byEvent = (rows, key) => {
     const map = new Map();
     for (const r of rows) {
@@ -33,9 +23,9 @@ export async function computeBoards(db, season, events) {
     }
     return map;
   };
-  const matchesOf = byEvent(matches.rows, 'tournament_id');
-  const playersOf = byEvent(registrations.rows, 'tournament_id');
-  const playerMeta = new Map(playerRows.rows.map((p) => [p.id, p]));
+  const matchesOf = byEvent(matches, 'tournament_id');
+  const playersOf = byEvent(registrations, 'tournament_id');
+  const playerMeta = new Map(playerRows.map((p) => [p.id, p]));
 
   const scored = finished
     .map((e) => {
@@ -99,30 +89,24 @@ export async function computeBoards(db, season, events) {
  * season, live otherwise (the season recap and Top 20 rank from these).
  */
 export async function seasonBoards(db, season) {
-  const row = (await db.query('SELECT ended_at, snapshot FROM axsuck.points_seasons WHERE season = $1', [season])).rows[0];
+  const repo = PointsRepo(db);
+  const row = await repo.season(season);
   if (row?.ended_at) return row.snapshot?.boards || [];
-  const events = (await db.query(EVENTS_SQL)).rows;
-  return computeBoards(db, season, events);
+  return computeBoards(db, season, await repo.events());
 }
 
 /** The season the site is in: the current one, else the latest with events. */
 export async function currentSeason(db) {
-  const row = (await db.query('SELECT season FROM axsuck.points_seasons WHERE is_current LIMIT 1')).rows[0];
-  if (row?.season) return row.season;
-  const latest = (await db.query('SELECT MAX(points_season) AS season FROM axsuck.tournaments WHERE points_season IS NOT NULL')).rows[0];
-  return latest?.season || String(new Date().getFullYear());
+  return (await PointsRepo(db).currentSeason()) || String(new Date().getFullYear());
 }
 
 export default async function pointsRoutes(fastify) {
   const db = fastify.db;
-
-  async function seasonRows() {
-    return (await db.query('SELECT season, is_current, ended_at, snapshot IS NOT NULL AS frozen FROM axsuck.points_seasons')).rows;
-  }
+  const repo = PointsRepo(db);
 
   // Seasons: those with events plus those set up by admins; the current one.
   async function seasonState(events) {
-    const rows = await seasonRows();
+    const rows = await repo.seasons();
     const seasons = [...new Set([...events.map((e) => e.points_season), ...rows.map((r) => r.season)])].sort().reverse();
     const current = rows.find((r) => r.is_current)?.season || '';
     const ended = Object.fromEntries(rows.filter((r) => r.ended_at).map((r) => [r.season, r.ended_at]));
@@ -130,20 +114,20 @@ export default async function pointsRoutes(fastify) {
   }
 
   fastify.get('/points-leaderboard', async (req) => {
-    const events = (await db.query(EVENTS_SQL)).rows;
+    const events = await repo.events();
     const { seasons, current, ended } = await seasonState(events);
     const season = normalizeSeason(req.query.season) || current || seasons[0] || '';
     const base = { seasons, season, current, ended_at: ended[season] || null };
     // An ended season shows the leaderboard frozen when it ended.
     if (ended[season]) {
-      const row = (await db.query('SELECT snapshot FROM axsuck.points_seasons WHERE season = $1', [season])).rows[0];
+      const row = await repo.season(season);
       return { ...base, boards: row?.snapshot?.boards || [] };
     }
     return { ...base, boards: await computeBoards(db, season, events) };
   });
 
   fastify.get('/points-seasons', async () => {
-    const events = (await db.query(EVENTS_SQL)).rows;
+    const events = await repo.events();
     const { seasons, current, ended } = await seasonState(events);
     return { current, seasons: seasons.map((season) => ({ season, ended_at: ended[season] || null })) };
   });
@@ -153,13 +137,9 @@ export default async function pointsRoutes(fastify) {
     requireAdmin(fastify, req);
     const season = normalizeSeason(req.body?.season);
     if (!season) throw fastify.httpErrors.badRequest('赛季必须是年份，如 2027');
-    const row = (await db.query('SELECT ended_at FROM axsuck.points_seasons WHERE season = $1', [season])).rows[0];
+    const row = await repo.season(season);
     if (row?.ended_at) throw fastify.httpErrors.badRequest(`${season} 赛季已结束，不能设为当前赛季`);
-    await db.query('UPDATE axsuck.points_seasons SET is_current = FALSE, updated_at = NOW() WHERE is_current');
-    await db.query(`
-      INSERT INTO axsuck.points_seasons (season, is_current) VALUES ($1, TRUE)
-      ON CONFLICT (season) DO UPDATE SET is_current = TRUE, updated_at = NOW()
-    `, [season]);
+    await repo.setCurrent(season);
     return { current: season };
   });
 
@@ -169,16 +149,13 @@ export default async function pointsRoutes(fastify) {
     requireAdmin(fastify, req);
     const season = normalizeSeason(req.params.season);
     if (!season) throw fastify.httpErrors.badRequest('赛季必须是年份，如 2026');
-    const events = (await db.query(EVENTS_SQL)).rows;
+    const events = await repo.events();
     const unfinished = events.filter((e) => e.points_season === season && e.status !== 'completed');
     if (unfinished.length && !req.body?.force) {
       throw fastify.httpErrors.badRequest(`${season} 赛季还有 ${unfinished.length} 场积分赛没有结束：${unfinished.map((e) => e.name).join('、')}`);
     }
     const boards = await computeBoards(db, season, events);
-    await db.query(`
-      INSERT INTO axsuck.points_seasons (season, ended_at, snapshot, is_current) VALUES ($1, NOW(), $2::jsonb, FALSE)
-      ON CONFLICT (season) DO UPDATE SET ended_at = NOW(), snapshot = EXCLUDED.snapshot, is_current = FALSE, updated_at = NOW()
-    `, [season, JSON.stringify({ boards })]);
+    await repo.end(season, boards);
     return { season, ended: true, boards: boards.length };
   });
 
@@ -187,7 +164,7 @@ export default async function pointsRoutes(fastify) {
     requireAdmin(fastify, req);
     const season = normalizeSeason(req.params.season);
     if (!season) throw fastify.httpErrors.badRequest('赛季必须是年份，如 2026');
-    await db.query('UPDATE axsuck.points_seasons SET ended_at = NULL, snapshot = NULL, updated_at = NOW() WHERE season = $1', [season]);
+    await repo.reopen(season);
     return { season, ended: false };
   });
 }

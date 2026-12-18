@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { specCards, loadVehicleSpecs } from "../src/lib/vehicle-specs.js";
+import { specCards, loadVehicleSpecs } from "../src/lib/vehicles/vehicle-specs.js";
 
 // Parsed from the wiki pages in apps/api/test/fixtures (lib/vehicle-specs.js).
 const specs = (id) => JSON.parse(readFileSync(new URL(`./fixtures/specs-${id}.json`, import.meta.url), "utf8"));

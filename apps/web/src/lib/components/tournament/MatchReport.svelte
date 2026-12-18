@@ -9,11 +9,11 @@
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
-  import { groupVehicles, initialBanPick, matchRules, newerRecord } from "#lib/banpick.js";
-  import { canCorrectResult } from "#lib/tournament.js";
-  import { correctionWarning, hasDependentMatchPlayed, recordedResultLabel, resultMessage } from "#lib/event-view.js";
+  import { groupVehicles, initialBanPick, matchRules, newerRecord } from "#lib/vehicles/banpick.js";
+  import { canCorrectResult } from "#lib/event/tournament.js";
+  import { correctionWarning, hasDependentMatchPlayed, recordedResultLabel, resultMessage } from "#lib/event/event-view.js";
   import { lazy } from "#lib/lazy.js";
-  import { userState } from "#lib/user.svelte.js";
+  import { userState } from "#lib/player/user.svelte.js";
 
   let {
     tournament,

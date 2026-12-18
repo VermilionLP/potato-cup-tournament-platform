@@ -1,12 +1,14 @@
 <script>
-  // What each aircraft did with its energy (energySeries in #lib/replays.js):
+  // What each aircraft did with its energy (energySeries in #lib/replay/duel.js):
   // energy height, specific excess power, turn rate and load factor over
   // time; turn rate against speed (an energy-manoeuvrability picture); and
   // a table of energy gained and lost, degrees turned per 100 m lost, and
   // how much of the turning kept the energy. Clicking or dragging on the
   // charts moves the replay's moment (`at`). Multi-round replays show the
   // round the moment is in.
-  import { clockLabel, energySeries, energyTotals, trackRounds, TURNING } from "#lib/replays.js";
+  import { clockLabel } from "#lib/replay/replay-labels.js";
+  import { trackRounds } from "#lib/replay/tracks.js";
+  import { energySeries, energyTotals, TURNING } from "#lib/replay/duel.js";
 
   let { tracks = [], duration = null, at = $bindable(0), highlight = {}, bare = false } = $props();
 

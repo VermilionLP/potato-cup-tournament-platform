@@ -6,10 +6,10 @@
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
-  import { userState } from "#lib/user.svelte.js";
-  import { ensurePlayerKey } from "#lib/player-session.js";
-  import { buildContact, contactInputProblem, parseContact, requiredContactProblem, splitContactInput } from "#lib/contact.js";
-  import { flagProblem } from "#lib/flag-options.js";
+  import { userState } from "#lib/player/user.svelte.js";
+  import { ensurePlayerKey } from "#lib/player/player-session.js";
+  import { buildContact, contactInputProblem, parseContact, requiredContactProblem, splitContactInput } from "#lib/player/contact.js";
+  import { flagProblem } from "#lib/player/flag-options.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import UserRoundIcon from "@lucide/svelte/icons/user-round";

@@ -2,8 +2,8 @@
   // The server's Ban / Pick log, newest first: when, who and what (undone
   // steps struck through, undos and resets shown too), so a redraw by undoing
   // stays visible. Folded to the last 3 entries.
-  import { plainGlyphs } from "#lib/wt-glyphs.js";
-  import { logText, logWho } from "#lib/banpick.js";
+  import { plainGlyphs } from "#lib/vehicles/wt-glyphs.js";
+  import { logText, logWho } from "#lib/vehicles/banpick.js";
   import HistoryIcon from "@lucide/svelte/icons/history";
 
   let { log = [], nameOf = (id) => id } = $props();

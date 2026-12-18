@@ -4,9 +4,9 @@
   // opens their details under the row) and 载具 (Ban / Pick statistics, same
   // filter). 名人堂 is a 排行 tab now (/hall); old #hall links go there.
   // Parts are in #lib/components/stats.
-  import PageHeader from "#lib/components/PageHeader.svelte";
+  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import ChartIcon from "@lucide/svelte/icons/chart-column";
-  import PageSkeleton from "#lib/components/PageSkeleton.svelte";
+  import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import { onMount } from "svelte";
   import { goto, replaceState } from "$app/navigation";
   import { toast } from "svelte-sonner";

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beijingValue, revealDate, move, isLocked, dayText } from "../src/lib/season-top.js";
+import { beijingValue, revealDate, move, isLocked, dayText } from "../src/lib/ranking/season-top.js";
 
 test("Beijing time values for the start picker", () => {
   assert.equal(beijingValue("2026-12-01T12:00:00.000Z"), "2026-12-01T20:00");

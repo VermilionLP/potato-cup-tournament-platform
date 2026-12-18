@@ -2,7 +2,7 @@
   // Career boards (名人堂): titles and runner-ups (with counts per tier),
   // win rate (10+ matches: placement done, apps/api/lib/player-statistics.js), matches played and walkovers, each a LeaderBoard.
   import { TAG_BASE, TAG_TONE } from "#lib/tags.js";
-  import { TIER_TAG, tierBreakdown } from "#lib/tournament.js";
+  import { TIER_TAG, tierBreakdown } from "#lib/event/tournament.js";
   import LeaderBoard from "./LeaderBoard.svelte";
   import TrendingUpIcon from "@lucide/svelte/icons/trending-up";
   import TrophyIcon from "@lucide/svelte/icons/trophy";
