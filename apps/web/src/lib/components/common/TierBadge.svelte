@@ -1,7 +1,7 @@
 <script>
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { tierBadgeClass } from "#lib/ranking/ladder.js";
-  import { leagueIcon } from "#lib/ranking/sc2-icons.js";
+  import { leagueIcon } from "#lib/ranking/league-icons.js";
 
   let { tier = null, className = "" } = $props();
 </script>

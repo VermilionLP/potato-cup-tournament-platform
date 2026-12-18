@@ -6,7 +6,7 @@
   import GlyphText from "#lib/components/common/GlyphText.svelte";
   import { API } from "#lib/api.js";
   import { formatWinRate, tierBadgeClass } from "#lib/ranking/ladder.js";
-  import { leagueIcon } from "#lib/ranking/sc2-icons.js";
+  import { leagueIcon } from "#lib/ranking/league-icons.js";
   import { wikiUrl } from "#lib/player/players.js";
   import { mmrSparkline, recentForm } from "#lib/player/player-profile.js";
   import Flag from "#lib/components/common/Flag.svelte";

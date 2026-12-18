@@ -14,7 +14,7 @@ apps/
 ├── bot/              # QQ bots (Koishi): official QQ bot + NapCat community bot, PM2 potato-bot; see apps/bot/README.md
 └── web/              # SvelteKit 3 SPA (ssr=false), port 5175
 packages/
-└── shared/           # @potato-cup/shared: rules both apps apply (Ban / Pick, vehicle pool templates)
+└── shared/           # @potato-cup/shared: rules both apps apply (Ban / Pick, vehicle pool templates, ladder Elo, event formats, contacts, replays, mission files …)
 ```
 
 Code that the server and the website must agree on goes in `packages/shared` (plain ES modules, no dependencies; both apps depend on `"@potato-cup/shared": "workspace:*"` and import `@potato-cup/shared/<file>.js`), not into two copies.
