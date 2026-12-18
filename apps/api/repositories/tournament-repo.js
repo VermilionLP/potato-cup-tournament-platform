@@ -43,7 +43,7 @@ export function TournamentRepo(db) {
     return res.rows[0] || null;
   }
 
-  async function create({ id, name, description, player_capacity, hold_third_place, loser_advances, scheduled_time, game_mode, vehicle_pool, format, grand_final_reset, swiss_rounds, banpick_enabled, playoff_format, swiss_group_size, advance_per_group, points_table = null, points_season = '', points_kind = 'weekly', points_invite = false, tier = null, kind = null, checkin_enabled = false, vehicle_template = null, ladder_max_mmr = null, ladder_max_tier = null, group_draft_enabled = false }) {
+  async function create({ id, name, description, player_capacity, hold_third_place, loser_advances, scheduled_time, game_mode, vehicle_pool, format, grand_final_reset, swiss_rounds, banpick_enabled, playoff_format, advance_per_group, points_table = null, points_season = '', points_kind = 'weekly', points_invite = false, tier = null, kind = null, checkin_enabled = false, vehicle_template = null, ladder_max_mmr = null, ladder_max_tier = null, group_draft_enabled = false }) {
     const scheduledTime = String(scheduled_time || '').trim();
     const bracketFormat = SUPPORTED_FORMATS.includes(format) ? format : SUPPORTED_FORMATS[0];
     // Two-stage events: `format` is the group stage, `playoff_format` the playoff.
@@ -71,7 +71,7 @@ export function TournamentRepo(db) {
       bracketFormat === 'swiss' ? parseSwissRounds(swiss_rounds) : null,
       banpick_enabled !== false,
       playoffFormat,
-      playoffFormat && Number(swiss_group_size) && group_draft_enabled !== true ? Number(swiss_group_size) : null,
+      null, // swiss_group_size: groups are added and deleted in 「管理小组」 (group_count)
       playoffFormat ? Number(advance_per_group) || null : null,
       points_table ? JSON.stringify(points_table) : null,
       points_table ? points_season || null : null,

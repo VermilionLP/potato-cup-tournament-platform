@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assignmentProblem, cleanAssignment, groupSizes, resolveGroups, snakeGroups } from '@potato-cup/shared/group-assign.js';
+import { DEFAULT_GROUP_COUNT, assignmentProblem, cleanAssignment, deleteGroup, eventGroupCount, groupSizes, resolveGroups, snakeGroups } from '@potato-cup/shared/group-assign.js';
 import { assignGroups, assignedGroupsProblem } from '../lib/group-stage.js';
 import { assignedStartProblem } from '../repositories/group-assign-repo.js';
 
@@ -45,8 +45,26 @@ test('uneven hand-placed groups must still be playable', () => {
 
 test('the start checks hand-placed groups only', () => {
   const t = { playoff_format: 'single_elim', format: 'swiss', swiss_group_size: 4, swiss_rounds: 'auto', advance_per_group: 1 };
-  assert.equal(assignedStartProblem({ ...t, group_assignment: null }, ids(8)), null);
+  assert.equal(assignedStartProblem({ ...t, group_assignment: null }, ids(8)), null); // 2 groups of 4
   const lopsided = { rev: 1, groups: { p1: 1, p2: 1, p3: 1, p4: 1, p5: 1, p6: 1, p7: 1 } };
   assert.match(assignedStartProblem({ ...t, group_assignment: lopsided }, ids(8)), /B 组只有 1 人/);
   assert.equal(assignedStartProblem({ ...t, group_draft_enabled: true, group_assignment: lopsided }, ids(8)), null);
+});
+
+test('the number of groups: set in 管理小组, else from an old group size, else two', () => {
+  assert.equal(eventGroupCount({ group_count: 3 }, 10), 3);
+  assert.equal(eventGroupCount({ swiss_group_size: 4 }, 10), 3);
+  assert.equal(eventGroupCount({}, 10), DEFAULT_GROUP_COUNT);
+  assert.equal(eventGroupCount({ group_count: 3, swiss_group_size: 2 }, 10), 3);
+});
+
+test('deleting a group unplaces its players and moves the later groups up', () => {
+  assert.deepEqual(deleteGroup({ a: 1, b: 2, c: 3, d: 3 }, 2, 3), { a: 1, c: 2, d: 2 });
+  assert.deepEqual(deleteGroup({ a: 1, b: 2 }, 2, 2), { a: 1 });
+});
+
+test('automatic groups are checked by their real sizes at the start too', () => {
+  const t = { playoff_format: 'single_elim', format: 'swiss', group_count: 5, swiss_rounds: 'auto', advance_per_group: 1, group_assignment: null };
+  assert.match(assignedStartProblem(t, ids(8)), /只有 1 人/);
+  assert.equal(assignedStartProblem({ ...t, group_count: 2 }, ids(8)), null);
 });

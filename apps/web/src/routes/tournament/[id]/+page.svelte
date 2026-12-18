@@ -48,7 +48,7 @@
   import { registrationActions } from "#lib/event-registration.js";
   import { stageActions } from "#lib/event-stage.js";
   import { draftStartMessage, usesGroupDraft } from "#lib/group-draft.js";
-  import { assignedGroupsMessage } from "#lib/group-assign.js";
+  import { assignedGroupsMessage, groupCountOf } from "#lib/group-assign.js";
   import { channelOptions, liveElsewhere, savedChannel, savedStreamMode, saveChannel, withChannel } from "#lib/live-channels.js";
 
   const loadAdminDialogs = lazy(async () => {
@@ -120,7 +120,7 @@
       tournament?.players?.length || 0,
       tournament?.swiss_rounds,
       isTwoStage
-        ? { groupSize: tournament?.swiss_group_size, perGroup: tournament?.advance_per_group, playoffFormat: tournament?.playoff_format, groupDraft }
+        ? { groupCount: groupDraft ? null : groupCountOf(tournament), perGroup: tournament?.advance_per_group, playoffFormat: tournament?.playoff_format, groupDraft }
         : null,
     ) || (tournament?.status === "registration" ? draftStartMessage(tournament) : null) || assignedGroupsMessage(tournament),
   );

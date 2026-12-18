@@ -4,6 +4,7 @@
   // type, format, ladder limit; rewards: points and prizes), the player
   // count and the match time (with check-in). Admins change the tags and
   // points in EventSettingsDialog (the 设置 button, loaded for admins only).
+  import { groupCountOf } from "#lib/group-assign.js";
   import { statusTone } from "#lib/lobby.js";
   import { Tag } from "#lib/components/ui/tag/index.js";
   import { goto } from "$app/navigation";
@@ -129,7 +130,7 @@
     <EventTagControls bind:tournament {tid} />
     <span class="rounded-md border border-border bg-muted/60 px-2 py-0.5 font-semibold text-muted-foreground">{isSwiss && !isTwoStage ? `瑞士轮 · ${swissRoundsLabel}` : eventFormatLabel(tournament)}</span>
     {#if isTwoStage}
-      <span class="text-muted-foreground">{tournament.group_draft_enabled ? "选人仪式分 4 组" : tournament.swiss_group_size ? `每组 ${tournament.swiss_group_size} 人` : "不分组"}{hasGroupBrackets ? "" : ` · ${swissRoundsLabel}`} · 每组前 {tournament.advance_per_group} 名晋级</span>
+      <span class="text-muted-foreground">{tournament.group_draft_enabled ? "选人仪式分 4 组" : `分 ${groupCountOf(tournament)} 组`}{hasGroupBrackets ? "" : ` · ${swissRoundsLabel}`} · 每组前 {tournament.advance_per_group} 名晋级</span>
     {:else if !isSwiss && tournament.loser_advances}
       <span class="text-muted-foreground">败者晋级</span>
     {/if}

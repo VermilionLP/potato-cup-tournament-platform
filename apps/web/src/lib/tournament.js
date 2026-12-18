@@ -245,9 +245,9 @@ export function groupBracketProblem(format, size, perGroup) {
 }
 
 /** Why a two-stage event with elimination groups cannot start yet, or null. */
-export function eliminationGroupsStartMessage(playerCount, { format, groupSize, perGroup, playoffFormat }) {
+export function eliminationGroupsStartMessage(playerCount, { format, groupCount = null, groupSize = null, perGroup, playoffFormat }) {
   const count = Number(playerCount) || 0;
-  const groups = groupCountFor(count, groupSize);
+  const groups = groupsFor(count, groupCount, groupSize);
   for (const size of new Set([Math.floor(count / groups), Math.ceil(count / groups)])) {
     const problem = groupBracketProblem(format, size, perGroup);
     if (problem) return `分成 ${groups} 组（每组 ${size} 人）：${problem}`;
@@ -260,6 +260,12 @@ export function eliminationGroupsStartMessage(playerCount, { format, groupSize, 
 
 export function groupLabel(group) {
   return String.fromCharCode(64 + Number(group || 1));
+}
+
+// The event's number of groups (「管理小组」), or from a group size (older events).
+function groupsFor(playerCount, groupCount, groupSize) {
+  const n = Number(groupCount);
+  return Number.isInteger(n) && n >= 1 ? n : groupCountFor(playerCount, groupSize);
 }
 
 export function groupCountFor(playerCount, groupSize) {
@@ -300,11 +306,11 @@ export function draftStartBlockedMessage(playerCount, { format, rounds, perGroup
 }
 
 /** Why a two-stage event cannot start yet, or null. */
-export function twoStageStartMessage(playerCount, { rounds, groupSize, perGroup, playoffFormat }) {
+export function twoStageStartMessage(playerCount, { rounds, groupCount = null, groupSize = null, perGroup, playoffFormat }) {
   const count = Number(playerCount) || 0;
   const auto = isAutoRounds(rounds);
   if (!auto && !isValidSwissRounds(rounds)) return "请先设置瑞士轮轮数";
-  const groups = groupCountFor(count, groupSize);
+  const groups = groupsFor(count, groupCount, groupSize);
   const smallest = Math.floor(count / groups);
   if (smallest < 2) return `分成 ${groups} 组后每组不足 2 人（当前 ${count} 人）`;
   if (!auto && rounds > roundRobinRounds(smallest)) {
@@ -329,7 +335,8 @@ export function eventSummary(t) {
   let format = eventFormatLabel(t);
   let detail = "";
   if (t?.playoff_format) {
-    const parts = [t?.group_draft_enabled ? "选人仪式分 4 组" : t?.swiss_group_size ? `每组 ${t.swiss_group_size} 人` : "不分组"];
+    const groups = t?.group_draft_enabled ? "选人仪式分 4 组" : t?.group_count ? `分 ${t.group_count} 组` : t?.swiss_group_size ? `每组 ${t.swiss_group_size} 人` : "";
+    const parts = groups ? [groups] : [];
     if (t.format === "swiss") parts.push(rounds);
     parts.push(`每组前 ${t.advance_per_group} 名晋级`);
     detail = parts.join(" · ");

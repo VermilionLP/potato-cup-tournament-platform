@@ -3,6 +3,7 @@
 // time zone), in Chinese or English (`lang`; labels from the site's
 // dictionary). Pure; the dialog is ShareDialog.svelte.
 
+import { groupCountOf } from "#lib/group-assign.js";
 import { GAME_MODES, eventFormatLabel, vehiclePoolLabel } from "./tournament.js";
 import { placeName, prizeRows } from "./points.js";
 import { LIMIT_TIERS, ladderLimitLabel } from "./ladder-limit.js";
@@ -18,7 +19,7 @@ const englishLimit = (t) =>
 // The post's own wording; site labels go through the site's dictionary.
 const TEXT = {
   zh: {
-    groups: (size, k) => (size ? `每组 ${size} 人，前 ${k} 名晋级` : `前 ${k} 名晋级`),
+    groups: (count, k) => `分 ${count} 组，每组前 ${k} 名晋级`,
     draftGroups: (k) => `选人仪式分 4 组，每组前 ${k} 名晋级`,
     roundRobin: "瑞士轮单循环",
     rounds: (n) => `瑞士轮 ${n} 轮`,
@@ -39,7 +40,7 @@ const TEXT = {
     label: (x) => x,
   },
   en: {
-    groups: (size, k) => (size ? `groups of ${size}, top ${k} advance` : `top ${k} advance`),
+    groups: (count, k) => `${count} groups, top ${k} advance`,
     draftGroups: (k) => `4 drafted groups, top ${k} advance`,
     roundRobin: "Swiss round robin",
     rounds: (n) => `${n} Swiss rounds`,
@@ -87,7 +88,7 @@ export const stamp = (unix, style = "F") => (unix == null ? "" : `<t:${unix}:${s
 export function formatLine(t, lang = "zh") {
   const T = textOf(lang);
   const parts = [T.label(eventFormatLabel(t))];
-  if (t.playoff_format) parts.push(t.group_draft_enabled ? T.draftGroups(t.advance_per_group) : T.groups(t.swiss_group_size, t.advance_per_group));
+  if (t.playoff_format) parts.push(t.group_draft_enabled ? T.draftGroups(t.advance_per_group) : T.groups(groupCountOf(t), t.advance_per_group));
   if (t.format === "swiss") {
     const rounds = t.swiss_rounds_effective ?? t.swiss_rounds;
     parts.push(t.swiss_rounds_auto || !t.swiss_rounds ? T.roundRobin : T.rounds(rounds));

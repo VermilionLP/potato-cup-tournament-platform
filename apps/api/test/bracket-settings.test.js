@@ -7,9 +7,11 @@ test('the bracket settings are checked as at creation', () => {
   assert.match(bracketSettingsProblem({ format: 'round_robin' }), /format must be one of/);
   assert.match(bracketSettingsProblem({ format: 'swiss', swiss_rounds: 99 }), /瑞士轮轮数/);
   assert.equal(bracketSettingsProblem({ format: 'swiss', swiss_rounds: null }), '');
-  assert.match(bracketSettingsProblem({ format: 'swiss', playoff_format: 'single_elim', swiss_group_size: 4, advance_per_group: 5 }), /不能多于每组人数/);
-  assert.match(bracketSettingsProblem({ format: 'swiss', playoff_format: 'single_elim', swiss_group_size: 4 }), /每组晋级人数/);
-  assert.equal(bracketSettingsProblem({ format: 'double_elim', playoff_format: 'single_elim', swiss_group_size: 4, advance_per_group: 2 }), '');
+  // Groups are added in 「管理小组」: only the qualifiers per group are set here.
+  assert.equal(bracketSettingsProblem({ format: 'swiss', playoff_format: 'single_elim', advance_per_group: 5 }), '');
+  assert.match(bracketSettingsProblem({ format: 'swiss', playoff_format: 'single_elim' }), /每组晋级人数/);
+  assert.equal(bracketSettingsProblem({ format: 'double_elim', playoff_format: 'single_elim', advance_per_group: 2 }), '');
+  assert.match(bracketSettingsProblem({ format: 'double_elim', playoff_format: 'single_elim', advance_per_group: 1 }), /至少晋级 2 人/);
 });
 
 test('stored values: options only where the format has them', () => {
@@ -24,7 +26,7 @@ test('stored values: options only where the format has them', () => {
   assert.equal(normalizeBracketSettings({ format: 'single_elim', swiss_rounds: 5 }).swiss_rounds, null);
   assert.equal(normalizeBracketSettings({ format: 'swiss', swiss_rounds: 5 }).swiss_rounds, 5);
   assert.deepEqual(normalizeBracketSettings({ format: 'swiss', playoff_format: 'double_elim', swiss_group_size: 4, advance_per_group: 2 }), {
-    format: 'swiss', loser_advances: 0, grand_final_reset: true, swiss_rounds: null, playoff_format: 'double_elim', swiss_group_size: 4, advance_per_group: 2, group_draft_enabled: false,
+    format: 'swiss', loser_advances: 0, grand_final_reset: true, swiss_rounds: null, playoff_format: 'double_elim', swiss_group_size: null, advance_per_group: 2, group_draft_enabled: false,
   });
   // 选人仪式: two-stage only; always four groups, so no group size is stored.
   const drafted = normalizeBracketSettings({ format: 'swiss', playoff_format: 'single_elim', swiss_group_size: 4, advance_per_group: 2, group_draft_enabled: true });

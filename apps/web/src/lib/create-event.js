@@ -2,6 +2,7 @@
 // the request body. Pure functions over a plain form object so they can be
 // tested with node --test (the dialog keeps the form in $state).
 
+import { DEFAULT_GROUP_COUNT } from "@potato-cup/shared/group-assign.js";
 import { DEFAULT_LIMIT_MMR, ladderLimitLabel, limitChoice, limitFields, limitProblem } from "./ladder-limit.js";
 import { MAX_SWISS_ROUNDS, MIN_SWISS_ROUNDS, groupBracketProblem, isValidSwissRounds } from "./tournament.js";
 import { POINTS_PRESETS, cleanTable, copyTable, currentSeason, pointsTableProblem, prizeTotal } from "./points.js";
@@ -26,7 +27,6 @@ export function newEventForm(season = "") {
     swissRoundsMode: "auto",
     groupFormat: "swiss",
     playoffFormat: "single_elim",
-    groupSize: 4,
     advancePerGroup: 2,
     // 选人仪式: the top seeds pick their groups (@potato-cup/shared/group-draft.js).
     groupDraft: false,
@@ -101,7 +101,6 @@ export function formFromEvent(t, season = "", now = new Date()) {
     swissRounds: t.swiss_rounds || form.swissRounds,
     groupFormat: twoStage ? t.format : form.groupFormat,
     playoffFormat: twoStage ? t.playoff_format : form.playoffFormat,
-    groupSize: twoStage ? (t.swiss_group_size ?? "") : form.groupSize,
     advancePerGroup: twoStage ? t.advance_per_group || form.advancePerGroup : form.advancePerGroup,
     groupDraft: twoStage && Boolean(t.group_draft_enabled),
     banpickEnabled: t.banpick_enabled !== false,
@@ -127,9 +126,14 @@ export function copyableEvents(tournaments = [], limit = 15) {
 export const isTwoStage = (form) => form.format === "two_stage";
 export const usesSwissRounds = (form) => form.format === "swiss" || (isTwoStage(form) && form.groupFormat === "swiss");
 
-/** Group size the automatic Swiss round count is based on (single stage: everyone). */
-export function autoRoundsBasis(form) {
-  return isTwoStage(form) && !form.groupDraft && Number(form.groupSize) >= 2 ? Number(form.groupSize) : null;
+/**
+ * Group size the automatic Swiss round count is based on, when known: two-stage
+ * events form their groups in 「管理小组」, so it isn't known here.
+ * @param {any} _form
+ * @returns {number | null}
+ */
+export function autoRoundsBasis(_form) {
+  return null;
 }
 
 /** Event ID made from the name: lower-case letters and digits. */
@@ -172,9 +176,8 @@ export function stepSummary(form, id) {
   }
   if (id === "group") {
     const format = { swiss: "瑞士轮", single_elim: "单败", double_elim: "双败" }[form.groupFormat] || form.groupFormat;
-    const size = groupSizeValue(form);
     if (form.groupDraft) return `${format} · 选人仪式分 4 组 · 前 ${form.advancePerGroup} 晋级`;
-    return `${format} · ${size ? `每组 ${size} 人` : "不分组"} · 前 ${form.advancePerGroup} 晋级`;
+    return `${format} · 每组前 ${form.advancePerGroup} 晋级`;
   }
   if (id === "playoff") return form.playoffFormat === "double_elim" ? "双败淘汰" : "单败淘汰";
   if (id === "rules") {
@@ -201,28 +204,22 @@ export function firstProblem(form) {
   return null;
 }
 
-const groupSizeValue = (form) => (form.groupSize === "" || form.groupSize === null ? null : Number(form.groupSize));
-
-/** Live check of an elimination group set-up (the server checks again at start). */
+/**
+ * Live check of an elimination group set-up that doesn't depend on the group
+ * sizes (the groups are made in 「管理小组」; the start checks their sizes).
+ */
 export function groupProblem(form) {
-  return isTwoStage(form) && !form.groupDraft && form.groupFormat !== "swiss" && Number(form.groupSize) >= 2
-    ? groupBracketProblem(form.groupFormat, Number(form.groupSize), Number(form.advancePerGroup))
-    : null;
+  if (!isTwoStage(form) || form.groupFormat !== "double_elim") return null;
+  const k = Number(form.advancePerGroup);
+  if (k < 2) return "双败小组每组至少晋级 2 人（胜者组、败者组各 1 人）；只晋级 1 人请用单败小组";
+  // Only the qualifier count matters here, so check it against a large group.
+  return groupBracketProblem("double_elim", 64, k);
 }
 
-function groupSetupError(form, emptySizeHint = "") {
-  const size = groupSizeValue(form);
-  // 选人仪式: always four groups (players ÷ 4), no size to set.
-  if (form.groupDraft) {
-    const k = Number(form.advancePerGroup);
-    return !Number.isInteger(k) || k < 1 ? "请设置每组晋级人数（至少 1 人）" : "";
-  }
-  if (form.groupFormat !== "swiss" && size === null) return "淘汰制小组需要设置每组人数";
-  if (size !== null && (!Number.isInteger(size) || size < 2 || size > 64)) return `每组人数必须在 2 至 64 之间${emptySizeHint}`;
+function groupSetupError(form) {
   const k = Number(form.advancePerGroup);
-  if (!Number.isInteger(k) || k < 1) return "请设置每组晋级人数（至少 1 人）";
-  if (size !== null && k > size) return "每组晋级人数不能多于每组人数";
-  return groupProblem(form) || "";
+  if (!Number.isInteger(k) || k < 1 || k > 64) return "请设置每组晋级人数（至少 1 人）";
+  return form.groupDraft ? "" : groupProblem(form) || "";
 }
 
 const swissRoundsError = (form) =>
@@ -251,11 +248,10 @@ export function stepError(form, id) {
 export function groupPreview(form) {
   if (!isTwoStage(form)) return null;
   const n = Number(form.capacity) || 0;
-  const size = Number(form.groupSize) || 0;
   const k = Number(form.advancePerGroup) || 0;
   if (n < 2 || k < 1) return null;
-  // 选人仪式: always four groups.
-  const groups = form.groupDraft ? 4 : size >= 2 ? Math.max(1, Math.ceil(n / size)) : 1;
+  // 选人仪式: always four groups; otherwise the two groups a new event starts with.
+  const groups = form.groupDraft ? 4 : DEFAULT_GROUP_COUNT;
   const qualifiers = groups * k;
   const bracket = 2 ** Math.ceil(Math.log2(Math.max(2, qualifiers)));
   return {
@@ -273,7 +269,7 @@ export function bracketProblem(form) {
   if (usesSwissRounds(form) && form.swissRoundsMode === "manual" && !isValidSwissRounds(form.swissRounds)) {
     return `瑞士轮轮数必须在 ${MIN_SWISS_ROUNDS} 至 ${MAX_SWISS_ROUNDS} 之间`;
   }
-  return isTwoStage(form) ? groupSetupError(form, "，留空表示不分组") : "";
+  return isTwoStage(form) ? groupSetupError(form) : "";
 }
 
 /** The bracket part of the request body (POST /tournaments, PATCH /tournaments/:id). */
@@ -287,7 +283,6 @@ export function bracketFields(form) {
     grand_final_reset: (twoStage ? form.playoffFormat === "double_elim" : form.format === "double_elim") ? form.grandFinalReset : false,
     swiss_rounds: manualRounds ? Number(form.swissRounds) : null,
     playoff_format: twoStage ? form.playoffFormat : null,
-    swiss_group_size: twoStage && !form.groupDraft ? groupSizeValue(form) : null,
     advance_per_group: twoStage ? Number(form.advancePerGroup) : null,
     group_draft_enabled: twoStage && Boolean(form.groupDraft),
   };
