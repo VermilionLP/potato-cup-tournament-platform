@@ -1,9 +1,10 @@
 <script>
-  // 「管理小组」 tab of ParticipantsCard for two-stage events without
-  // 选人仪式 (admins, before the start): the groups as the start will make
-  // them, like Challonge: admins add and delete groups (two to start with),
-  // players are dealt in snake order by seed unless an admin puts them into
-  // groups by hand (「分配选手」); players nobody placed join the smallest
+  // 「管理小组」 tab of ParticipantsCard for two-stage events (admins, before
+  // the start): the groups as the start will make them, like Challonge:
+  // admins add and delete groups (two to start with), players are dealt in
+  // snake order by seed unless an admin puts them into groups by hand
+  // (「分配选手」 or dragging a player onto another group; a draft is run
+  // this way, pick by pick); players nobody placed join the smallest
   // group (@potato-cup/shared/group-assign.js). Every change is saved at once
   // (PUT /tournaments/:id/groups) and the bracket preview follows.
   import { toast } from "svelte-sonner";
@@ -12,6 +13,8 @@
   import { MAX_GROUP_COUNT, assignedGroupsMessage, deleteGroup, groupsView } from "#lib/group-assign.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
+  import GripVerticalIcon from "@lucide/svelte/icons/grip-vertical";
+  import SearchIcon from "@lucide/svelte/icons/search";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import Flag from "#lib/components/Flag.svelte";
   import WandIcon from "@lucide/svelte/icons/wand-sparkles";
@@ -76,17 +79,37 @@
     await save(groups, `${nameOf(id)} 改为自动分组`);
   }
 
-  // 「分配选手」: pick players for one group.
+  // Drag a player onto another group (desktop).
+  let dragId = $state(/** @type {string | null} */ (null));
+  let dropOn = $state(/** @type {number | null} */ (null));
+
+  async function dropTo(g) {
+    const id = dragId;
+    dragId = null;
+    dropOn = null;
+    if (!id || busy || view.groups.find((x) => x.members.includes(id))?.group === g.group) return;
+    await save({ ...view.placed, [id]: g.group }, `${nameOf(id)} 分到 ${g.label} 组`);
+  }
+
+  // 「分配选手」: pick players for one group (by seed, searchable).
   let assigning = $state(/** @type {any} */ (null));
   let chosen = $state(/** @type {string[]} */ ([]));
   let dialogOpen = $state(false);
-  let candidates = $derived(
-    assigning ? view.groups.filter((g) => g.group !== assigning.group).flatMap((g) => g.members.map((id) => ({ id, from: g }))) : [],
-  );
+  let query = $state("");
+  let candidates = $derived.by(() => {
+    if (!assigning) return [];
+    const q = query.trim().toLowerCase();
+    return view.groups
+      .filter((g) => g.group !== assigning.group)
+      .flatMap((g) => g.members.map((id) => ({ id, from: g, seed: byId.get(id)?.seed ?? Infinity })))
+      .filter((c) => !q || nameOf(c.id).toLowerCase().includes(q))
+      .sort((a, b) => a.seed - b.seed);
+  });
 
   function openAssign(g) {
     assigning = g;
     chosen = [];
+    query = "";
     dialogOpen = true;
   }
 
@@ -112,6 +135,7 @@
     <span class="text-small text-muted-foreground">
       <span>{players.length} 人分 {view.count} 组。</span>
       <span>{view.manual ? "没有手动分配的选手按种子补进人数最少的组。" : "按种子蛇形分配（A B C D D C B A …）。"}</span>
+      {#if editable}<span>可以把选手拖到另一组，或用「分配选手」挑人（现场选人也在这里操作）。</span>{/if}
     </span>
   </div>
 
@@ -135,7 +159,20 @@
 
   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 {view.count >= 3 ? 'xl:grid-cols-3' : ''}">
     {#each view.groups as g (g.group)}
-      <div class="min-w-0 rounded-xl border border-border bg-background/40 p-3">
+      <div
+        role="list"
+        class="min-w-0 rounded-xl border bg-background/40 p-3 transition-colors {dropOn === g.group ? 'border-primary bg-primary/5' : 'border-border'}"
+        ondragover={(e) => {
+          if (!dragId) return;
+          e.preventDefault();
+          dropOn = g.group;
+        }}
+        ondragleave={() => dropOn === g.group && (dropOn = null)}
+        ondrop={(e) => {
+          e.preventDefault();
+          dropTo(g);
+        }}
+      >
         <div class="mb-2 flex items-baseline gap-2">
           <span class="font-display text-title leading-none">{g.label}</span>
           <span class="text-small text-emerald-600 dark:text-emerald-400">{g.members.length} 人</span>
@@ -145,15 +182,38 @@
             </button>
           {/if}
         </div>
+        {#if editable}
+          <button
+            type="button"
+            disabled={busy || view.count < 2}
+            onclick={() => openAssign(g)}
+            class="mb-2 flex w-full items-center justify-center gap-1.5 rounded-full border border-dashed border-border px-3 py-2 text-small font-semibold text-muted-foreground transition-colors enabled:cursor-pointer enabled:hover:border-primary enabled:hover:text-brand-ink disabled:opacity-50"
+          >
+            <UserPlusIcon class="size-3.5" /> 分配选手
+          </button>
+        {/if}
         {#if !g.members.length}
           <p class="py-1 text-small text-muted-foreground">还没有选手</p>
         {/if}
         <ol class="space-y-1">
-          {#each g.members as id (id)}
+          {#each g.members as id, i (id)}
             {@const p = byId.get(id)}
             {@const pinned = view.placed[id] !== undefined}
-            <li class="flex items-center gap-2 text-xs">
-              <span class="num w-7 shrink-0 text-right text-small text-amber-500">{p?.seed ? `#${p.seed}` : "—"}</span>
+            <li
+              class="flex items-center gap-2 rounded-md border border-border/50 px-1.5 py-1 text-xs {editable ? 'cursor-grab active:cursor-grabbing' : ''} {dragId === id ? 'opacity-40' : ''}"
+              draggable={editable && !busy}
+              ondragstart={(e) => {
+                dragId = id;
+                e.dataTransfer?.setData("text/plain", id);
+              }}
+              ondragend={() => {
+                dragId = null;
+                dropOn = null;
+              }}
+            >
+              {#if editable}<GripVerticalIcon class="size-3.5 shrink-0 text-muted-foreground/50" />{/if}
+              <span class="num w-5 shrink-0 text-small text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
+              <span class="num w-8 shrink-0 text-right text-small text-amber-500" title="种子">{p?.seed ? `#${p.seed}` : "—"}</span>
               <Flag code={p?.flag} size={14} />
               <span class="min-w-0 truncate {pinned ? 'font-semibold' : ''}" title={p?.display_name || id} data-no-i18n>{nameOf(id)}</span>
               {#if view.manual && !pinned}
@@ -167,16 +227,6 @@
             </li>
           {/each}
         </ol>
-        {#if editable}
-          <button
-            type="button"
-            disabled={busy || view.count < 2}
-            onclick={() => openAssign(g)}
-            class="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full border border-dashed border-border px-3 py-2 text-small font-semibold text-muted-foreground transition-colors enabled:cursor-pointer enabled:hover:border-primary enabled:hover:text-brand-ink disabled:opacity-50"
-          >
-            <UserPlusIcon class="size-3.5" /> 分配选手
-          </button>
-        {/if}
       </div>
     {/each}
   </div>
@@ -186,8 +236,13 @@
   <Dialog.Content class="max-w-md bg-card">
     <Dialog.Header>
       <Dialog.Title class="text-base font-bold">分配选手到 {assigning?.label} 组</Dialog.Title>
-      <Dialog.Description class="text-xs text-muted-foreground">勾选要移到这一组的选手。</Dialog.Description>
+      <Dialog.Description class="text-xs text-muted-foreground">勾选要移到这一组的选手（按种子排序）。</Dialog.Description>
     </Dialog.Header>
+    <label class="relative block">
+      <span class="sr-only">搜索选手</span>
+      <input class="field w-full pr-8" placeholder="搜索选手" bind:value={query} />
+      <SearchIcon class="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+    </label>
     <div class="max-h-[50dvh] space-y-1 overflow-y-auto pr-1">
       {#each candidates as { id, from } (id)}
         {@const p = byId.get(id)}

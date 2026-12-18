@@ -1,5 +1,5 @@
-// 选人仪式 seeds: drafted events seed by the season points leaderboard (年度
-// 积分榜) of their event type instead of the ladder. Players with points come
+// Seeds by the season points leaderboard (年度积分榜) of the event's type
+// instead of the ladder (seed_mode 'points', 「按年度积分榜重排」 in 管理选手). Players with points come
 // first, in leaderboard order (total, then events played); everyone else
 // follows in the usual ladder order (lib/ladder.js sortForSeeds).
 
@@ -8,7 +8,7 @@ import { pointsBoardOf } from './tournament-config.js';
 /**
  * `ladderOrdered`: players ({ id }) already in ladder seed order; `board`:
  * the leaderboard's players ({ player_id, total, rank }) in board order.
- * Returns the players in draft seed order, each with `season_points` /
+ * Returns the players in points seed order, each with `season_points` /
  * `season_rank` when they are on the board.
  */
 export function orderByPoints(ladderOrdered, board = []) {

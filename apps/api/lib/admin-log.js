@@ -20,7 +20,6 @@ export const ACTIONS = {
   'POST /tournaments/:id/playoffs': 'event.playoffs_start',
   'DELETE /tournaments/:id/playoffs': 'event.playoffs_withdraw',
   'PUT /tournaments/:id/round-best-of': 'event.best_of',
-  'POST /tournaments/:id/group-draft': 'event.group_draft',
   'PUT /tournaments/:id/groups': 'event.groups',
   'POST /tournaments/:id/import': 'event.import',
   'PUT /tournaments/:id/wiki': 'event.wiki',

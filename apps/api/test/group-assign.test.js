@@ -43,12 +43,11 @@ test('uneven hand-placed groups must still be playable', () => {
   assert.match(assignedGroupsProblem([6, 2], { format: 'single_elim', perGroup: 2 }), /B 组（2 人）/);
 });
 
-test('the start checks hand-placed groups only', () => {
+test('the start checks hand-placed groups', () => {
   const t = { playoff_format: 'single_elim', format: 'swiss', swiss_group_size: 4, swiss_rounds: 'auto', advance_per_group: 1 };
   assert.equal(assignedStartProblem({ ...t, group_assignment: null }, ids(8)), null); // 2 groups of 4
   const lopsided = { rev: 1, groups: { p1: 1, p2: 1, p3: 1, p4: 1, p5: 1, p6: 1, p7: 1 } };
   assert.match(assignedStartProblem({ ...t, group_assignment: lopsided }, ids(8)), /B 组只有 1 人/);
-  assert.equal(assignedStartProblem({ ...t, group_draft_enabled: true, group_assignment: lopsided }, ids(8)), null);
 });
 
 test('the number of groups: set in 管理小组, else from an old group size, else two', () => {

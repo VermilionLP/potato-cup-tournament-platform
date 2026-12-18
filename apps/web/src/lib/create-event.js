@@ -28,8 +28,6 @@ export function newEventForm(season = "") {
     groupFormat: "swiss",
     playoffFormat: "single_elim",
     advancePerGroup: 2,
-    // 选人仪式: the top seeds pick their groups (@potato-cup/shared/group-draft.js).
-    groupDraft: false,
     banpickEnabled: true,
     // Potato Cup points (积分榜): on by default with the weekly table.
     pointsEnabled: true,
@@ -102,7 +100,6 @@ export function formFromEvent(t, season = "", now = new Date()) {
     groupFormat: twoStage ? t.format : form.groupFormat,
     playoffFormat: twoStage ? t.playoff_format : form.playoffFormat,
     advancePerGroup: twoStage ? t.advance_per_group || form.advancePerGroup : form.advancePerGroup,
-    groupDraft: twoStage && Boolean(t.group_draft_enabled),
     banpickEnabled: t.banpick_enabled !== false,
     pointsEnabled: Boolean(pointsTable),
     pointsTable: pointsTable || form.pointsTable,
@@ -176,7 +173,6 @@ export function stepSummary(form, id) {
   }
   if (id === "group") {
     const format = { swiss: "瑞士轮", single_elim: "单败", double_elim: "双败" }[form.groupFormat] || form.groupFormat;
-    if (form.groupDraft) return `${format} · 选人仪式分 4 组 · 前 ${form.advancePerGroup} 晋级`;
     return `${format} · 每组前 ${form.advancePerGroup} 晋级`;
   }
   if (id === "playoff") return form.playoffFormat === "double_elim" ? "双败淘汰" : "单败淘汰";
@@ -219,7 +215,7 @@ export function groupProblem(form) {
 function groupSetupError(form) {
   const k = Number(form.advancePerGroup);
   if (!Number.isInteger(k) || k < 1 || k > 64) return "请设置每组晋级人数（至少 1 人）";
-  return form.groupDraft ? "" : groupProblem(form) || "";
+  return groupProblem(form) || "";
 }
 
 const swissRoundsError = (form) =>
@@ -250,8 +246,8 @@ export function groupPreview(form) {
   const n = Number(form.capacity) || 0;
   const k = Number(form.advancePerGroup) || 0;
   if (n < 2 || k < 1) return null;
-  // 选人仪式: always four groups; otherwise the two groups a new event starts with.
-  const groups = form.groupDraft ? 4 : DEFAULT_GROUP_COUNT;
+  // The two groups a new event starts with (more are added in 管理小组).
+  const groups = DEFAULT_GROUP_COUNT;
   const qualifiers = groups * k;
   const bracket = 2 ** Math.ceil(Math.log2(Math.max(2, qualifiers)));
   return {
@@ -284,7 +280,6 @@ export function bracketFields(form) {
     swiss_rounds: manualRounds ? Number(form.swissRounds) : null,
     playoff_format: twoStage ? form.playoffFormat : null,
     advance_per_group: twoStage ? Number(form.advancePerGroup) : null,
-    group_draft_enabled: twoStage && Boolean(form.groupDraft),
   };
 }
 

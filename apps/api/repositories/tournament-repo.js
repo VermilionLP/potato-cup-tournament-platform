@@ -43,7 +43,7 @@ export function TournamentRepo(db) {
     return res.rows[0] || null;
   }
 
-  async function create({ id, name, description, player_capacity, hold_third_place, loser_advances, scheduled_time, game_mode, vehicle_pool, format, grand_final_reset, swiss_rounds, banpick_enabled, playoff_format, advance_per_group, points_table = null, points_season = '', points_kind = 'weekly', points_invite = false, tier = null, kind = null, checkin_enabled = false, vehicle_template = null, ladder_max_mmr = null, ladder_max_tier = null, group_draft_enabled = false }) {
+  async function create({ id, name, description, player_capacity, hold_third_place, loser_advances, scheduled_time, game_mode, vehicle_pool, format, grand_final_reset, swiss_rounds, banpick_enabled, playoff_format, advance_per_group, points_table = null, points_season = '', points_kind = 'weekly', points_invite = false, tier = null, kind = null, checkin_enabled = false, vehicle_template = null, ladder_max_mmr = null, ladder_max_tier = null }) {
     const scheduledTime = String(scheduled_time || '').trim();
     const bracketFormat = SUPPORTED_FORMATS.includes(format) ? format : SUPPORTED_FORMATS[0];
     // Two-stage events: `format` is the group stage, `playoff_format` the playoff.
@@ -83,8 +83,7 @@ export function TournamentRepo(db) {
       vehicle_template || null,
       ladder_max_mmr,
       ladder_max_tier,
-      // 选人仪式: only for two-stage events with groups.
-      Boolean(playoffFormat && group_draft_enabled === true),
+      false, // group_draft_enabled: the 选人仪式 mode is gone (migration 066)
     ]);
     return getById(id);
   }
@@ -100,12 +99,10 @@ export function TournamentRepo(db) {
     await db.query(
       `UPDATE axsuck.tournaments
          SET format = $2, loser_advances = $3, grand_final_reset = $4, swiss_rounds = $5,
-             playoff_format = $6, swiss_group_size = $7, advance_per_group = $8, group_draft_enabled = $9,
-             -- A 选人仪式 already under way stays while it stays on (always four groups).
-             group_draft = CASE WHEN $9 AND playoff_format IS NOT DISTINCT FROM $6 THEN group_draft END,
+             playoff_format = $6, swiss_group_size = $7, advance_per_group = $8,
              updated_at = NOW()
        WHERE id = $1`,
-      [id, b.format, b.loser_advances, b.grand_final_reset, b.swiss_rounds, b.playoff_format, b.swiss_group_size, b.advance_per_group, Boolean(b.group_draft_enabled)],
+      [id, b.format, b.loser_advances, b.grand_final_reset, b.swiss_rounds, b.playoff_format, b.swiss_group_size, b.advance_per_group],
     );
     return getById(id);
   }

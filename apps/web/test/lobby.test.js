@@ -61,10 +61,9 @@ test("step checks", () => {
 });
 
 test("groupPreview counts groups, qualifiers and byes", () => {
-  // A new event starts with two groups (A, B); 选人仪式 always has four.
+  // A new event starts with two groups (A, B).
   const form = { ...newEventForm(), format: "two_stage", capacity: 30, advancePerGroup: 2 };
   assert.deepEqual(groupPreview(form), { players: 30, groups: 2, smallest: 15, largest: 15, qualifiers: 4, byes: 0 });
-  assert.deepEqual(groupPreview({ ...form, groupDraft: true }), { players: 30, groups: 4, smallest: 7, largest: 8, qualifiers: 8, byes: 0 });
   assert.equal(groupPreview({ ...form, format: "swiss" }), null);
 });
 

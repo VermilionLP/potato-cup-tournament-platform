@@ -6,7 +6,6 @@ import { syncEventSpaded } from '../lib/statshark.js';
 import { TournamentRepo } from '../repositories/tournament-repo.js';
 import { MatchRepo } from '../repositories/match-repo.js';
 import { LadderRepo } from '../repositories/ladder-repo.js';
-import { draftStartProblem } from '../repositories/group-draft-repo.js';
 import { assignedStartProblem, seededIds } from '../repositories/group-assign-repo.js';
 import { eventGroupCount } from '@potato-cup/shared/group-assign.js';
 import { requireAdmin } from '../lib/admin.js';
@@ -162,11 +161,6 @@ export default async function tournamentSettingsRoutes(fastify) {
         throw fastify.httpErrors.badRequest('赛事已开始，不能再修改赛制');
       }
       updated = await repo.setBracket(req.params.id, normalizeBracketSettings(body));
-      // 选人仪式 seeds by the points leaderboard, others by the ladder: re-seed when it changes.
-      if (Boolean(updated.group_draft_enabled) !== Boolean(t.group_draft_enabled) && t.seed_mode !== 'manual') {
-        await ladderRepo.autoSeeds(req.params.id);
-        updated = await repo.getById(req.params.id);
-      }
       await fastify.db.query('DELETE FROM axsuck.matches WHERE tournament_id = $1', [t.id]);
       fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'bracket_changed', format: updated.format });
     }
@@ -236,22 +230,15 @@ export default async function tournamentSettingsRoutes(fastify) {
         groupCount: eventGroupCount(t, t.player_count),
         perGroup: t.advance_per_group,
         playoffFormat: t.playoff_format,
-        groupDraft: t.group_draft_enabled,
       } : null);
       if (reason) throw fastify.httpErrors.badRequest(reason);
     }
-    // 选人仪式: starting from registration needs every player in a drafted
-    // group; the group stage is then built from them (not whatever preview is stored).
-    if (status === 'in_progress' && (t.status === 'registration' || t.status === 'voting') && t.group_draft_enabled && t.playoff_format) {
-      const players = await repo.getPlayers(req.params.id);
-      const draftProblem = draftStartProblem(t, players.map((p) => p.id));
-      if (draftProblem) throw fastify.httpErrors.badRequest(draftProblem);
-      await matches.generateBracket(req.params.id);
-    }
     // Groups placed by hand (「管理小组」): uneven groups must still be playable.
-    if (status === 'in_progress' && (t.status === 'registration' || t.status === 'voting') && t.playoff_format && !t.group_draft_enabled) {
+    if (status === 'in_progress' && (t.status === 'registration' || t.status === 'voting') && t.playoff_format) {
       const groupsProblem = assignedStartProblem(t, await seededIds(fastify.db, req.params.id));
       if (groupsProblem) throw fastify.httpErrors.badRequest(groupsProblem);
+      // The group stage is built from the groups as they are now (not whatever preview is stored).
+      await matches.generateBracket(req.params.id);
     }
 
     await inTransaction(fastify.db, async (client) => {
@@ -314,13 +301,8 @@ export default async function tournamentSettingsRoutes(fastify) {
       groupCount: eventGroupCount(t, remaining),
       perGroup: t.advance_per_group,
       playoffFormat: t.playoff_format,
-      groupDraft: t.group_draft_enabled,
     } : null);
     if (reason) throw fastify.httpErrors.badRequest(`移出 ${remove.length} 人后还剩 ${remaining} 人：${reason}`);
-    // 选人仪式: everyone who plays must be in a drafted group (players who
-    // are removed just leave their group).
-    const draftProblem = draftStartProblem(t, [...registered].filter((id) => !remove.includes(id)));
-    if (draftProblem) throw fastify.httpErrors.badRequest(remove.length ? `移出 ${remove.length} 人后：${draftProblem}` : draftProblem);
     const groupsProblem = assignedStartProblem(t, (await seededIds(fastify.db, req.params.id)).filter((id) => !remove.includes(id)));
     if (groupsProblem) throw fastify.httpErrors.badRequest(remove.length ? `移出 ${remove.length} 人后：${groupsProblem}` : groupsProblem);
 

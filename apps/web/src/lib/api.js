@@ -124,7 +124,8 @@ export const API = {
   withdrawPlayoffs: (id) => request(`/tournaments/${enc(id)}/playoffs`, { method: 'DELETE' }),
   setSwissRounds: (id, swiss_rounds) => request(`/tournaments/${enc(id)}/swiss-rounds`, { method: 'POST', body: JSON.stringify({ swiss_rounds }) }),
   setSeeds: (id, player_ids) => request(`/tournaments/${enc(id)}/seeds`, { method: 'POST', body: JSON.stringify({ player_ids }) }),
-  autoSeeds: (id) => request(`/tournaments/${enc(id)}/seeds/auto`, { method: 'POST', body: JSON.stringify({}) }),
+  // by: 'ladder' | 'points' (年度积分榜); omitted = as the event was seeded
+  autoSeeds: (id, by = null) => request(`/tournaments/${enc(id)}/seeds/auto`, { method: 'POST', body: JSON.stringify(by ? { by } : {}) }),
   randomizeSeeds: (id, opts = {}) => request(`/tournaments/${enc(id)}/seeds/randomize`, { method: 'POST', body: JSON.stringify(opts) }),
   generateBracket: (id) => request(`/tournaments/${enc(id)}/bracket`, { method: 'POST' }),
   getBracket: (id) => request(`/tournaments/${enc(id)}/bracket`),
@@ -243,10 +244,7 @@ export const API = {
     request(`/tournaments/${enc(tournamentId)}/matches/${matchId}/report/dispute`, { method: 'POST', body: JSON.stringify({}) }),
   withdrawReport: (tournamentId, matchId) =>
     request(`/tournaments/${enc(tournamentId)}/matches/${matchId}/report`, { method: 'DELETE', body: JSON.stringify({}) }),
-  // 选人仪式: { action: 'start' | 'pick' | 'undo', player, rev } → { group_draft }
-  groupDraft: (tournamentId, body) =>
-    request(`/tournaments/${enc(tournamentId)}/group-draft`, { method: 'POST', body: JSON.stringify(body) }),
-  // 管理小组: { groups: { playerId: n } | null, rev } → { group_assignment }
+  // 管理小组: { count, groups: { playerId: n } | null, rev } → { group_assignment, group_count }
   setGroups: (tournamentId, body) =>
     request(`/tournaments/${enc(tournamentId)}/groups`, { method: 'PUT', body: JSON.stringify(body) }),
   checkIn: (tournamentId, player_id) =>

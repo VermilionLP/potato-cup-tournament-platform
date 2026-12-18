@@ -12,11 +12,7 @@ way, kept in one place so they cannot drift apart:
   (`resolveTemplate`).
 - `round-format.js` — games per match for each bracket round ("BO3" on a
   round header): the round keys, valid best-ofs and scores that can end one.
-- `group-draft.js` — 选人仪式 (group draft) of two-stage events: the top
-  seeds captain the groups and pick the other players in turn (A → D → C →
-  B for four groups, every round); whose turn it is (`draftTurn`), a pick
-  or undo (`draftAct`) and the resulting groups (`draftGroups`).
-- `group-assign.js` — groups of other two-stage events: snake order by seed
+- `group-assign.js` — groups of two-stage events: snake order by seed
   (`snakeGroups`), or placed by hand in 「管理小组」 with the players nobody
   placed added to the smallest group (`resolveGroups`).
 - `ladder-weight.js` — how much an event's games move ladder MMR, by event

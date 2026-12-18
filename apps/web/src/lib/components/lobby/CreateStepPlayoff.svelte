@@ -24,7 +24,7 @@
       <span>总决赛重置 <span class="text-muted-foreground">· 败者组冠军赢下首场后加赛一场</span></span>
     </label>
   {/if}
-  {#if preview && form.groupDraft}
+  {#if preview}
     <p class="rounded-lg bg-muted/40 px-2.5 py-1.5 text-small text-foreground/80">
       若报满 {preview.players} 人：{preview.qualifiers} 人进入{form.playoffFormat === "double_elim" ? "双败" : "单败"}淘汰赛{preview.byes ? `，前 ${preview.byes} 号种子首轮轮空` : ""}{form.playoffFormat === "double_elim" && preview.qualifiers < 4 ? "（双败至少需要 4 人，请增加每组晋级人数）" : ""}。
     </p>
