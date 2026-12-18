@@ -4,6 +4,21 @@
 // the English. Generated from the source, then translated; add new UI text
 // here when it is introduced.
 export default {
+  "比赛": "Matches",
+  "（可选）": " (optional)",
+  "选手投票选出比赛时间；管理员直接定好时间就跳过": "Players vote for the match time; skipped when the admins set the time directly",
+  "选手报名，管理员排种子、分小组": "Players sign up; the admins seed them and set the groups",
+  "选手报名，管理员排种子": "Players sign up; the admins seed them",
+  "开赛前 30 分钟开放，开赛时处理没签到的人": "Opens 30 minutes before the start; players who didn't check in are dealt with at the start",
+  "组内{0}，每组前 {1:n} 名晋级淘汰赛": "{0} within each group; the top {1} of each group advance to the playoff",
+  "{0}，决出冠军": "{0} to decide the champion",
+  "{0}，选手报比分、对手确认": "{0}; players report scores and opponents confirm",
+  "全部比赛打完后，管理员核对比分并结束赛事": "Once every match is played, the admins check the scores and end the event",
+  "公布名次，积分计入积分榜": "Final placings are out and points go to the leaderboard",
+  "公布名次": "Final placings are out",
+  "小组赛已全部打完，等待管理员开始淘汰赛": "The group stage is over; waiting for the admins to start the playoff",
+  "比赛已全部打完，等待管理员核对比分并结束赛事": "Every match is played; waiting for the admins to check the scores and end the event",
+  "赛事阶段：{0}，查看全部阶段": "Event stage: {0}, show all stages",
   "每组 {0:n} 人 · 每组前 {1:n} 名晋级": "{0} per group · top {1} per group advance",
   "每组 {0:n} 人 · {1} · 每组前 {2:n} 名晋级": "{0} per group · {1} · top {2} per group advance",
   "不分组 · 每组前 {0:n} 名晋级": "No groups · top {0} advance",
