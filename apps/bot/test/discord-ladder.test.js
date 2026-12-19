@@ -176,7 +176,33 @@ test('a picture message Discord refuses goes out as the plain card, and the reas
   assert.equal(out.id, 'm');
   assert.equal(sent.length, 2);
   assert.deepEqual(sent[1], { attachments: [], embeds: [{ title: 'Help' }] });
-  assert.match(logged[0], /refused, sent without the picture: Bad Request \[400\]: Invalid Form Body \(code 50035\)/);
+  assert.match(logged[0], /refused, trying without the picture: Bad Request \[400\]: Invalid Form Body \(code 50035\)/);
   usePictures(null);
+  useRestLog(null);
+});
+
+test('an answer the network in front of Discord refuses is posted in the channel instead', async () => {
+  const { reply, useRestLog } = await import('../src/discord/rest.js');
+  const logged = [];
+  useRestLog((l) => logged.push(l));
+  const calls = [];
+  const refused = () => { throw Object.assign(new Error('Bad Request'), { response: { status: 400, url: 'https://discord.com/api/v10/webhooks/1/tok/messages/@original', data: '<h1>400 Bad Request</h1> cloudflare' } }); };
+  const session = {
+    channelId: '55',
+    discord: { t: 'INTERACTION_CREATE', d: { application_id: '1', token: 'tok' } },
+    bot: { http: {
+      patch: async (url) => { calls.push(['patch', url]); refused(); },
+      post: async (url, b) => { calls.push(['post', url, b]); return { id: 'm2' }; },
+      delete: async (url) => { calls.push(['delete', url]); },
+    } },
+  };
+  const out = await reply(session, { embeds: [{ title: 'Help' }] });
+  assert.equal(out.id, 'm2');
+  assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['patch', '/webhooks/1/tok/messages/@original'], ['post', '/channels/55/messages'], ['delete', '/webhooks/1/tok/messages/@original']]);
+  assert.match(logged[0], /refused \(Bad Request \[400 \/api\/v10\/webhooks\/1\/…\/messages\/@original\]: 400 Bad Request cloudflare; token 3 chars, Node v\d+/);
+  assert.ok(!logged[0].includes('tok/'), 'the token stays out of the log');
+  // Discord's own JSON refusal is not retried this way.
+  session.bot.http.patch = async () => { throw Object.assign(new Error('Bad Request'), { response: { status: 400, data: { message: 'Invalid Form Body' } } }); };
+  await assert.rejects(reply(session, { embeds: [{ title: 'Help' }] }), /Bad Request/);
   useRestLog(null);
 });

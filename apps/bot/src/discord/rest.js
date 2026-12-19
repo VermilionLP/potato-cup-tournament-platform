@@ -57,10 +57,19 @@ async function withPlainFallback(send, payload, out, plainExtra = {}) {
     return await send(out);
   } catch (err) {
     if (out === payload || !out?.files?.length || err?.response?.status !== 400) throw err;
-    warn(`[discord] the picture message was refused, sent without the picture: ${errorText(err)}`);
+    warn(`[discord] the picture message was refused, trying without the picture: ${errorText(err)}`);
     const { files, ...plain } = payload;
     return send({ ...plainExtra, ...plain });
   }
+}
+
+/** A refusal by the network in front of Discord (an HTML page, not Discord's JSON). */
+const edgeRefusal = (err) => err?.response?.status === 400 && typeof err.response.data === 'string';
+
+/** What the log may say about an interaction token (never the token). */
+function tokenInfo(d) {
+  const t = String(d?.token ?? '');
+  return `token ${t.length} chars${/^[\w.-]*$/.test(t) ? '' : ', unusual characters'}, Node ${process.version}`;
 }
 
 /** Multipart when the payload has files, JSON otherwise. */
@@ -96,7 +105,19 @@ export async function reply(session, payload) {
     // Replacing a card: without new files the old picture goes (attachments: []).
     const out = await picture(payload);
     const patch = (p) => session.bot.http.patch(`/webhooks/${d.application_id}/${d.token}/messages/@original`, body(p.files?.length ? p : { attachments: [], ...p }));
-    return withPlainFallback(patch, payload, out);
+    try {
+      return await withPlainFallback(patch, payload, out);
+    } catch (err) {
+      if (!edgeRefusal(err) || !session.channelId) throw err;
+      // The answer through the interaction was refused: post it as the bot
+      // instead (a click edits the clicked message), and drop the "thinking…".
+      warn(`[discord] the answer to the interaction was refused (${errorText(err)}; ${tokenInfo(d)}): posting it in the channel instead`);
+      const sent = d.message?.id
+        ? await editMessage(session.bot, session.channelId, d.message.id, payload)
+        : await sendToChannel(session.bot, session.channelId, payload);
+      if (!d.message?.id) session.bot.http.delete(`/webhooks/${d.application_id}/${d.token}/messages/@original`).catch(() => {});
+      return sent;
+    }
   }
   return sendToChannel(session.bot, session.channelId, {
     ...payload,
@@ -112,7 +133,14 @@ export async function followUp(session, payload, { ephemeral = false } = {}) {
   const d = interactionOf(session);
   if (d) {
     const flags = ephemeral ? (payload.flags || 0) | EPHEMERAL : payload.flags;
-    return session.bot.http.post(`/webhooks/${d.application_id}/${d.token}`, body({ ...(await picture(payload)), flags }));
+    try {
+      return await session.bot.http.post(`/webhooks/${d.application_id}/${d.token}`, body({ ...(await picture(payload)), flags }));
+    } catch (err) {
+      // Refused like reply(): a public follow-up goes to the channel; a private one cannot.
+      if (!edgeRefusal(err) || ephemeral || !session.channelId) throw err;
+      warn(`[discord] a follow-up was refused (${errorText(err)}; ${tokenInfo(d)}): posting it in the channel instead`);
+      return sendToChannel(session.bot, session.channelId, payload);
+    }
   }
   return sendToChannel(session.bot, session.channelId, payload);
 }
