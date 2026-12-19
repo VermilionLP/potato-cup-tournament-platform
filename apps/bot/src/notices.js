@@ -15,6 +15,10 @@
 // number. If a message with @s still fails, it is sent once more without
 // them (the names are in the text anyway).
 //
+// The Discord bot runs the same loop on its own copy of the queue
+// (platform 'discord'): it posts in one channel, @s the Discord accounts the
+// site found bound to the players, skips the member check and pauses less.
+//
 // An event's final placings (kind 'final') also carry a results picture,
 // drawn here from the notice's data (cards.final); text only if drawing
 // fails or there is no renderer.
@@ -88,13 +92,14 @@ export function withTimeout(promise, ms, what = 'timed out') {
  */
 export async function deliverOnce({
   site, getBot, groupId, h, logger = console, pause = sleep, random = Math.random, failures = new Map(), timeoutMs = SEND_TIMEOUT_MS,
-  memberCache = {}, cards = null,
+  memberCache = {}, cards = null, platform = 'qq', pauseFor = pauseMs,
 }) {
   const bot = getBot();
   if (!bot) return 0;
-  const notices = await site.notices();
+  const notices = await site.notices(platform);
   if (!notices.length) return 0;
-  const members = typeof bot.getGuildMemberList === 'function' ? await groupMembers(bot, groupId, memberCache) : null;
+  // Discord: no member list (a privileged intent), and an @ of someone outside the server does no harm.
+  const members = platform === 'qq' && typeof bot.getGuildMemberList === 'function' ? await groupMembers(bot, groupId, memberCache) : null;
   let posted = 0;
   const send = (msg) => withTimeout(bot.sendMessage(String(groupId), msg), timeoutMs, `no answer in ${timeoutMs / 1000} s`);
   for (const notice of notices) {
@@ -131,7 +136,7 @@ export async function deliverOnce({
       logger.warn?.(`[notices] giving up on #${key} after ${tries} tries: ${short(err)}`);
       failures.delete(key);
       try {
-        await site.markSent(ids);
+        await site.markSent(ids, platform);
       } catch {
         break;
       }
@@ -140,13 +145,13 @@ export async function deliverOnce({
     failures.delete(key);
     posted += 1;
     try {
-      await site.markSent(ids);
+      await site.markSent(ids, platform);
     } catch (err) {
       // Posted but not marked: it would be posted again, so stop and retry the mark later.
       logger.warn?.(`[notices] marking #${key} sent failed: ${err?.message || err}`);
       break;
     }
-    await pause(pauseMs(random));
+    await pause(pauseFor(random));
   }
   return posted;
 }

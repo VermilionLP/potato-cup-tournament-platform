@@ -1,4 +1,4 @@
-# Potato Cup QQ 机器人
+# Potato Cup QQ / Discord 机器人
 
 一个 Koishi 进程同时运行两个机器人，都只通过网站 API 读写数据，自己不存任何东西：
 
@@ -172,6 +172,42 @@ pm2 restart potato-bot
 
 - 在 Potato Cup 群里发 `状态` → 社区机器人回复"社区机器人在线。网站 API：正常"
 - 在群里 `@官方机器人 状态` → 官方机器人回复"官方机器人在线。网站 API：正常"
+
+## Discord 机器人
+
+网站的服务器在大陆，连不上 Discord，所以 Discord 机器人跑在一台海外小服务器上（阿里云轻量香港，Ubuntu 24.04，2 核 2G 足够）：同一份 `apps/bot` 代码，`.env` 里只填 `DISCORD_*`，通过 HTTPS 调网站的 `/api/bot` 接口（`SITE_API_URL=https://potatocup-warthunder.com`，带同一个 `BOT_TOKEN`）。它**不连 WTApi**：开房仍由网站服务器上的那条 WebSocket 完成（每个 Key 只能连一条）。
+
+**功能**
+
+- **指令**：和官方 QQ 机器人一样（绑定、报名、签到、赛程、报分、确认、战绩、天梯……，回复是同样的图片卡片）。在频道里 @机器人 发送、私聊机器人，或用斜杠指令（输入 `/` 会列出 `/绑定`、`/赛程` 等）。没有 @ 它的频道消息一律不理。
+- **绑定**：用网站铃铛里同一个绑定码，在 Discord 里发 `绑定 123456`。网站把 Discord 用户记成 `discord-<用户 ID>`（存在 `qq_bindings`，和 QQ 的 openid 放在一起），一个码 10 分钟内能用 3 次（QQ 群、QQ 私聊、Discord）。
+- **通知**：和 QQ 群同样的通知（比赛就绪、确认比分、轮到禁用、赛果、开放报名、开赛提醒、最终排名图、Top20 揭晓、管理员提醒），外加控制台「游戏里开房」成功后的**开房通知**，发到 `DISCORD_NOTICE_CHANNEL`，@ 的是选手绑定过的 Discord 账号（没绑定的只写名字）。两个机器人各自标记已发送（迁移 068 `bot_notices.discord_sent_at`、`mention_players`；`GET /bot/notices?platform=discord`），互不影响。消息间隔 1 秒。
+- 不需要在 Developer Portal 打开任何特权 Intent（只用 GUILDS、GUILD_MESSAGES、DIRECT_MESSAGES：Discord 对 @ 机器人的消息和私聊仍然给出内容）。
+
+**上线步骤**
+
+1. [Discord Developer Portal](https://discord.com/developers/applications) → New Application → 左侧 **Bot** → Reset Token，保存 token（只显示一次，不要发到聊天里）。同一页把 Public Bot 关掉（只有你能邀请）。
+2. 左侧 **General Information** 复制 Application ID，打开下面的链接把机器人拉进你的 Discord 服务器（权限：查看频道、发消息、嵌入链接、上传文件、读消息记录）：
+   `https://discord.com/oauth2/authorize?client_id=<Application ID>&scope=bot+applications.commands&permissions=117760`
+3. Discord 设置 → 高级 → 打开**开发者模式**，右键发通知的频道 →「复制频道 ID」。
+4. 在海外服务器上（root，阿里云控制台的「远程连接」即可）：
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/VermilionLP/potato-cup-tournament-platform/main/scripts/discord-bot-setup.sh -o setup.sh && bash setup.sh
+   ```
+   脚本装好 Node 22、pnpm、PM2，把代码放到 `/opt/potato-cup`，创建 `apps/bot/.env`。
+5. `nano /opt/potato-cup/apps/bot/.env` 填 `DISCORD_TOKEN`、`DISCORD_NOTICE_CHANNEL`，以及和网站服务器 `apps/api/.env` 相同的 `BOT_TOKEN`（网站上还没有的话先按上面「六」生成）。再运行一次 `bash setup.sh`，它检查网站能否连通、启动 `potato-bot` 并设为开机自启。
+6. 在 Discord 里 @机器人 发送 `状态`，应回复「Discord 机器人在线。网站 API：正常」。
+
+**更新**：主站部署不会更新这台服务器。代码有改动后在这台服务器上运行 `bash setup.sh --update`（拉取 main、安装依赖、重启）。
+
+| 现象 | 原因和处理 |
+|---|---|
+| 日志 `fetch https://discord.com/api/v10/gateway/bot failed` | 这台服务器连不上 Discord（大陆服务器会这样），或 token 不对 |
+| 日志里有 4014 / disallowed intents | `DISCORD_INTENTS` 被改成了带特权 Intent 的值，删掉这一行 |
+| `状态` 回复网站 API 无法连接 | `SITE_API_URL` 不对，或网站服务器的防火墙 / nginx 拦了这台服务器 |
+| 指令回复「还没有绑定」 | 在网站铃铛里获取绑定码，在 Discord 发 `绑定 123456` |
+| 频道里没有通知 | `DISCORD_NOTICE_CHANNEL` 为空或不是频道 ID；机器人在这个频道没有发消息权限；`BOT_TOKEN` 与网站不一致（日志有 401） |
+| 输入 `/` 看不到指令 | 邀请链接缺了 `applications.commands`，或刚启动（全局指令最多要等几分钟才出现）；`DISCORD_SLASH=false` 会关掉 |
 
 ## 常见问题
 

@@ -58,3 +58,24 @@ test('the public site address printed on the cards', () => {
   assert.equal(readConfig({ QQ_APP_ID: 'a', QQ_APP_SECRET: 'b' }).siteHost, 'potatocup-warthunder.com');
   assert.equal(readConfig({ QQ_APP_ID: 'a', QQ_APP_SECRET: 'b', SITE_PUBLIC_URL: 'https://cup.example/' }).siteHost, 'cup.example');
 });
+
+test('Discord bot: token required, channel must be an id, no privileged intents', () => {
+  assert.equal(readConfig({ DISCORD_NOTICE_CHANNEL: '123456789012345678' }).problems.length, 1);
+  assert.equal(readConfig({ DISCORD_TOKEN: 't', DISCORD_NOTICE_CHANNEL: '#general' }).problems.length, 1);
+  const c = readConfig({ DISCORD_TOKEN: ' t ', DISCORD_NOTICE_CHANNEL: '123456789012345678', SITE_API_URL: 'https://potatocup-warthunder.com/' });
+  assert.deepEqual(c.problems, []);
+  assert.equal(c.discord.token, 't');
+  assert.equal(c.discord.noticeChannel, '123456789012345678');
+  assert.equal(c.discord.intents & (1 << 15), 0); // no MESSAGE_CONTENT
+  assert.equal(c.discord.slash, true);
+  assert.equal(c.siteUrl, 'https://potatocup-warthunder.com');
+  assert.equal(readConfig({ DISCORD_TOKEN: 't' }).discord.noticeChannel, null);
+});
+
+test('Discord bot answers slash commands, private messages and messages that @ it', () => {
+  const config = readConfig({ DISCORD_TOKEN: 't' });
+  assert.equal(allowSession({ platform: 'discord', type: 'message', stripped: { appel: false } }, config), false);
+  assert.equal(allowSession({ platform: 'discord', type: 'message', stripped: { appel: true } }, config), true);
+  assert.equal(allowSession({ platform: 'discord', type: 'message', isDirect: true, stripped: {} }, config), true);
+  assert.equal(allowSession({ platform: 'discord', type: 'interaction/command' }, config), true);
+});
