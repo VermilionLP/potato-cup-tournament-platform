@@ -48,6 +48,8 @@
   let missionPick = $state("");
   let missionCustom = $state("");
   let spectate = $state(false);
+  // Give both players the Ban / Pick vehicle (lineup slots from the lobby); off = their own lineups.
+  let giveVehicle = $state(true);
   let lobbyOf = $derived(lobbiesByMatch(lobbies));
   let mission = $derived(missionChoice(missionPick, missionCustom));
   let lobbyTimer = null;
@@ -173,7 +175,7 @@
 
 {#snippet lobbyRow(m)}
   {#if lobbyMeta?.bot?.enabled}
-    <MatchLobby {tid} match={m} lobby={lobbyOf.get(m.id) || null} {mission} {spectate} connected={lobbyMeta.bot.connected} unbound={lobbyMeta.unbound || []} {playerName} onchanged={loadLobbies} />
+    <MatchLobby {tid} match={m} lobby={lobbyOf.get(m.id) || null} {mission} {spectate} {giveVehicle} connected={lobbyMeta.bot.connected} unbound={lobbyMeta.unbound || []} {playerName} onchanged={loadLobbies} />
   {/if}
 {/snippet}
 
@@ -257,6 +259,10 @@
           <label class="inline-flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" bind:checked={spectate} />
             邀请我观战（需要先绑定我的游戏账号）
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer" title="关掉后选手用自己的阵容进房">
+            <input type="checkbox" bind:checked={giveVehicle} />
+            把 BP 载具发给双方
           </label>
         </div>
         <p class="text-small text-muted-foreground">

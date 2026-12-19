@@ -10,7 +10,7 @@
   import { LOBBY_STATUS, battleLength, lobbyBattles, lobbyOpen, lobbySides, lobbySpectators } from "#lib/event/match-lobby.js";
   import { banPickView } from "#lib/event/my-match.js";
 
-  let { tid, match, lobby = null, mission = null, spectate = false, connected = false, unbound = [], playerName, onchanged } = $props();
+  let { tid, match, lobby = null, mission = null, spectate = false, giveVehicle = true, connected = false, unbound = [], playerName, onchanged } = $props();
 
   let busy = $state(false);
   let chat = $state("");
@@ -46,7 +46,7 @@
       toast.error("先在上面选好比赛地图");
       return;
     }
-    run(() => API.openLobby(tid, match.id, { ...mission, spectate }), "房间已开好，邀请已发到游戏里");
+    run(() => API.openLobby(tid, match.id, { ...mission, spectate, ...(giveVehicle ? {} : { vehicle: false }) }), "房间已开好，邀请已发到游戏里");
   };
   const act = (action, done, body) => run(() => API.lobbyAction(tid, lobby.id, action, body), done);
   // What WTApi says the lobby's settings are (to check respawn rules and the like).
@@ -115,7 +115,9 @@
           上一个房间：{LOBBY_STATUS[lobby.status] || lobby.status}{lobby.error ? `（${lobby.error}）` : ""}
         </span>
       {/if}
-      {#if drawn}
+      {#if drawn && !giveVehicle}
+        <span class="text-muted-foreground">BP 载具不发，选手用自己的阵容</span>
+      {:else if drawn}
         <span class="text-muted-foreground">载具：<span class="font-semibold text-foreground">{drawn}</span>（BP 结果，双方同车、满改、王牌乘员）</span>
       {:else if bp.started}
         <span class="text-muted-foreground">BP 还没确认，现在开房就用地图自己的载具设置</span>
