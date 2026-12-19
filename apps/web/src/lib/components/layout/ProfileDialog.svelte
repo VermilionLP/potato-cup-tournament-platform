@@ -16,6 +16,7 @@
   import GuestSignInFields from "./GuestSignInFields.svelte";
   import ProfileFields from "./ProfileFields.svelte";
   import DeviceKeyCard from "./DeviceKeyCard.svelte";
+  import { lazy } from "#lib/lazy.js";
   import IdCardIcon from "@lucide/svelte/icons/id-card";
   import LinkIcon from "@lucide/svelte/icons/link";
   import KeyRoundIcon from "@lucide/svelte/icons/key-round";
@@ -31,6 +32,7 @@
     { id: "key", label: "设备密钥", Icon: KeyRoundIcon },
   ];
   let tab = $state("basic");
+  const loadWtAccount = lazy(() => import("#lib/components/players/WtAccountCard.svelte"));
 
   const needsLook = (id) => (id === "accounts" ? Boolean(spaded?.error) : id === "key" ? !userState.key : false);
 
@@ -296,7 +298,7 @@
       </Dialog.Title>
       <Dialog.Description class="text-xs text-muted-foreground max-sm:hidden">
         {#if userState.id}
-          修改联系方式、国籍和战队；关联 Statshark 和 Liquipedia（可选）；管理设备密钥。
+          修改联系方式、国籍和战队；关联游戏账号、Statshark 和 Liquipedia（可选）；管理设备密钥。
         {:else}
           填写游戏内昵称、国籍和联系方式（QQ 号或 Discord 用户名），就可以报名、投票和修改自己的资料。
         {/if}
@@ -334,6 +336,11 @@
             <div class="py-3"><DeviceKeyCard /></div>
           {:else}
             <ProfileFields part={tab} bind:idInput bind:qq bind:discord bind:flag bind:team bind:link bind:statshark {spaded} />
+            {#if tab === "accounts"}
+              {#await loadWtAccount() then m}
+                <div class="pb-3"><m.default playerId={userState.id} /></div>
+              {/await}
+            {/if}
           {/if}
         </div>
       {:else}

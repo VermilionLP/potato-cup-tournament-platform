@@ -8,7 +8,7 @@ import { hashPlayerKey } from '../lib/player-key.js';
 const MODULE_FILES = [
   'tournaments', 'tournament-settings', 'tournament-bracket', 'tournament-import', 'groups', 'players',
   'player-keys', 'player-stats', 'registrations', 'matches', 'votes', 'ladder', 'wiki', 'tss', 'push', 'reminders',
-  'admin', 'vehicle-pools', 'points', 'client-errors', 'bot', 'missions', 'replays',
+  'admin', 'vehicle-pools', 'points', 'client-errors', 'bot', 'missions', 'replays', 'wtapi',
 ];
 const modules = await Promise.all(MODULE_FILES.map(async (f) => (await import(`../routes/${f}.js`)).default));
 
@@ -33,10 +33,11 @@ const SELF_WRITES = new Set([
   'DELETE /tournaments/:id/matches/:matchId/report',
   'POST /tournaments/:id/matches/:matchId/replays', 'DELETE /tournaments/:id/matches/:matchId/replays/:replayId',
   'POST /players/:id/qq-bind-code', 'DELETE /players/:id/qq-bindings',
+  'POST /players/:id/wt-account/code', 'POST /players/:id/wt-account/verify', 'DELETE /players/:id/wt-account',
 ]);
 // Reads only admins may make.
 const ADMIN_READS = [
-  'GET /players/:id/key', 'GET /players/:id/spaded', 'GET /players/duplicates', 'GET /tournaments/:id/wiki', 'GET /client-errors',
+  'GET /players/:id/key', 'GET /players/:id/spaded', 'GET /wtapi/search', 'GET /players/duplicates', 'GET /tournaments/:id/wiki', 'GET /client-errors',
   // The bot routes (the bot's token or an admin).
   'GET /bot/notices', 'GET /bot/whois/:openid', 'GET /bot/players/:id/schedule', 'GET /bot/open-events',
 ];

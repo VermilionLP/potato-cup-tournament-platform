@@ -1,0 +1,142 @@
+// Pure rules of the match lobbies (lib/wtapi/lobby-bot.js): when a match
+// can get a lobby, the create command for it, and how a lobby event
+// changes what we keep of the lobby (axsuck.match_lobbies, migration 067).
+
+import { Uid } from './lobby-socket.js';
+
+export const DIFFICULTY = { ab: 'arcade', rb: 'realistic', sb: 'hardcore' };
+// A waiting lobby closes after this long with nobody in it / with players
+// who aren't ready (WTApi's limits: 600 and 900 seconds).
+export const EMPTY_TIMEOUT_S = 600;
+export const READINESS_TIMEOUT_S = 900;
+export const NAME_MAX = 40;
+// Lobby statuses after which the lobby is gone.
+export const ENDED = new Set(['closing', 'closed', 'failed']);
+
+export const isOpen = (row) => Boolean(row) && !ENDED.has(row.status);
+
+/** Why this match can't get a lobby now, or null. */
+export function lobbyProblem({ match, p1, p2, open }) {
+  if (!match || match.status !== 'pending' || !match.player1_id || !match.player2_id) return '这场比赛现在不能开房';
+  if (open) return '这场比赛已经有一个房间，先关掉它再开新的';
+  const unbound = [!p1?.wt_uid && match.player1_id, !p2?.wt_uid && match.player2_id].filter(Boolean);
+  if (unbound.length) return `${unbound.join('、')} 还没有绑定游戏账号`;
+  if (p1.wt_uid === p2.wt_uid) return '两位选手绑定的是同一个游戏账号';
+  return null;
+}
+
+/** The lobby's name: "Potato Cup · <event>", cut to NAME_MAX. */
+export function lobbyName(event) {
+  const name = `PC · ${String(event?.name || '').trim()}`.trim();
+  return [...name].slice(0, NAME_MAX).join('');
+}
+
+/**
+ * The mission: { mission_url } (a map of the site, or a link) or
+ * { mission_name } (a built-in mission's id). Exactly one.
+ */
+export function missionOf({ missionId = null, missionUrl = null, missionName = null, host = '' }) {
+  if (missionId) return { mission_url: `http://${host}/api/missions/${encodeURIComponent(missionId)}.blk` };
+  const url = String(missionUrl || '').trim();
+  if (url) {
+    if (!/^https?:\/\/\S+$/i.test(url)) return null;
+    return { mission_url: url };
+  }
+  const name = String(missionName || '').trim();
+  if (name && /^[\w./-]{1,200}$/.test(name)) return { mission_name: name };
+  return null;
+}
+
+/** The create command's data: player 1 in team A, player 2 in team B. */
+export function createRequest({ event, p1, p2, mission, spectators = [] }) {
+  const difficulty = DIFFICULTY[event?.game_mode] || 'realistic';
+  return {
+    lobby_settings: {
+      name: lobbyName(event),
+      empty_timeout_seconds: EMPTY_TIMEOUT_S,
+      readiness_timeout_seconds: READINESS_TIMEOUT_S,
+    },
+    session_settings: { ...mission, difficulty },
+    team_a: [new Uid(p1.wt_uid)],
+    team_b: [new Uid(p2.wt_uid)],
+    spectators: spectators.filter((uid) => uid && uid !== p1.wt_uid && uid !== p2.wt_uid).map((uid) => new Uid(uid)),
+  };
+}
+
+/** { uid: { player_id, team } } for the lobby's row: whom we invited where. */
+export function rosterOf(p1, p2, spectators = []) {
+  const out = {};
+  for (const [uid, playerId] of spectators) if (uid) out[uid] = { player_id: playerId, team: 0, spectator: true };
+  out[p1.wt_uid] = { player_id: p1.id, team: 1 };
+  out[p2.wt_uid] = { player_id: p2.id, team: 2 };
+  return out;
+}
+
+const MEMBER_KEYS = ['uid', 'name', 'team', 'ready', 'spectator', 'state', 'is_in_session'];
+
+function member(data) {
+  const out = {};
+  for (const k of MEMBER_KEYS) if (data?.[k] !== undefined) out[k] = data[k];
+  out.uid = String(data?.uid ?? '');
+  return out;
+}
+
+/**
+ * What a lobby event changes: { status?, members?, session?, error?,
+ * closed? } to write onto the row (`row`: its current status / members /
+ * session), or null when it changes nothing.
+ */
+export function applyLobbyEvent(row, msg) {
+  const data = msg?.data || {};
+  const members = Array.isArray(row?.members) ? row.members : [];
+  switch (msg?.event) {
+    case 'lobby_status': {
+      const status = String(data.status || '');
+      if (!status) return null;
+      return { status, ...(status === 'closed' ? { closed: true } : {}) };
+    }
+    case 'member_joined':
+    case 'member_updated': {
+      const m = member(data);
+      if (!m.uid) return null;
+      const i = members.findIndex((x) => x.uid === m.uid);
+      const next = i < 0 ? [...members, m] : members.map((x, j) => (j === i ? { ...x, ...m } : x));
+      return { members: next };
+    }
+    case 'member_left':
+    case 'member_kicked': {
+      const uid = String(data.uid ?? '');
+      return { members: members.filter((x) => x.uid !== uid) };
+    }
+    case 'lobby_destroyed':
+      return { status: 'closed', closed: true };
+    case 'session_started':
+      return { session: { session_id: String(data.session_id ?? ''), started_at: data.started_at ?? null, ended_at: null } };
+    case 'session_finished':
+      return {
+        session: {
+          session_id: String(data.session_id ?? ''),
+          started_at: data.started_at ?? null,
+          ended_at: data.ended_at ?? null,
+          end_reason: data.end_reason ?? null,
+        },
+      };
+    case 'auto_start_failed':
+    case 'lobby_error':
+      return { error: String(data.error || msg.event).slice(0, 300) };
+    default:
+      return null;
+  }
+}
+
+/** The fields of a `state` reply we keep. */
+export function fromState(data) {
+  const members = Array.isArray(data?.members) ? data.members.map(member).filter((m) => m.uid) : [];
+  const status = String(data?.status || '');
+  return {
+    ...(status ? { status } : {}),
+    members,
+    session: data?.session || null,
+    ...(status === 'closed' ? { closed: true } : {}),
+  };
+}

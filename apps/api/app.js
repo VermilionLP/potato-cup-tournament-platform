@@ -40,6 +40,8 @@ import playerAwardsRoutes, { topDescriber } from './routes/player-awards.js';
 import { registerAdminLog } from './lib/admin-log.js';
 import vehiclePoolRoutes from './routes/vehicle-pools.js';
 import pointsRoutes from './routes/points.js';
+import wtapiRoutes from './routes/wtapi.js';
+import { createLobbyBot } from './lib/wtapi/lobby-bot.js';
 import { startPushScheduler } from './lib/push-scheduler.js';
 import { startReportScheduler } from './lib/report-scheduler.js';
 import { startBotScheduler } from './lib/bot-scheduler.js';
@@ -126,13 +128,24 @@ await fastify.register(playerAwardsRoutes, { prefix: '/api' });
 await fastify.register(vehiclePoolRoutes, { prefix: '/api' });
 await fastify.register(pointsRoutes, { prefix: '/api' });
 await fastify.register(clientErrorRoutes, { prefix: '/api' });
-// Background jobs (push reminders, auto-confirming reports). BACKGROUND_JOBS=off
+// WTApi lobby bot (lib/wtapi/lobby-bot.js): its socket is held only with
+// background jobs on (one connection per key).
+const lobbyBot = createLobbyBot({
+  db: fastify.db,
+  log: fastify.log,
+  emit: (tournamentId, matchId) => tournamentEvents.emit(`update:${tournamentId}`, { type: 'match_lobby', matchId }),
+});
+fastify.decorate('lobbyBot', lobbyBot);
+fastify.addHook('onClose', async () => lobbyBot.disconnect());
+await fastify.register(wtapiRoutes, { prefix: '/api', lobbyBot });
+// Background jobs (push reminders, auto-confirming reports, the WTApi lobby socket). BACKGROUND_JOBS=off
 // for a second copy that only answers requests: the deploy preflight on a
 // spare port and the CI smoke test.
 if (process.env.BACKGROUND_JOBS !== 'off') {
   startPushScheduler(fastify);
   startReportScheduler(fastify);
   startBotScheduler(fastify, { describeTop: topDescriber(fastify.db) });
+  lobbyBot.connect();
 }
 
 fastify.get('/api/ping', async () => ({ pong: true }));

@@ -14,8 +14,12 @@ import { DELTA_TYPES, mergeLive } from "./live-merge.js";
  * Subscribes to an event's live updates. `current()` is the event as shown
  * (or null), `apply(next)` shows a new one. Returns stop().
  */
-/** @param {string} id @param {{ current?: () => any, apply?: (next: any) => void, delay?: number, maxWait?: number }} [opts] */
-export function liveSync(id, { current, apply, delay, maxWait } = {}) {
+// Messages about things outside the event's data (the in-game lobbies of
+// the match-day console): passed to `onevent`, no refresh.
+export const SIDE_TYPES = new Set(["match_lobby"]);
+
+/** @param {string} id @param {{ current?: () => any, apply?: (next: any) => void, onevent?: (message: any) => void, delay?: number, maxWait?: number }} [opts] */
+export function liveSync(id, { current, apply, onevent, delay, maxWait } = {}) {
   let fullNeeded = false;
   const refresh = coalescedRefresh(
     async () => {
@@ -45,6 +49,8 @@ export function liveSync(id, { current, apply, delay, maxWait } = {}) {
       console.error("解析实时事件失败", e);
       return;
     }
+    onevent?.(message);
+    if (SIDE_TYPES.has(message?.type)) return;
     if (!DELTA_TYPES.has(message?.type)) fullNeeded = true;
     refresh();
   };

@@ -19,6 +19,8 @@
   import ContactBadges from "#lib/components/players/ContactBadges.svelte";
   import MatchReport from "#lib/components/tournament/MatchReport.svelte";
   import StartCheckinDialog from "#lib/components/tournament/StartCheckinDialog.svelte";
+  import MatchLobby from "#lib/components/tournament/MatchLobby.svelte";
+  import { lobbiesByMatch, missionChoice } from "#lib/event/match-lobby.js";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import RadioIcon from "@lucide/svelte/icons/radio";
 
@@ -38,6 +40,33 @@
   let board = $derived(matchDayBoard(tournament, order, now));
   let live = $derived(withChannel(tournament, channel));
   let channels = $derived(channelOptions(tournament, channel));
+  // In-game lobbies (WTApi): the event's lobbies, the bot's state, players
+  // without a game account, and the map new lobbies use.
+  let lobbies = $state([]);
+  let lobbyMeta = $state(null); // { bot: { enabled, connected, error }, unbound: [playerId] }
+  let missions = $state([]);
+  let missionPick = $state("");
+  let missionCustom = $state("");
+  let spectate = $state(false);
+  let lobbyOf = $derived(lobbiesByMatch(lobbies));
+  let mission = $derived(missionChoice(missionPick, missionCustom));
+  let lobbyTimer = null;
+
+  async function loadLobbies() {
+    try {
+      const r = await API.getLobbies(tid);
+      lobbies = r.data || [];
+      lobbyMeta = r.meta || null;
+    } catch {
+      lobbyMeta = null;
+    }
+  }
+  // A burst of lobby events (players joining, getting ready) reloads once.
+  function lobbiesChanged() {
+    clearTimeout(lobbyTimer);
+    lobbyTimer = setTimeout(loadLobbies, 400);
+  }
+
   let playerOf = (id) => tournament?.players?.find((p) => p.id === id) || { id, display_name: id };
 
   async function load() {
@@ -60,10 +89,21 @@
     const id = tid;
     channel = savedChannel(id);
     load();
+    loadLobbies();
+    API.getEventMissions(id)
+      .then((r) => {
+        if (id !== tid) return;
+        missions = r.missions || [];
+        if (!missionPick) missionPick = missions[0]?.id || "custom";
+      })
+      .catch(() => {});
     return liveSync(id, {
       current: () => untrack(() => tournament),
       apply: (next) => {
         if (id === tid) tournament = next;
+      },
+      onevent: (message) => {
+        if (message?.type === "match_lobby" || message?.type === "match_result_submitted") lobbiesChanged();
       },
     });
   });
@@ -131,6 +171,12 @@
   </div>
 {/snippet}
 
+{#snippet lobbyRow(m)}
+  {#if lobbyMeta?.bot?.enabled}
+    <MatchLobby {tid} match={m} lobby={lobbyOf.get(m.id) || null} {mission} {spectate} connected={lobbyMeta.bot.connected} unbound={lobbyMeta.unbound || []} {playerName} onchanged={loadLobbies} />
+  {/if}
+{/snippet}
+
 {#snippet section(title, count, tone, body)}
   <section class="rounded-xl border bg-card/40 p-4 space-y-2 {tone}">
     <h2 class="text-sm font-bold flex items-center justify-between">
@@ -186,6 +232,44 @@
       {/each}
     </div>
 
+    {#if lobbyMeta?.bot?.enabled}
+      <!-- In-game lobbies (WTApi) -->
+      <section class="rounded-xl border border-border bg-card/40 p-4 space-y-2 text-xs">
+        <h2 class="text-sm font-bold flex flex-wrap items-center gap-2">
+          <span>游戏里开房</span>
+          {#if lobbyMeta.bot.connected}
+            <span class="rounded bg-win/15 px-1.5 py-0.5 text-small font-semibold text-win">机器人在线</span>
+          {:else}
+            <span class="rounded bg-loss/15 px-1.5 py-0.5 text-small font-semibold text-loss">机器人没有连上</span>
+          {/if}
+        </h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-small font-semibold text-muted-foreground">比赛地图</span>
+          <select bind:value={missionPick} class="field cursor-pointer">
+            {#each missions as mi (mi.id)}
+              <option value={mi.id}>{mi.name || mi.id}</option>
+            {/each}
+            <option value="custom">其他：任务链接或内置任务名</option>
+          </select>
+          {#if missionPick === "custom"}
+            <input bind:value={missionCustom} placeholder="http://… 或内置任务名" class="field min-w-56 flex-1" />
+          {/if}
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input type="checkbox" bind:checked={spectate} />
+            邀请我观战（需要先绑定我的游戏账号）
+          </label>
+        </div>
+        <p class="text-small text-muted-foreground">
+          在「可以开打」和「直播中」的比赛下点「游戏里开房」：机器人用这张地图开房，把两位选手分别邀请到 A、B 队。对局打完后照常填报比分。
+        </p>
+        {#if lobbyMeta.unbound?.length}
+          <p class="text-small text-amber-600 dark:text-amber-400">
+            还没绑定游戏账号的选手（他们的比赛开不了房）：{lobbyMeta.unbound.map((id) => playerName(id)).join("、")}。请他们在「个人资料 → 关联账号」里绑定。
+          </p>
+        {/if}
+      </section>
+    {/if}
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div class="space-y-4">
         {#snippet disputedBody()}
@@ -218,6 +302,7 @@
                 <ContactBadges tags={playerOf(m.player1_id).battle_tags} compact empty="" />
                 <ContactBadges tags={playerOf(m.player2_id).battle_tags} compact empty="" />
               </div>
+              {@render lobbyRow(m)}
             </div>
           {:else}
             <p class="text-xs text-muted-foreground italic">没有可以开打的比赛</p>
@@ -233,7 +318,10 @@
               <span class="rounded bg-sky-500/15 px-1.5 py-0.5 text-small font-bold text-sky-500 inline-flex items-center gap-1"><RadioIcon class="w-3 h-3" />频道 {x.channel}</span>
               <Button size="sm" onclick={() => matchReport?.openDetails(m)} class="h-7 text-xs">填报</Button>
             {/snippet}
-            {@render matchRow(x.match, acts)}
+            <div class="space-y-1">
+              {@render matchRow(x.match, acts)}
+              {@render lobbyRow(x.match)}
+            </div>
           {:else}
             <p class="text-xs text-muted-foreground italic">没有正在直播的比赛</p>
           {/each}
