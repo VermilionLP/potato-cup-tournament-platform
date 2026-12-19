@@ -273,7 +273,7 @@ test('the drawn vehicle goes to both players through the slotbar', async () => {
   };
   const done = (vehicle) => ({ banpick: { state: { phase: 'done', group: 'Bf 109', vehicle } } });
   const v = drawnVehicle(done('Bf 109 F-4'), setup, { names: {} });
-  assert.deepEqual(v, { name: 'Bf 109 F-4', unit: 'bf-109f-4', nation: 'Germany' });
+  assert.deepEqual(v, { name: 'Bf 109 F-4', unit: 'bf-109f-4', nation: 'Germany', br: null });
   assert.deepEqual(slotbarFor(v), { country_germany: [{ unit: 'bf-109f-4', crew: 100, qualification: 2, all_mods: true, all_weapons: true }] });
   assert.equal(drawnVehicle({ banpick: { state: { phase: 'drawVehicle', vehicle: 'Bf 109 F-4' } } }, setup), null);
   assert.equal(drawnVehicle(done('Spitfire'), setup, { names: {} }), null); // no unit id

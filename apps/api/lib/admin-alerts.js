@@ -93,7 +93,15 @@ export async function notifyAdmins(db, tournamentId, match, report, log = consol
     const admins = await alertPlayers(db);
     const text = alertText(event?.name, report, nameOf(match.player1_id), nameOf(match.player2_id), nameOf);
     let sent = 0;
-    if (await queueBotNotice(db, { kind: 'admin', tournamentId, text, mention: admins }, log)) sent += 1;
+    const data = {
+      event: event?.name || null,
+      a: nameOf(match.player1_id),
+      b: nameOf(match.player2_id),
+      by: nameOf(report.by),
+      problem: report.disputed ? 'dispute' : 'walkover',
+      ...(report.disputed && report.kind === 'score' ? { s1: report.score1, s2: report.score2 } : {}),
+    };
+    if (await queueBotNotice(db, { kind: 'admin', tournamentId, text, mention: admins, matchId: null, data }, log)) sent += 1;
     if (admins.length && pushEnabled()) {
       sent += await sendToPlayers(db, admins, {
         title: report.disputed ? '比分有异议，需要管理员处理' : '弃权申报，需要管理员确认',

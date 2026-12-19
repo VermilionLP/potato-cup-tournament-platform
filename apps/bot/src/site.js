@@ -73,7 +73,12 @@ export function createSite({ siteUrl, botToken, timeoutMs = 8000, fetchImpl = fe
     // Results: the bound player's score (theirs first), the opponent's answer.
     report: (openid, mine, theirs, tournamentId) => call('POST', '/bot/report', { openid, mine, theirs, ...(tournamentId ? { tournament_id: tournamentId } : {}) }),
     confirm: (openid) => call('POST', '/bot/confirm', { openid }),
+    // Ban / Pick for the bound player (the Discord buttons).
+    banpick: (openid, matchId) => call('GET', `/bot/banpick?openid=${enc(openid)}${matchId ? `&match_id=${enc(matchId)}` : ''}`),
+    banpickAct: (openid, matchId, input) => call('POST', '/bot/banpick', { openid, match_id: matchId, ...input }),
     dispute: (openid) => call('POST', '/bot/dispute', { openid }),
+    // A finished match for the Discord result card (players, MMR change, vehicle, bound Discord ids).
+    matchCard: (matchId) => call('GET', `/bot/match-card?match_id=${enc(matchId)}`),
     // Public data for the ranking cards.
     ladderBoard: () => call('GET', '/ladder'),
     pointsSeasons: () => call('GET', '/points-seasons'),

@@ -1,0 +1,249 @@
+// The Discord bot's commands, in English: slash commands (/schedule …) and
+// the same words after an @ of the bot. Every reply is an embed (text.js);
+// Ban / Pick is a board with buttons (banpick.js). Who is asking is the
+// Discord user, bound to a player as "discord-<user id>" with the site's
+// binding code. With a renderer, every titled embed is sent as a picture
+// card (cards.js) with the same buttons. Only registered when the process
+// runs the Discord bot alone (the QQ bots' commands use some of the same
+// English words).
+
+import { attemptLimiter } from '../commands.js';
+import { findPlayer, parseScore, pickEvent } from '../format.js';
+import { pingSite } from '../site.js';
+import { inputOf, parseButton } from './banpick.js';
+import { pictured } from './cards.js';
+import { boardPicture } from './bpcard.js';
+import { followUp, interactionOf, reply, usePictures } from './rest.js';
+import {
+  COLORS, NOT_BOUND, answeredText, badgesEmbed, checkedInText, en, failed, headToHeadEmbed, helpEmbed, ladderEmbed, openEventsEmbed,
+  pointsEmbed, recapEmbed, registeredText, reportedText, resolveLookup, scheduleEmbed, statsEmbed, topEmbed,
+} from './text.js';
+
+/** The id the site binds for a Discord user. */
+export const discordKey = (session) => `discord-${session.userId}`;
+
+const note = (text, color = COLORS.brand) => ({ embeds: [{ color, description: text }] });
+const oops = (text) => note(text, COLORS.loss);
+
+/**
+ * Registers the commands and the Ban / Pick buttons on `ctx` (the app).
+ * `site` from createSite, `siteUrl` the site's API address (for /status),
+ * `publicUrl` the address printed in links.
+ */
+export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, logger = console }) {
+  const dc = ctx.platform('discord');
+  // Titled embeds go out as picture cards when the renderer runs (cards.js).
+  usePictures(render ? (payload) => pictured(payload, render, { logger }) : null);
+  // The Ban / Pick board: a picture with vehicle previews (bpcard.js), the embed without a renderer.
+  const board = (v) => boardPicture(v, { publicUrl, render, logger });
+  const mayBind = attemptLimiter();
+
+  // Runs a command: its reply (a payload) goes out as the answer; errors become a red line.
+  const run = (what, fn) => async ({ session }, ...args) => {
+    try {
+      const out = await fn(session, ...args);
+      if (out) await reply(session, out);
+    } catch (err) {
+      logger.warn?.(`[discord] ${what} failed: ${err?.message || err}`);
+      await reply(session, oops(failed(err))).catch(() => {});
+    }
+  };
+
+  async function me(session) {
+    return site.whois(discordKey(session));
+  }
+  async function resolveName(name) {
+    return resolveLookup(name, await site.lookup(name.trim()));
+  }
+  // A typed name, or the asker when none: { id, note } or { message }.
+  async function playerOf(session, name) {
+    if (name?.trim()) return resolveName(name.trim());
+    const id = await me(session);
+    return id ? { id } : { message: `${NOT_BOUND}\nOr add a player name to the command.` };
+  }
+  const withNote = (n, payload) => (n ? { ...payload, content: n } : payload);
+
+  dc.command('status', 'Is the bot online and can it reach the site?').action(run('status', async () => {
+    const ping = await pingSite(siteUrl);
+    return note(`Potato Cup bot online. Site: ${ping.ok ? 'reachable ✓' : `not reachable (${ping.error})`}`, ping.ok ? COLORS.win : COLORS.loss);
+  }));
+
+  dc.command('help', 'What the bot can do').action(run('help', async () => ({ embeds: [helpEmbed(publicUrl)] })));
+
+  dc.command('bind <code:string>', 'Link your Discord account to your player (code from the bell on the site)').action(run('bind', async (session, code) => {
+    if (!code) return oops('Send `/bind 123456`. Get the code on the site: bell (top right) → QQ / Discord bot → Get a code.');
+    if (!mayBind(discordKey(session))) return oops('Too many tries. Please wait 10 minutes.');
+    const { player_id: playerId } = await site.bind(String(code).trim(), discordKey(session));
+    return note(`Linked to **${playerId}** ✓\nTry \`/schedule\` or \`/stats\`.`, COLORS.win);
+  }));
+
+  dc.command('unbind', 'Unlink your Discord account').action(run('unbind', async (session) => {
+    const { removed } = await site.unbind(discordKey(session));
+    return note(removed ? 'Unlinked.' : 'Your account is not linked.');
+  }));
+
+  dc.command('schedule', 'Your events and what to do now').action(run('schedule', async (session) => {
+    const playerId = await me(session);
+    if (!playerId) return oops(NOT_BOUND);
+    return { embeds: [scheduleEmbed(await site.schedule(playerId), publicUrl)] };
+  }));
+
+  dc.command('stats [player:text]', 'A player\'s record (yours without a name)').action(run('stats', async (session, name) => {
+    const who = await playerOf(session, name);
+    if (who.message) return oops(who.message);
+    const stats = await site.statistics();
+    const player = findPlayer(stats.players, who.id);
+    if (!player) return oops(`${who.id} has no matches yet.`);
+    const ladder = await site.ladder(player.id).catch(() => null);
+    return withNote(who.note, { embeds: [statsEmbed(player, ladder, publicUrl)] });
+  }));
+
+  // ---- Events (the site's rules: lib/registration.js) ----
+
+  dc.command('register [event:text]', 'Events taking sign-ups; with a number, sign up').action(run('register', async (session, arg) => {
+    const data = await site.openEvents(discordKey(session));
+    if (!arg?.trim()) return { embeds: [openEventsEmbed(data, publicUrl)] };
+    if (!data.player_id) return oops(NOT_BOUND);
+    const event = pickEvent(data.events, arg);
+    if (!event) return oops(`No event "${arg.trim()}". Send \`/register\` for the list and numbers.`);
+    if (event.registered) return note(`You are already signed up for **${event.name}**.`);
+    await site.register(discordKey(session), event.id);
+    return note(registeredText(event), COLORS.win);
+  }));
+
+  dc.command('withdraw [event:text]', 'Leave an event you signed up for').action(run('withdraw', async (session, arg) => {
+    const data = await site.openEvents(discordKey(session));
+    if (!data.player_id) return oops(NOT_BOUND);
+    const mine = (events) => {
+      const registered = events.filter((e) => e.registered);
+      return registered.length === 1 ? registered[0] : null;
+    };
+    const event = pickEvent(data.events, arg, mine);
+    if (!event) return oops(arg?.trim() ? `No event "${arg.trim()}".` : 'Send `/withdraw <number>` (numbers from `/register`).');
+    if (!event.registered) return oops(`You are not signed up for **${event.name}**.`);
+    await site.unregister(discordKey(session), event.id);
+    return note(`You left **${event.name}**.`);
+  }));
+
+  dc.command('checkin [event:text]', 'Check in (opens 30 minutes before the start)').action(run('checkin', async (session, arg) => {
+    const data = await site.openEvents(discordKey(session));
+    if (!data.player_id) return oops(NOT_BOUND);
+    const event = arg?.trim() ? pickEvent(data.events, arg) : null;
+    if (arg?.trim() && !event) return oops(`No event "${arg.trim()}".`);
+    const { checked_in: ids } = await site.checkin(discordKey(session), event?.id);
+    const names = ids.map((id) => data.events.find((e) => e.id === id)?.name || id);
+    return note(checkedInText(names), names.length ? COLORS.win : COLORS.brand);
+  }));
+
+  // ---- Results (lib/player-reports.js) ----
+
+  dc.command('report <score:text>', 'Report your match score, yours first (e.g. 2:1)').action(run('report', async (session, arg) => {
+    const score = parseScore(arg);
+    if (!score) return oops('Send `/report 2:1` with your score first (2:1 = you won 2 games, your opponent 1).');
+    return note(reportedText(await site.report(discordKey(session), score.mine, score.theirs, score.event || undefined)));
+  }));
+
+  dc.command('confirm', 'Confirm the score your opponent reported').action(run('confirm', async (session) => (
+    note(answeredText(await site.confirm(discordKey(session))), COLORS.win)
+  )));
+
+  dc.command('dispute', 'Dispute the score your opponent reported').action(run('dispute', async (session) => (
+    note(answeredText(await site.dispute(discordKey(session))))
+  )));
+
+  // ---- Ban / Pick ----
+
+  dc.command('banpick', 'Your match\'s Ban / Pick, with buttons').action(run('banpick', async (session) => (
+    board(await site.banpick(discordKey(session)))
+  )));
+
+  // ---- Rankings and players ----
+
+  dc.command('ladder', 'Ladder top 10 and your place').action(run('ladder', async (session) => {
+    const [board, id] = await Promise.all([site.ladderBoard(), me(session)]);
+    const players = board.players || [];
+    return { embeds: [ladderEmbed(players, id ? players.find((p) => p.id === id) || null : null, publicUrl)] };
+  }));
+
+  dc.command('points', 'This season\'s points boards').action(run('points', async (session) => {
+    const [data, id] = await Promise.all([site.points(), me(session)]);
+    return { embeds: [pointsEmbed(data, id, publicUrl)] };
+  }));
+
+  dc.command('top20', 'The season\'s Top 20 revealed so far').action(run('top20', async () => {
+    const season = (await site.points()).season;
+    return { embeds: [topEmbed(season, await site.seasonTop(season), publicUrl)] };
+  }));
+
+  dc.command('badges [player:text]', 'Achievement badges').action(run('badges', async (session, name) => {
+    const who = await playerOf(session, name);
+    if (who.message) return oops(who.message);
+    const data = await site.achievements(who.id);
+    return withNote(who.note, { embeds: [badgesEmbed({ id: who.id, name: who.id }, data, publicUrl)] });
+  }));
+
+  dc.command('recap [player:text]', 'Season recap').action(run('recap', async (session, name) => {
+    const who = await playerOf(session, name);
+    if (who.message) return oops(who.message);
+    return withNote(who.note, { embeds: [recapEmbed(await site.seasonRecap(who.id), publicUrl)] });
+  }));
+
+  dc.command('vs <players:text>', 'Head to head: one name (you against them) or two').action(run('vs', async (session, arg) => {
+    const names = String(arg || '').trim().split(/\s+/).filter(Boolean);
+    if (!names.length || names.length > 2) return oops('Send `/vs player` (you against them) or `/vs A B`.');
+    const [first, second] = names.length === 2
+      ? await Promise.all(names.map(resolveName))
+      : [await playerOf(session, ''), await resolveName(names[0])];
+    for (const r of [first, second]) if (r.message) return oops(r.message);
+    if (first.id === second.id) return oops('Pick two different players.');
+    const h = await site.headToHead(first.id, second.id);
+    return withNote([first.note, second.note].filter(Boolean).join(' '), { embeds: [headToHeadEmbed(h, publicUrl)] });
+  }));
+
+  // An @ of the bot with words that are not a command.
+  dc.middleware((session, next) => next(() => {
+    if (session.type !== 'message') return undefined;
+    reply(session, note('Hi! Use `/help` to see what I can do.')).catch(() => {});
+    return undefined;
+  }));
+
+  // ---- Ban / Pick buttons ----
+
+  ctx.on('interaction/button', async (session) => {
+    if (session.platform !== 'discord') return;
+    const click = parseButton(session.event?.button?.id);
+    if (!click) return;
+    const key = discordKey(session);
+    const privately = (text) => followUp(session, oops(text), { ephemeral: true }).catch(() => {});
+    try {
+      if (click.action === 'open') {
+        // From a ban notice: the board as a new message.
+        const v = await site.banpick(key, click.matchId);
+        await followUp(session, await board(v));
+        return;
+      }
+      const v = await site.banpick(key, click.matchId);
+      if (click.action === 'refresh') {
+        await reply(session, await board(v));
+        return;
+      }
+      const input = inputOf(click, v);
+      if (!input || click.rev !== v.rev) {
+        await reply(session, await board(v));
+        await privately(en('Ban/Pick 刚刚被别人更新了，已刷新为最新状态'));
+        return;
+      }
+      const after = await site.banpickAct(key, click.matchId, input);
+      await reply(session, await board(after));
+    } catch (err) {
+      if (err?.status === 409) {
+        const fresh = await site.banpick(key, click.matchId).catch(() => null);
+        if (fresh) await reply(session, await board(fresh)).catch(() => {});
+      }
+      logger.warn?.(`[discord] banpick ${click.action} failed: ${err?.message || err}`);
+      await privately(failed(err));
+    }
+  });
+
+  return { interactionOf };
+}

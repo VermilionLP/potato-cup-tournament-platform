@@ -134,6 +134,7 @@ export function queueRegistrationOpen(db, event, log = console) {
     kind: 'open',
     tournamentId: event.id,
     text: noticeText.open(event.name, dateOf(event.scheduled_time), event.player_capacity, event.checkin_enabled),
+    data: { event: event.name, scheduled_time: event.scheduled_time || null, capacity: event.player_capacity ?? null, checkin: Boolean(event.checkin_enabled) },
   }, log);
 }
 
@@ -161,7 +162,7 @@ export const MERGE_MAX = 8;
  * MERGE_MAX, the @s of all of them); the rest go one by one. Each batch
  * carries the row ids to mark sent. Pure.
  */
-export function noticeBatches(rows) {
+export function noticeBatches(rows, platform = 'qq') {
   const out = [];
   const open = new Map(); // "kind:tournament" -> batch still taking rows
   for (const r of rows) {
@@ -173,7 +174,7 @@ export function noticeBatches(rows) {
       for (const qq of r.mentions || []) if (!batch.mentions.includes(qq)) batch.mentions.push(qq);
       continue;
     }
-    const fresh = { kind: r.kind, tournament_id: r.tournament_id, rows: [r], mentions: [...(r.mentions || [])] };
+    const fresh = { kind: r.kind, tournament_id: r.tournament_id, match_id: r.match_id ?? null, rows: [r], mentions: [...(r.mentions || [])] };
     out.push(fresh);
     if (mergeable) open.set(key, fresh);
   }
@@ -185,7 +186,11 @@ export function noticeBatches(rows) {
     const ids = b.rows.map((r) => Number(r.id));
     // The final placings travel along: the bot draws them as a picture.
     const data = b.kind === 'final' && first.data ? { data: first.data } : {};
-    return { id: ids[0], ids, kind: b.kind, tournament_id: b.tournament_id, text, mentions: b.mentions, created_at: first.created_at, ...data };
+    // The Discord bot words each notice itself (in English) from these.
+    const items = platform === 'discord' ? { items: b.rows.map((r) => (r.data ? { ...r.data, match_id: r.match_id ?? null } : null)) } : {};
+    return {
+      id: ids[0], ids, kind: b.kind, tournament_id: b.tournament_id, match_id: b.match_id, text, mentions: b.mentions, created_at: first.created_at, ...data, ...items,
+    };
   });
 }
 
@@ -240,7 +245,7 @@ export async function pendingNotices(db, limit = 20, platform = 'qq') {
     )
   `);
   const { rows } = await db.query(`
-    SELECT id, kind, tournament_id, text, mentions, mention_players, data, created_at
+    SELECT id, kind, tournament_id, match_id, text, mentions, mention_players, data, created_at
     FROM axsuck.bot_notices
     WHERE ${sent} IS NULL AND created_at > NOW() - ($1::int * INTERVAL '1 millisecond')
     ORDER BY CASE kind ${Object.entries(NOTICE_PRIORITY).map(([k, v]) => `WHEN '${k}' THEN ${v}`).join(' ')} ELSE 3 END, id
@@ -252,5 +257,5 @@ export async function pendingNotices(db, limit = 20, platform = 'qq') {
     const bound = await discordIdsOf(db, list.flatMap((r) => r.mention_players || []));
     list = list.map((r) => ({ ...r, mentions: [...new Set((r.mention_players || []).flatMap((id) => bound.get(id) || []))] }));
   }
-  return noticeBatches(list.map(({ mention_players: _, ...r }) => r)).slice(0, limit);
+  return noticeBatches(list.map(({ mention_players: _, ...r }) => r), platform).slice(0, limit);
 }
