@@ -87,7 +87,7 @@ const RUN_STYLE = {
 };
 
 /** A line as wrapping words (Satori has no inline layout: each word is a box). */
-function textLine(line, style, now) {
+export function textLine(line, style, now) {
   const words = [];
   for (const r of runs(line, now)) {
     // A command chip or a time stays in one piece; other runs wrap at spaces.

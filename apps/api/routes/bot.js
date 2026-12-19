@@ -336,6 +336,12 @@ export default async function botRoutes(fastify) {
 
   // A match's Ban / Pick as the bot shows it: whose turn, the groups (with
   // who banned which), the drawn group and vehicle, what can be done now.
+  const vehicleOut = (v) => (v ? { name: v.name, unit: v.unit || null, br: v.br ?? null, nation: v.nation || null } : null);
+  // The drawn vehicle's pool entry (in the drawn group first), or just its name.
+  const drawnOf = (grouped, state) => {
+    const all = grouped.flatMap((g) => g.vehicles.map((v) => ({ ...v, group: g.group })));
+    return all.find((v) => v.name === state.vehicle && v.group === state.group) || all.find((v) => v.name === state.vehicle) || { name: state.vehicle };
+  };
   function banpickOut(m, record, grouped, me) {
     const state = record.state;
     const side = m.player1_id === me ? 'A' : m.player2_id === me ? 'B' : null;
@@ -357,8 +363,10 @@ export default async function botRoutes(fastify) {
       vehicle: state.vehicle,
       can_confirm: canConfirmDraw(state),
       rerolls: rerollsLeft(state),
-      groups: grouped.map((g) => ({ group: g.group, count: g.vehicles.length, banned_by: bannedBy(state, g.group), available: open.has(g.group) })),
+      // `preview`: a few of the group's vehicles (wiki unit id for the picture, BR) for the board card.
+      groups: grouped.map((g) => ({ group: g.group, count: g.vehicles.length, banned_by: bannedBy(state, g.group), available: open.has(g.group), preview: g.vehicles.slice(0, 3).map(vehicleOut) })),
       vehicles: state.group ? availableVehicles(state, grouped, state.group) : [],
+      drawn: state.vehicle ? vehicleOut(drawnOf(grouped, state)) : null,
     };
   }
   // The bound player's open match (match_id, or the only one with a Ban / Pick).

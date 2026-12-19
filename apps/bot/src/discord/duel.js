@@ -192,10 +192,13 @@ export function discordAvatar(bot, userId, fetcher = fetch) {
   });
 }
 
-/** The site's slot picture of a vehicle (wiki unit id), or null. */
-export function vehiclePicture(publicUrl, unit, fetcher = fetch) {
+/**
+ * The site's picture of a vehicle (wiki unit id): `slots` (the small
+ * in-game slot picture) or `images` (the wiki's large one), or null.
+ */
+export function vehiclePicture(publicUrl, unit, fetcher = fetch, kind = 'slots') {
   if (!/^[\w-]{1,80}$/.test(String(unit || ''))) return Promise.resolve(null);
-  return remember(`vehicle:${unit}`, () => dataUri(`${publicUrl}/api/vehicle-images/slots/${encodeURIComponent(unit)}.png`, fetcher));
+  return remember(`vehicle:${kind}:${unit}`, () => dataUri(`${publicUrl}/api/vehicle-images/${kind}/${encodeURIComponent(unit)}.png`, fetcher));
 }
 
 /**

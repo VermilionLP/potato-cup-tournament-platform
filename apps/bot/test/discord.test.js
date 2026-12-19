@@ -239,3 +239,24 @@ test('duel result notice: one picture per match, ordinary card when there is non
   assert.equal(await duelPayload({ ...notice, items: [{ match_id: 5 }] }, base, { site, render: async () => Buffer.from('x') }), null);
   assert.equal(await duelPayload({ ...notice, items: [{}] }, base, { site, render: async () => Buffer.from('x') }), null);
 });
+
+import { boardPicture, bpCard, statusLine } from '../src/discord/bpcard.js';
+
+test('Ban / Pick picture: status, tiles with pictures, the drawn vehicle large; buttons kept', async () => {
+  const v = view({ groups: view().groups.map((g) => ({ ...g, preview: [{ name: `${g.group} 1`, unit: `u-${g.group}`, br: 6.7 }] })) });
+  assert.equal(statusLine(v), '**Bravo** bans next · 1 ban left');
+  const tree = JSON.stringify(bpCard(v, { units: { 'u-Props': 'data:image/png;base64,AA==' } }));
+  for (const part of ['BAN PHASE', 'BANNING', 'BANNED · Alpha', '4 vehicles', 'data:image/png;base64,AA==']) assert.ok(tree.includes(part), part);
+  const drawn = view({ phase: 'drawVehicle', turn: null, group: 'Props', vehicle: 'Bf 109 F-4', drawn: { name: 'Bf 109 F-4', unit: 'bf', br: 6.7 } });
+  const big = JSON.stringify(bpCard(drawn, { big: 'data:image/png;base64,BB==' }));
+  for (const part of ['DRAWN VEHICLE', 'Bf 109 F-4', 'BR 6.7', 'data:image/png;base64,BB==']) assert.ok(big.includes(part), part);
+
+  const out = await boardPicture(v, { publicUrl: SITE, render: async () => Buffer.from('png'), pictures: async () => ({}) });
+  assert.deepEqual(out.files.map((f) => f.name), ['banpick.png']);
+  assert.equal(out.embeds.length, 0);
+  assert.match(JSON.stringify(out.components), /bp:7:2:ban:1/);
+  // No renderer, or a failed drawing: the embed board.
+  assert.equal((await boardPicture(v, { publicUrl: SITE, render: null })).embeds.length, 1);
+  const failed = await boardPicture(v, { publicUrl: SITE, render: async () => { throw new Error('x'); }, pictures: async () => ({}), logger: { warn() {} } });
+  assert.equal(failed.embeds.length, 1);
+});

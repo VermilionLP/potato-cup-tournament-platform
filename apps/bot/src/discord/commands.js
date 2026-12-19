@@ -10,8 +10,9 @@
 import { attemptLimiter } from '../commands.js';
 import { findPlayer, parseScore, pickEvent } from '../format.js';
 import { pingSite } from '../site.js';
-import { boardPayload, inputOf, parseButton } from './banpick.js';
+import { inputOf, parseButton } from './banpick.js';
 import { pictured } from './cards.js';
+import { boardPicture } from './bpcard.js';
 import { followUp, interactionOf, reply, usePictures } from './rest.js';
 import {
   COLORS, NOT_BOUND, answeredText, badgesEmbed, checkedInText, en, failed, headToHeadEmbed, helpEmbed, ladderEmbed, openEventsEmbed,
@@ -33,6 +34,8 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
   const dc = ctx.platform('discord');
   // Titled embeds go out as picture cards when the renderer runs (cards.js).
   usePictures(render ? (payload) => pictured(payload, render, { logger }) : null);
+  // The Ban / Pick board: a picture with vehicle previews (bpcard.js), the embed without a renderer.
+  const board = (v) => boardPicture(v, { publicUrl, render, logger });
   const mayBind = attemptLimiter();
 
   // Runs a command: its reply (a payload) goes out as the answer; errors become a red line.
@@ -151,7 +154,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
   // ---- Ban / Pick ----
 
   dc.command('banpick', 'Your match\'s Ban / Pick, with buttons').action(run('banpick', async (session) => (
-    boardPayload(await site.banpick(discordKey(session)), publicUrl)
+    board(await site.banpick(discordKey(session)))
   )));
 
   // ---- Rankings and players ----
@@ -216,26 +219,26 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
       if (click.action === 'open') {
         // From a ban notice: the board as a new message.
         const v = await site.banpick(key, click.matchId);
-        await followUp(session, boardPayload(v, publicUrl));
+        await followUp(session, await board(v));
         return;
       }
       const v = await site.banpick(key, click.matchId);
       if (click.action === 'refresh') {
-        await reply(session, boardPayload(v, publicUrl));
+        await reply(session, await board(v));
         return;
       }
       const input = inputOf(click, v);
       if (!input || click.rev !== v.rev) {
-        await reply(session, boardPayload(v, publicUrl));
+        await reply(session, await board(v));
         await privately(en('Ban/Pick 刚刚被别人更新了，已刷新为最新状态'));
         return;
       }
       const after = await site.banpickAct(key, click.matchId, input);
-      await reply(session, boardPayload(after, publicUrl));
+      await reply(session, await board(after));
     } catch (err) {
       if (err?.status === 409) {
         const fresh = await site.banpick(key, click.matchId).catch(() => null);
-        if (fresh) await reply(session, boardPayload(fresh, publicUrl)).catch(() => {});
+        if (fresh) await reply(session, await board(fresh)).catch(() => {});
       }
       logger.warn?.(`[discord] banpick ${click.action} failed: ${err?.message || err}`);
       await privately(failed(err));
