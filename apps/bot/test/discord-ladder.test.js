@@ -206,3 +206,11 @@ test('an answer the network in front of Discord refuses is posted in the channel
   await assert.rejects(reply(session, { embeds: [{ title: 'Help' }] }), /Bad Request/);
   useRestLog(null);
 });
+
+test('PATCH goes out upper case (fetch leaves a lower-case "patch" as it is)', async () => {
+  const { patch } = await import('../src/discord/rest.js');
+  const calls = [];
+  const http = async (url, config) => { calls.push([url, config.method, config.data]); return { data: { id: 'm' } }; };
+  assert.deepEqual(await patch(http, '/channels/1/messages/2', { content: 'x' }), { id: 'm' });
+  assert.deepEqual(calls, [['/channels/1/messages/2', 'PATCH', { content: 'x' }]]);
+});

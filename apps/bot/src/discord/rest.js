@@ -72,6 +72,17 @@ function tokenInfo(d) {
   return `token ${t.length} chars${/^[\w.-]*$/.test(t) ? '' : ', unusual characters'}, Node ${process.version}`;
 }
 
+/**
+ * PATCH through the bot's HTTP client. Its `http.patch()` hands fetch the
+ * method in lower case, and fetch only upper-cases GET / POST / PUT /
+ * DELETE / HEAD / OPTIONS: the request goes out as "patch", which the
+ * Cloudflare in front of Discord refuses with an HTML 400. So: "PATCH".
+ */
+export async function patch(http, url, data) {
+  if (typeof http !== 'function') return http.patch(url, data); // test doubles
+  return (await http(url, { method: 'PATCH', data })).data;
+}
+
 /** Multipart when the payload has files, JSON otherwise. */
 export function body(payload) {
   const { files, ...json } = payload;
@@ -104,9 +115,9 @@ export async function reply(session, payload) {
   if (d) {
     // Replacing a card: without new files the old picture goes (attachments: []).
     const out = await picture(payload);
-    const patch = (p) => session.bot.http.patch(`/webhooks/${d.application_id}/${d.token}/messages/@original`, body(p.files?.length ? p : { attachments: [], ...p }));
+    const edit = (p) => patch(session.bot.http, `/webhooks/${d.application_id}/${d.token}/messages/@original`, body(p.files?.length ? p : { attachments: [], ...p }));
     try {
-      return await withPlainFallback(patch, payload, out);
+      return await withPlainFallback(edit, payload, out);
     } catch (err) {
       if (!edgeRefusal(err) || !session.channelId) throw err;
       // The answer through the interaction was refused: post it as the bot
@@ -148,5 +159,5 @@ export async function followUp(session, payload, { ephemeral = false } = {}) {
 /** Replaces a message the bot posted (e.g. a challenge card that ran out): without new files the old picture goes. */
 export async function editMessage(bot, channelId, messageId, payload) {
   const out = await picture(payload);
-  return bot.http.patch(`/channels/${channelId}/messages/${messageId}`, body(out.files?.length ? out : { attachments: [], ...out }));
+  return patch(bot.http, `/channels/${channelId}/messages/${messageId}`, body(out.files?.length ? out : { attachments: [], ...out }));
 }
