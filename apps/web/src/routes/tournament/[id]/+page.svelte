@@ -81,9 +81,9 @@
   let isAdmin = $derived(!!userState.adminToken);
   const data = new EventData(() => tid, () => isAdmin);
   let tournament = $derived(data.tournament);
-  // A Discord ranked ladder period's event (event_kind 'ladder') is shown on the ladder page.
+  // A ranked ladder period's event (event_kind 'ladder', id ladder-<period id>) is shown on the 天梯赛 tab.
   $effect(() => {
-    if (tournament?.event_kind === "ladder") goto(`/ladder?mode=${tournament.game_mode || ""}&pool=${tournament.vehicle_pool || ""}`, { replaceState: true });
+    if (tournament?.event_kind === "ladder") goto(`/ranked?period=${encodeURIComponent(String(tournament.id).replace(/^ladder-/, ""))}`, { replaceState: true });
   });
   const load = () => data.load();
 

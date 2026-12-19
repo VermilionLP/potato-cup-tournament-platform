@@ -27,7 +27,8 @@ export function divisionText(p) {
 
 const vehicleText = (v) => (v?.name ? `**${v.name}**${v.br != null ? ` (BR ${Number(v.br).toFixed(1)})` : ''}` : 'not set');
 const standingText = (s) => (s ? `MMR **${s.mmr}**${s.tier ? ` · ${en(s.tier)}` : ''}` : 'Unrated in this division');
-const ladderUrl = (site, p) => `${site}/ladder${p?.game_mode ? `?mode=${p.game_mode}&pool=${encodeURIComponent(p.vehicle_pool || '')}` : ''}`;
+/** The site's 天梯赛 tab (the period's table and matches). */
+const ladderUrl = (site, p) => `${site}/ranked${p?.id ? `?period=${encodeURIComponent(p.id)}` : ''}`;
 
 /** The challenge card ({ embeds, components }) for a challenge view from the site. */
 export function challengeCard(c, site) {
@@ -160,7 +161,7 @@ export function seasonEmbed(s, site) {
     return {
       color: COLORS.neutral,
       title: 'Ranked ladder',
-      url: `${site}/ladder`,
+      url: `${site}/ranked`,
       description: next
         ? `No ladder period is running right now. Next: **${next.name}** from ${shortDate(next.starts_on)}.`
         : 'No ladder period is running right now. The admins announce the next one.',

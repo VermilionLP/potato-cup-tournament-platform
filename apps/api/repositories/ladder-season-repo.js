@@ -134,6 +134,17 @@ export function LadderSeasonRepo(db) {
       )).rows;
     },
 
+    /** Every match of a period's event (newest first, at most `limit`), for the 天梯赛 tab. */
+    async periodMatches(tournamentId, limit = 500) {
+      if (!tournamentId) return [];
+      return (await db.query(
+        `SELECT m.id, m.player1_id, m.player2_id, m.score1, m.score2, m.winner_id, m.status, m.vehicle, m.created_at, m.updated_at
+         FROM axsuck.matches m WHERE m.tournament_id = $1 AND m.player1_id IS NOT NULL AND m.player2_id IS NOT NULL
+         ORDER BY m.id DESC LIMIT $2`,
+        [tournamentId, limit],
+      )).rows;
+    },
+
     // --------------------------------------------------------- challenges
 
     /** Open challenges past their time become expired. */

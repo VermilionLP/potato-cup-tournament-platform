@@ -164,6 +164,9 @@ export const API = {
 
   // The Discord ranked ladder (天梯赛): the running period, today's vehicle, recent matches; admins also get every period.
   getLadderSeason: () => request('/ladder/season'),
+  // The 天梯赛 tab: every period, and one period's matches and table.
+  getLadderPeriods: () => request('/ladder/periods'),
+  getLadderPeriod: (id) => request(`/ladder/periods/${enc(id)}`),
   createLadderSeason: (body) => request('/ladder/seasons', { method: 'POST', body: JSON.stringify(body) }),
   updateLadderSeason: (id, body) => request(`/ladder/seasons/${enc(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteLadderSeason: (id) => request(`/ladder/seasons/${enc(id)}`, { method: 'DELETE' }),

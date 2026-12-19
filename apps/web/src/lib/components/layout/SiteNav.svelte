@@ -22,7 +22,7 @@
   const LINKS = [
     { href: "/", label: "赛事大厅", short: "赛事", icon: TrophyIcon, match: ["/tournament"] },
     { href: "/players", label: "选手", icon: UsersIcon, match: ["/player"] },
-    { href: "/ladder", label: "排行", icon: SwordsIcon, match: ["/points", "/top", "/hall", "/season"] },
+    { href: "/ladder", label: "排行", icon: SwordsIcon, match: ["/ranked", "/points", "/top", "/hall", "/season"] },
     { href: "/stats", label: "数据", icon: TrendingUpIcon, match: [] },
     { href: "/me", label: "我的", icon: UserRoundIcon, match: [], narrow: true },
     // 比赛地图 and 载具池模板 (MapsTabs): wide screens (lg up); elsewhere from events' tabs and the search.

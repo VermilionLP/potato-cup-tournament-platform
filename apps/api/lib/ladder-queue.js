@@ -262,3 +262,49 @@ export async function seasonView(db, { repo = LadderSeasonRepo(db), now = new Da
   }
   return out;
 }
+
+const decided = (m) => (m.status === 'completed' || m.status === 'walkover') && m.winner_id;
+
+/**
+ * A period's table from its matches: per player the decided matches, wins,
+ * losses and games (rounds) won / lost; most wins first, then win rate,
+ * then game difference.
+ */
+export function periodStandings(matches) {
+  const rows = new Map();
+  const row = (id) => {
+    if (!rows.has(id)) rows.set(id, { player_id: id, played: 0, wins: 0, losses: 0, games_won: 0, games_lost: 0 });
+    return rows.get(id);
+  };
+  for (const m of matches) {
+    if (!decided(m)) continue;
+    const sides = [[m.player1_id, Number(m.score1) || 0, Number(m.score2) || 0], [m.player2_id, Number(m.score2) || 0, Number(m.score1) || 0]];
+    for (const [id, own, other] of sides) {
+      if (!id) continue;
+      const r = row(id);
+      r.played += 1;
+      if (m.winner_id === id) r.wins += 1;
+      else r.losses += 1;
+      r.games_won += own;
+      r.games_lost += other;
+    }
+  }
+  const rate = (r) => (r.played ? r.wins / r.played : 0);
+  return [...rows.values()].sort((a, b) => b.wins - a.wins || rate(b) - rate(a) || (b.games_won - b.games_lost) - (a.games_won - a.games_lost) || a.player_id.localeCompare(b.player_id));
+}
+
+/** A period's public record for the 天梯赛 tab: the period, its matches (newest first) and its table. null when there is no such period. */
+export async function periodRecord(db, periodId, { repo = LadderSeasonRepo(db) } = {}) {
+  const period = await repo.period(periodId);
+  if (!period) return null;
+  const matches = await repo.periodMatches(period.tournament_id);
+  const { vehicles, mission_id, practice_mission_id, announced_on, ...shown } = period;
+  return { period: shown, matches, standings: periodStandings(matches) };
+}
+
+/** Every period, newest first, for the 天梯赛 tab's picker (no vehicles or maps). */
+export async function periodList(db, { repo = LadderSeasonRepo(db) } = {}) {
+  return (await repo.periods()).map((p) => ({
+    id: p.id, name: p.name, game_mode: p.game_mode, vehicle_pool: p.vehicle_pool, starts_on: p.starts_on, ends_on: p.ends_on,
+  }));
+}
