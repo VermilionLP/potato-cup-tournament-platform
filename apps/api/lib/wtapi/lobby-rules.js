@@ -107,7 +107,7 @@ export function createRequest({ event, p1, p2, mission, slotbar = null, spectato
 /** { uid: { player_id, team } } for the lobby's row: whom we invited where. */
 export function rosterOf(p1, p2, spectators = []) {
   const out = {};
-  for (const [uid, playerId] of spectators) if (uid) out[uid] = { player_id: playerId, team: 0, spectator: true };
+  for (const [uid, playerId, name] of spectators) if (uid) out[uid] = { player_id: playerId, team: 0, spectator: true, ...(name ? { name } : {}) };
   out[uidOf(p1)] = { player_id: p1.id, team: 1 };
   out[uidOf(p2)] = { player_id: p2.id, team: 2 };
   return out;
@@ -198,5 +198,36 @@ export function fromState(data) {
     members,
     session: data?.session || null,
     ...(status === 'closed' ? { closed: true } : {}),
+  };
+}
+
+// ------------------------------------------------------------ preset
+
+/** Spectators an event's lobby preset can hold. */
+export const PRESET_SPECTATORS_MAX = 10;
+const CUSTOM_MAX = 500;
+
+/**
+ * An event's lobby defaults (tournaments.lobby_preset), cleaned: { mission_id,
+ * mission_custom, spectate, give_vehicle, spectators: [{ uid, name, player_id }] }.
+ * Spectators must already be resolved to UIDs (unknown entries are dropped).
+ */
+export function cleanPreset(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  const seen = new Set();
+  const spectators = [];
+  for (const s of Array.isArray(p.spectators) ? p.spectators : []) {
+    const uid = String(s?.uid ?? '').trim();
+    if (!/^[0-9]{1,20}$/.test(uid) || seen.has(uid)) continue;
+    seen.add(uid);
+    spectators.push({ uid, name: s.name ? String(s.name).slice(0, 64) : null, player_id: s.player_id ? String(s.player_id) : null });
+    if (spectators.length >= PRESET_SPECTATORS_MAX) break;
+  }
+  return {
+    mission_id: p.mission_id ? String(p.mission_id) : null,
+    mission_custom: String(p.mission_custom ?? '').trim().slice(0, CUSTOM_MAX),
+    spectate: Boolean(p.spectate),
+    give_vehicle: p.give_vehicle !== false,
+    spectators,
   };
 }

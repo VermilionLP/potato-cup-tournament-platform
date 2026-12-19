@@ -276,6 +276,7 @@ export const API = {
   setWtAccount: (playerId, body) => request(`/players/${enc(playerId)}/wt-account`, { method: 'PUT', body: JSON.stringify(body) }),
   removeWtAccount: (playerId) => request(`/players/${enc(playerId)}/wt-account`, { method: 'DELETE' }),
   getLobbies: (tournamentId) => request(`/tournaments/${enc(tournamentId)}/lobbies`),
+  setLobbyPreset: (tournamentId, body) => request(`/tournaments/${enc(tournamentId)}/lobby-preset`, { method: 'PUT', body: JSON.stringify(body) }),
   openLobby: (tournamentId, matchId, body) =>
     request(`/tournaments/${enc(tournamentId)}/matches/${enc(matchId)}/lobby`, { method: 'POST', body: JSON.stringify(body) }),
   lobbyAction: (tournamentId, lobbyId, action, body = {}) =>

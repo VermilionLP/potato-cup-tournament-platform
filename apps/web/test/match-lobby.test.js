@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { battleLength, lobbiesByMatch, lobbyBattles, lobbyOpen, lobbySides, lobbySpectators, missionChoice } from "../src/lib/event/match-lobby.js";
+import { battleLength, lobbiesByMatch, lobbyBattles, lobbyOpen, lobbySides, lobbySpectators, missionChoice, presetBody, presetPick } from "../src/lib/event/match-lobby.js";
 
 test("each match's newest lobby, open or not", () => {
   const byMatch = lobbiesByMatch([{ id: 3, match_id: 1, status: "waiting" }, { id: 2, match_id: 1, status: "closed" }, { id: 1, match_id: 2, status: "failed" }]);
@@ -52,4 +52,16 @@ test("battles: who won by UID, waiting for the replay, spectators", () => {
   assert.equal(lobbyBattles({ results: [{ session_id: "3", result: { winner_team: 0, draw: true, players: [] } }] }, {})[0].draw, true);
   const [caster] = lobbySpectators(lobby);
   assert.deepEqual([caster.uid, caster.name, Boolean(caster.member)], ["55", "Caster", true]);
+});
+
+test("lobby defaults: the saved map comes back, a removed one falls back to the first map", () => {
+  const missions = [{ id: "joust" }, { id: "duel" }];
+  assert.deepEqual(presetPick({ mission_id: "duel" }, missions), { pick: "duel", custom: "" });
+  assert.deepEqual(presetPick({ mission_id: "gone" }, missions), { pick: "joust", custom: "" });
+  assert.deepEqual(presetPick({ mission_custom: "http://x/m.blk" }, missions), { pick: "custom", custom: "http://x/m.blk" });
+  assert.deepEqual(presetPick(null, []), { pick: "custom", custom: "" });
+  assert.deepEqual(presetBody({ pick: "custom", custom: " m ", spectate: 1, giveVehicle: false, spectators: [{ uid: 55, name: "Caster", player_id: "C" }, { nick: "Ref" }] }), {
+    mission_id: null, mission_custom: "m", spectate: true, give_vehicle: false, spectators: [{ uid: "55", name: "Caster" }, { nick: "Ref" }],
+  });
+  assert.equal(presetBody({ pick: "joust", custom: "", spectate: false, giveVehicle: true }).mission_id, "joust");
 });

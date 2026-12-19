@@ -82,6 +82,7 @@ test('lobby rules: who can get a lobby and the create command', () => {
   assert.equal(commandJson(req.spectators), '[33]');
   assert.equal([...lobbyName({ name: 'x'.repeat(100) })].length, 40);
   assert.deepEqual(rosterOf(p1, p2, [['33', 'Admin']]), { 33: { player_id: 'Admin', team: 0, spectator: true }, 11: { player_id: 'A', team: 1 }, 22: { player_id: 'B', team: 2 } });
+  assert.equal(rosterOf(p1, p2, [['33', null, 'Caster']])['33'].name, 'Caster');
 });
 
 test('lobby events update members, status and the battle', () => {
@@ -160,6 +161,9 @@ function memoryRepo() {
     async saveCode(id, c) { codes[id] = { ...c, code_hash: c.codeHash, attempts: 0, created_at: new Date() }; },
     async code(id) { return codes[id] || null; },
     async codeAttempt(id) { codes[id].attempts += 1; },
+    presets: { t1: {} },
+    async preset(tid) { return this.presets[tid] ?? null; },
+    async setPreset(tid, p) { this.presets[tid] = p; return p; },
     async lobbiesOf() { return lobbies; },
     async unboundPlayers() { return Object.values(players).filter((p) => !p.wt_uid).map((p) => p.id); },
     async lobby(id) { return lobbies.find((l) => l.id === id) || null; },
@@ -252,6 +256,21 @@ test('routes: binding by code and opening a lobby', async () => {
   assert.equal(repo.players.C.wt_uid, '77');
   assert.equal(hashCode('C', ' 1 '), hashCode('C', '1'));
 
+  // The console's lobby defaults: admins only; a nick is looked up once.
+  const presetUrl = '/tournaments/t1/lobby-preset';
+  const preset = { mission_id: 'joust', give_vehicle: false, spectators: [{ nick: 'Ace' }, { uid: '55', name: 'Caster' }, { uid: '55' }] };
+  assert.equal((await inject({ method: 'PUT', url: presetUrl, headers: me, body: preset })).statusCode, 401);
+  assert.equal((await inject({ method: 'PUT', url: '/tournaments/nope/lobby-preset', headers: ADMIN, body: preset })).statusCode, 404);
+  assert.equal((await inject({ method: 'PUT', url: presetUrl, headers: ADMIN, body: { spectators: [{ uid: 'x' }] } })).statusCode, 400);
+  const saved = await inject({ method: 'PUT', url: presetUrl, headers: ADMIN, body: preset });
+  assert.equal(saved.statusCode, 200, saved.error?.message);
+  assert.deepEqual(saved.payload.data, {
+    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false,
+    spectators: [{ uid: '11', name: 'Ace', player_id: 'A' }, { uid: '55', name: 'Caster', player_id: null }],
+  });
+  const listed = await inject({ method: 'GET', url: '/tournaments/t1/lobbies' });
+  assert.equal(listed.payload.meta.preset.mission_id, 'joust');
+
   // Opening a lobby: admins only, with a map.
   const url = '/tournaments/t1/matches/3/lobby';
   assert.equal((await inject({ method: 'POST', url, headers: me, body: { mission_id: 'joust' } })).statusCode, 401);
@@ -262,6 +281,9 @@ test('routes: binding by code and opening a lobby', async () => {
   const create = socket.sent.find((s) => s.action === 'create');
   assert.equal(create.data.session_settings.mission_url, 'http://site.test/api/missions/joust.blk');
   assert.equal(create.data.session_settings.difficulty, 'realistic');
+  // The preset's spectators watch (Ace plays this match, so not as a spectator).
+  assert.deepEqual(create.data.spectators.map((u) => u.digits), ['55']);
+  assert.deepEqual(repo.lobbies[0].roster['55'], { player_id: null, team: 0, spectator: true, name: 'Caster' });
   // One open lobby per match.
   assert.equal((await inject({ method: 'POST', url, headers: ADMIN, body: { mission_id: 'joust' } })).statusCode, 409);
   const started = await inject({ method: 'POST', url: '/tournaments/t1/lobbies/1/start', headers: ADMIN });

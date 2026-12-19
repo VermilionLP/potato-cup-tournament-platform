@@ -9,6 +9,8 @@
 //   DELETE /players/:id/wt-account                    self / admin: unbind
 //   GET    /tournaments/:id/lobbies                   the event's lobbies (newest first), meta: bot status, players without an account
 //   POST   /tournaments/:id/matches/:matchId/lobby    admins: open one {mission_id | mission_url | mission_name, spectate, vehicle: false to skip the drawn vehicle}
+//   PUT    /tournaments/:id/lobby-preset              admins: the console's lobby defaults {mission_id, mission_custom, spectate, give_vehicle,
+//                                                      spectators: [{uid, name} | {nick}]}; the spectators are invited to every lobby opened
 //   POST   /tournaments/:id/lobbies/:lobbyId/:action  admins: invite | start | close | refresh | chat {text} | vehicle (the Ban / Pick result now)
 //                                                      | spectator {nick | uid | me: true} (invite someone to watch)
 //                                                      | settings (the lobby's settings as WTApi holds them: meta.settings)
@@ -20,7 +22,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { getRequesterId, requireAdmin, requireSelfOrAdmin } from '../lib/admin.js';
 import { cleanNick, createWtApi, exactAccount, WtApiError } from '../lib/wtapi/http.js';
 import { createLobbyBot } from '../lib/wtapi/lobby-bot.js';
-import { createRequest, isOpen, lobbyName, lobbyProblem, missionOf, rosterOf, uidOf } from '../lib/wtapi/lobby-rules.js';
+import { cleanPreset, createRequest, isOpen, PRESET_SPECTATORS_MAX, lobbyName, lobbyProblem, missionOf, rosterOf, uidOf } from '../lib/wtapi/lobby-rules.js';
 import { noticeText, queueBotNotice } from '../lib/bot-notices.js';
 import { drawnVehicle, slotbarFor } from '../lib/wtapi/match-vehicle.js';
 import { WtApiRepo } from '../repositories/wtapi-repo.js';
@@ -159,8 +161,31 @@ export default async function wtapiRoutes(fastify, opts = {}) {
   // ----------------------------------------------------------- lobbies
 
   fastify.get('/tournaments/:id/lobbies', async (req) => {
-    const [lobbies, unbound] = await Promise.all([repo.lobbiesOf(req.params.id), repo.unboundPlayers(req.params.id)]);
-    return { data: lobbies, meta: { bot: bot.status(), unbound } };
+    const [lobbies, unbound, preset] = await Promise.all([repo.lobbiesOf(req.params.id), repo.unboundPlayers(req.params.id), repo.preset(req.params.id)]);
+    return { data: lobbies, meta: { bot: bot.status(), unbound, preset: cleanPreset(preset) } };
+  });
+
+  fastify.put('/tournaments/:id/lobby-preset', async (req) => {
+    requireAdmin(fastify, req);
+    const old = await repo.preset(req.params.id);
+    if (old === null) throw fastify.httpErrors.notFound('Tournament not found');
+    const body = req.body || {};
+    const list = Array.isArray(body.spectators) ? body.spectators : [];
+    if (list.length > PRESET_SPECTATORS_MAX) throw fastify.httpErrors.badRequest(`预设观战者最多 ${PRESET_SPECTATORS_MAX} 人`);
+    // Entries already saved keep their UID; a new one by nick is looked up once (WTApi search).
+    const spectators = [];
+    for (const s of list) {
+      const uid = String(s?.uid ?? '').trim();
+      if (uid) {
+        if (!/^[0-9]{1,20}$/.test(uid)) throw fastify.httpErrors.badRequest('UID 应为数字');
+        const known = (old.spectators || []).find((x) => String(x.uid) === uid);
+        spectators.push({ uid, name: s.name || known?.name || null, player_id: known?.player_id || (await repo.playerByUid(uid)) });
+      } else {
+        const account = await accountOfNick(s?.nick);
+        spectators.push({ uid: String(account.uid), name: account.nick || null, player_id: await repo.playerByUid(account.uid) });
+      }
+    }
+    return { data: cleanPreset(await repo.setPreset(req.params.id, cleanPreset({ ...body, spectators }))) };
   });
 
   fastify.post('/tournaments/:id/matches/:matchId/lobby', async (req) => {
@@ -185,7 +210,11 @@ export default async function wtapiRoutes(fastify, opts = {}) {
     const me = getRequesterId(req);
     if (body.spectate && me) {
       const mine = await repo.account(me);
-      if (uidOf(mine)) spectators.push([uidOf(mine), mine.id]);
+      if (uidOf(mine)) spectators.push([uidOf(mine), mine.id, mine.wt_nick || null]);
+    }
+    // The event's preset spectators (commentators, referees) watch every lobby.
+    for (const s of cleanPreset(await repo.preset(req.params.id)).spectators) {
+      if (s.uid !== String(uidOf(p1)) && s.uid !== String(uidOf(p2)) && !spectators.some(([uid]) => String(uid) === s.uid)) spectators.push([s.uid, s.player_id, s.name]);
     }
     // The vehicle the match's Ban / Pick drew, for both players (unless vehicle: false).
     const vehicle = body.vehicle === false ? null : drawnVehicle(match, await matches.banpickSetup(match.tournament_id));

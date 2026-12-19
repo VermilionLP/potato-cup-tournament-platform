@@ -45,6 +45,29 @@ export function missionChoice(choice, custom) {
   return /^https?:\/\//i.test(text) ? { mission_url: text } : { mission_name: text };
 }
 
+/**
+ * The map the console starts with from the event's saved lobby defaults
+ * (meta.preset of GET /tournaments/:id/lobbies): { pick, custom }. A saved
+ * map that is no longer the event's falls back to its first map.
+ */
+export function presetPick(preset, missions = []) {
+  const custom = String(preset?.mission_custom || "");
+  if (preset?.mission_id && missions.some((m) => m.id === preset.mission_id)) return { pick: preset.mission_id, custom };
+  if (custom && !preset?.mission_id) return { pick: "custom", custom };
+  return { pick: missions[0]?.id || "custom", custom };
+}
+
+/** The body of PUT /tournaments/:id/lobby-preset from the console's choices. */
+export function presetBody({ pick, custom, spectate, giveVehicle, spectators = [] }) {
+  return {
+    mission_id: pick && pick !== "custom" ? pick : null,
+    mission_custom: String(custom || "").trim(),
+    spectate: Boolean(spectate),
+    give_vehicle: giveVehicle !== false,
+    spectators: spectators.map((s) => (s.uid ? { uid: String(s.uid), name: s.name || null } : { nick: s.nick })),
+  };
+}
+
 /** The people invited to watch: [{ uid, playerId, name, member, invite }]. */
 export function lobbySpectators(lobby) {
   const members = lobby?.members || [];

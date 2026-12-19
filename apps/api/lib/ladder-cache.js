@@ -119,6 +119,7 @@ export const CACHE_NEUTRAL_ROUTES = new Set([
   'PUT /players/:id/wt-account',
   'DELETE /players/:id/wt-account',
   'POST /tournaments/:id/matches/:matchId/lobby',
+  'PUT /tournaments/:id/lobby-preset',
   'POST /tournaments/:id/lobbies/:lobbyId/:action',
   // 「管理小组」 hand-placed groups: groups and unplayed matches only.
   'PUT /tournaments/:id/groups',
