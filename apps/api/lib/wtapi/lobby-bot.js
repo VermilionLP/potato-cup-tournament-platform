@@ -96,18 +96,27 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
      * from rosterOf. Returns the row (status failed with the error when
      * WTApi refused).
      */
-    async create({ tournamentId, matchId, missionId = null, request, roster, createdBy = null }) {
+    async create({ tournamentId, matchId, missionId = null, vehicle = null, request, roster, createdBy = null }) {
       const sock = requireSocket();
-      let row = await repo.insertLobby({ tournamentId, matchId, missionId, roster, createdBy });
+      let row = await repo.insertLobby({ tournamentId, matchId, missionId, vehicle, roster, createdBy });
       emit(tournamentId, matchId);
+      let data;
       try {
-        const data = await sock.send('create', { data: request });
-        const invites = Array.isArray(data?.invites) ? data.invites.map((x) => ({ uid: String(x.uid ?? ''), ok: x.ok !== false && !x.error, error: x.error || null })) : [];
-        row = await write(row, { lobby_id: String(data?.lobby_id ?? ''), status: 'waiting', invites });
+        data = await sock.send('create', { data: request });
       } catch (err) {
-        row = await write(row, { status: 'failed', error: String(err.message).slice(0, 300), closed: true });
+        return write(row, { status: 'failed', error: String(err.message).slice(0, 300), closed: true });
       }
-      return row;
+      const lobbyId = String(data?.lobby_id ?? '');
+      const invites = Array.isArray(data?.invites) ? data.invites.map((x) => ({ uid: String(x.uid ?? ''), ok: x.ok !== false && !x.error, error: x.error || null })) : [];
+      try {
+        return await write(row, { lobby_id: lobbyId, status: 'waiting', invites });
+      } catch (err) {
+        // Not kept here: don't leave the lobby open in the game.
+        log.error?.({ err, lobby: lobbyId }, 'saving a new lobby failed');
+        sock.send('close', { lobbyId }).catch(() => {});
+        await write(row, { status: 'failed', error: '房间开好了但没能保存，已关闭，请重新开房', closed: true }).catch(() => {});
+        throw err;
+      }
     },
 
     /** Invites everyone of the lobby's roster again (someone missed it). */
@@ -124,6 +133,12 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
         }
       }
       return write(row, { invites });
+    },
+
+    /** Gives both players another vehicle (between battles): `slotbar` from match-vehicle.js. */
+    async setVehicle(row, vehicle, slotbar) {
+      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: { slotbar } } });
+      return write(row, { vehicle, error: null });
     },
 
     async start(row) {

@@ -8,8 +8,8 @@
 //   PUT    /players/:id/wt-account {nick | uid}       admins: bind without a code
 //   DELETE /players/:id/wt-account                    self / admin: unbind
 //   GET    /tournaments/:id/lobbies                   the event's lobbies (newest first), meta: bot status, players without an account
-//   POST   /tournaments/:id/matches/:matchId/lobby    admins: open one {mission_id | mission_url | mission_name, spectate}
-//   POST   /tournaments/:id/lobbies/:lobbyId/:action  admins: invite | start | close | refresh | chat {text}
+//   POST   /tournaments/:id/matches/:matchId/lobby    admins: open one {mission_id | mission_url | mission_name, spectate, vehicle: false to skip the drawn vehicle}
+//   POST   /tournaments/:id/lobbies/:lobbyId/:action  admins: invite | start | close | refresh | chat {text} | vehicle (the Ban / Pick result now)
 //
 // The code is kept hashed for CODE_TTL_MS, MAX_ATTEMPTS tries; a new code
 // for the same player at most every CODE_COOLDOWN_MS.
@@ -19,6 +19,7 @@ import { getRequesterId, requireAdmin, requireSelfOrAdmin } from '../lib/admin.j
 import { cleanNick, createWtApi, exactAccount, WtApiError } from '../lib/wtapi/http.js';
 import { createLobbyBot } from '../lib/wtapi/lobby-bot.js';
 import { createRequest, isOpen, lobbyProblem, missionOf, rosterOf, uidOf } from '../lib/wtapi/lobby-rules.js';
+import { drawnVehicle, slotbarFor } from '../lib/wtapi/match-vehicle.js';
 import { WtApiRepo } from '../repositories/wtapi-repo.js';
 import { MatchRepo } from '../repositories/match-repo.js';
 import { MissionRepo } from '../repositories/mission-repo.js';
@@ -183,9 +184,12 @@ export default async function wtapiRoutes(fastify, opts = {}) {
       const mine = await repo.account(me);
       if (uidOf(mine)) spectators.push([uidOf(mine), mine.id]);
     }
-    const request = createRequest({ event, p1, p2, mission, spectators: spectators.map(([uid]) => uid) });
+    // The vehicle the match's Ban / Pick drew, for both players (unless vehicle: false).
+    const vehicle = body.vehicle === false ? null : drawnVehicle(match, await matches.banpickSetup(match.tournament_id));
+    const slotbar = vehicle ? slotbarFor(vehicle) : null;
+    const request = createRequest({ event, p1, p2, mission, slotbar, spectators: spectators.map(([uid]) => uid) });
     const row = await bot.create({
-      tournamentId: match.tournament_id, matchId: match.id, missionId, request,
+      tournamentId: match.tournament_id, matchId: match.id, missionId, vehicle: slotbar ? vehicle : null, request,
       roster: rosterOf(p1, p2, spectators), createdBy: me || null,
     });
     if (row.status === 'failed') throw Object.assign(fastify.httpErrors.badGateway(`开房失败：${row.error}`), { code: 'LOBBY_FAILED' });
@@ -197,9 +201,18 @@ export default async function wtapiRoutes(fastify, opts = {}) {
     const row = await repo.lobby(parseInt(req.params.lobbyId));
     if (!row || row.tournament_id !== req.params.id) throw fastify.httpErrors.notFound('没有这个房间');
     const action = req.params.action;
-    if (!['invite', 'start', 'close', 'refresh', 'chat'].includes(action)) throw fastify.httpErrors.notFound();
+    if (!['invite', 'start', 'close', 'refresh', 'chat', 'vehicle'].includes(action)) throw fastify.httpErrors.notFound();
     if (action !== 'close' && !isOpen(row)) throw fastify.httpErrors.conflict('这个房间已经关闭了');
     try {
+      if (action === 'vehicle') {
+        // The match's Ban / Pick result now (confirmed or redrawn after the lobby opened).
+        const match = await matches.getById(row.match_id);
+        const vehicle = drawnVehicle(match, await matches.banpickSetup(row.tournament_id));
+        const slotbar = vehicle && slotbarFor(vehicle);
+        if (!slotbar) throw fastify.httpErrors.conflict('这场比赛的 Ban / Pick 还没有确认载具，或载具池里找不到它的游戏 ID 和国家');
+        if (row.status !== 'waiting') throw fastify.httpErrors.conflict('只能在等待进房时换载具，等这一局打完再换');
+        return { data: await bot.setVehicle(row, vehicle, slotbar) };
+      }
       if (action === 'chat') {
         const text = String(req.body?.text ?? '').replace(/\s+/g, ' ').trim();
         if (!text || Buffer.byteLength(text) > CHAT_MAX_BYTES) throw fastify.httpErrors.badRequest('消息不能为空，最多约 120 个汉字');

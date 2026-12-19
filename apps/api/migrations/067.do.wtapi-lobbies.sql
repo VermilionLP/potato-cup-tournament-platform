@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS axsuck.match_lobbies (
   roster JSONB NOT NULL DEFAULT '{}',
   members JSONB NOT NULL DEFAULT '[]',
   invites JSONB NOT NULL DEFAULT '[]',
+  -- the vehicle given to both players (the match's Ban / Pick): { name, unit, nation }
+  vehicle JSONB,
   -- the latest battle: { session_id, started_at, ended_at, end_reason }
   session JSONB,
   error TEXT,

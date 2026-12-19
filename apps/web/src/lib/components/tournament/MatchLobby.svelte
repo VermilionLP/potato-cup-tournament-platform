@@ -7,6 +7,7 @@
   import { API } from "#lib/api.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { LOBBY_STATUS, lobbyOpen, lobbySides } from "#lib/event/match-lobby.js";
+  import { banPickView } from "#lib/event/my-match.js";
 
   let { tid, match, lobby = null, mission = null, spectate = false, connected = false, unbound = [], playerName, onchanged } = $props();
 
@@ -14,6 +15,9 @@
   let chat = $state("");
   let open = $derived(lobbyOpen(lobby));
   let sides = $derived(lobby ? lobbySides(lobby, match) : []);
+  // The Ban / Pick's drawn vehicle: the lobby gives it to both players.
+  let bp = $derived(banPickView(match));
+  let drawn = $derived(bp.done ? bp.vehicle : null);
   let missing = $derived([match.player1_id, match.player2_id].filter((id) => unbound.includes(id)));
 
   async function run(fn, done) {
@@ -54,6 +58,11 @@
           上一个房间：{LOBBY_STATUS[lobby.status] || lobby.status}{lobby.error ? `（${lobby.error}）` : ""}
         </span>
       {/if}
+      {#if drawn}
+        <span class="text-muted-foreground">载具：<span class="font-semibold text-foreground">{drawn}</span>（BP 结果，双方同车、满改、王牌乘员）</span>
+      {:else if bp.started}
+        <span class="text-muted-foreground">BP 还没确认，现在开房就用地图自己的载具设置</span>
+      {/if}
       {#if missing.length}
         <span class="text-muted-foreground">{missing.map((id) => playerName(id)).join("、")} 还没绑定游戏账号，开不了房</span>
       {:else}
@@ -90,6 +99,15 @@
           </div>
         {/each}
       </div>
+      {#if lobby.vehicle?.name}
+        <div class="text-muted-foreground">载具：<span class="font-semibold text-foreground">{lobby.vehicle.name}</span>（双方同车、满改、王牌乘员）</div>
+      {/if}
+      {#if drawn && drawn !== lobby.vehicle?.name && lobby.status === "waiting"}
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-muted-foreground">BP 抽到的是 {drawn}</span>
+          <Button size="sm" variant="outline" class="h-7 text-xs" disabled={busy} onclick={() => act("vehicle", `已换成 ${drawn}`)}>换成这辆</Button>
+        </div>
+      {/if}
       {#if lobby.session?.started_at && !lobby.session?.ended_at}
         <div class="text-muted-foreground">对局进行中，打完后请照常填报比分。</div>
       {:else if lobby.session?.ended_at}

@@ -258,3 +258,26 @@ test('routes: binding by code and opening a lobby', async () => {
   assert.equal(started.statusCode, 200);
   assert.equal((await inject({ method: 'POST', url: '/tournaments/t1/lobbies/1/chat', headers: ADMIN, body: { text: ' ' } })).statusCode, 400);
 });
+
+test('the drawn vehicle goes to both players through the slotbar', async () => {
+  const { countryOf, drawnVehicle, slotbarFor } = await import('../lib/wtapi/match-vehicle.js');
+  assert.equal(countryOf('Germany'), 'country_germany');
+  assert.equal(countryOf('Great Britain'), 'country_britain');
+  assert.equal(countryOf('Atlantis'), null);
+  const setup = {
+    event: { vehicle_pool: 'prop', game_mode: 'rb', vehicle_template: 'p1' },
+    templates: [{ id: 'p1', event_type: 'prop', vehicles: [
+      { name: 'Bf 109 F-4', group: 'Bf 109', nation: 'Germany', wiki: 'bf-109f-4' },
+      { name: 'Spitfire', group: 'Spit', nation: 'Britain' },
+    ] }],
+  };
+  const done = (vehicle) => ({ banpick: { state: { phase: 'done', group: 'Bf 109', vehicle } } });
+  const v = drawnVehicle(done('Bf 109 F-4'), setup, { names: {} });
+  assert.deepEqual(v, { name: 'Bf 109 F-4', unit: 'bf-109f-4', nation: 'Germany' });
+  assert.deepEqual(slotbarFor(v), { country_germany: [{ unit: 'bf-109f-4', crew: 100, qualification: 2, all_mods: true, all_weapons: true }] });
+  assert.equal(drawnVehicle({ banpick: { state: { phase: 'drawVehicle', vehicle: 'Bf 109 F-4' } } }, setup), null);
+  assert.equal(drawnVehicle(done('Spitfire'), setup, { names: {} }), null); // no unit id
+  assert.equal(drawnVehicle({}, setup), null);
+  const req = createRequest({ event: {}, p1: { wt_uid: '1' }, p2: { wt_uid: '2' }, mission: { mission_name: 'm' }, slotbar: slotbarFor(v) });
+  assert.equal(req.session_settings.slotbar.country_germany[0].unit, 'bf-109f-4');
+});

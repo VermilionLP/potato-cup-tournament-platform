@@ -53,8 +53,8 @@ export function missionOf({ missionId = null, missionUrl = null, missionName = n
   return null;
 }
 
-/** The create command's data: player 1 in team A, player 2 in team B. */
-export function createRequest({ event, p1, p2, mission, spectators = [] }) {
+/** The create command's data: player 1 in team A, player 2 in team B; `slotbar` gives both the drawn vehicle. */
+export function createRequest({ event, p1, p2, mission, slotbar = null, spectators = [] }) {
   const difficulty = DIFFICULTY[event?.game_mode] || 'realistic';
   return {
     lobby_settings: {
@@ -62,7 +62,7 @@ export function createRequest({ event, p1, p2, mission, spectators = [] }) {
       empty_timeout_seconds: EMPTY_TIMEOUT_S,
       readiness_timeout_seconds: READINESS_TIMEOUT_S,
     },
-    session_settings: { ...mission, difficulty },
+    session_settings: { ...mission, difficulty, ...(slotbar ? { slotbar } : {}) },
     team_a: [new Uid(uidOf(p1))],
     team_b: [new Uid(uidOf(p2))],
     spectators: spectators.filter((uid) => uid && uid !== uidOf(p1) && uid !== uidOf(p2)).map((uid) => new Uid(uid)),

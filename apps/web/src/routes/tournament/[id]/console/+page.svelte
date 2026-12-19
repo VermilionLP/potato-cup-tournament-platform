@@ -260,7 +260,7 @@
           </label>
         </div>
         <p class="text-small text-muted-foreground">
-          在「可以开打」和「直播中」的比赛下点「游戏里开房」：机器人用这张地图开房，把两位选手分别邀请到 A、B 队。对局打完后照常填报比分。
+          在「可以开打」和「直播中」的比赛下点「游戏里开房」：机器人用这张地图开房，把两位选手分别邀请到 A、B 队；Ban / Pick 确认了载具的，双方都拿到这辆（满改、王牌乘员）。对局打完后照常填报比分。
         </p>
         {#if lobbyMeta.unbound?.length}
           <p class="text-small text-amber-600 dark:text-amber-400">
