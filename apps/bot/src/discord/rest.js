@@ -13,11 +13,26 @@ const EPHEMERAL = 1 << 6;
  * ("Bad Request: Invalid Form Body {components…}"), not only the status.
  */
 export function errorText(err) {
-  const d = err?.response?.data;
   const msg = err?.message || String(err);
-  if (!d || typeof d !== 'object') return msg;
-  const why = [d.message, d.code ? `(code ${d.code})` : null, d.errors ? JSON.stringify(d.errors).slice(0, 400) : null].filter(Boolean).join(' ');
-  return why ? `${msg}: ${why}` : msg;
+  const res = err?.response;
+  if (!res) return msg;
+  const d = res.data;
+  let why = '';
+  if (d && typeof d === 'object' && !(d instanceof ArrayBuffer)) {
+    why = [d.message, d.code ? `(code ${d.code})` : null, d.errors ? JSON.stringify(d.errors).slice(0, 400) : null].filter(Boolean).join(' ') || JSON.stringify(d).slice(0, 300);
+  } else if (typeof d === 'string') {
+    why = d.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+  } else if (d instanceof ArrayBuffer) {
+    why = Buffer.from(d).toString('utf8').slice(0, 300);
+  }
+  let where = '';
+  try {
+    const u = new URL(res.url);
+    where = ` [${res.status} ${u.pathname.replace(/\/webhooks\/(\d+)\/[^/]+/, '/webhooks/$1/…')}]`;
+  } catch {
+    where = res.status ? ` [${res.status}]` : '';
+  }
+  return `${msg}${where}${why ? `: ${why}` : ' (no reason given)'}`;
 }
 
 // Turns a payload into a picture card before it goes out (cards.js
@@ -25,6 +40,27 @@ export function errorText(err) {
 let picture = async (payload) => payload;
 export function usePictures(fn) {
   picture = fn || (async (payload) => payload);
+}
+// Where a picture Discord refused is reported (the log channel; set by registerDiscord).
+let warn = () => {};
+export function useRestLog(fn) {
+  warn = fn || (() => {});
+}
+
+/**
+ * Sends `out` (the payload drawn as a picture); when Discord refuses the
+ * picture message (400), the plain payload (embeds, no files) goes instead
+ * and the reason is logged, so a reply never goes missing over a picture.
+ */
+async function withPlainFallback(send, payload, out, plainExtra = {}) {
+  try {
+    return await send(out);
+  } catch (err) {
+    if (out === payload || !out?.files?.length || err?.response?.status !== 400) throw err;
+    warn(`[discord] the picture message was refused, sent without the picture: ${errorText(err)}`);
+    const { files, ...plain } = payload;
+    return send({ ...plainExtra, ...plain });
+  }
 }
 
 /** Multipart when the payload has files, JSON otherwise. */
@@ -46,7 +82,7 @@ export function interactionOf(session) {
 
 /** Posts a message in a channel. */
 export async function sendToChannel(bot, channelId, payload) {
-  return bot.http.post(`/channels/${channelId}/messages`, body(await picture(payload)));
+  return withPlainFallback((p) => bot.http.post(`/channels/${channelId}/messages`, body(p)), payload, await picture(payload));
 }
 
 /**
@@ -59,7 +95,8 @@ export async function reply(session, payload) {
   if (d) {
     // Replacing a card: without new files the old picture goes (attachments: []).
     const out = await picture(payload);
-    return session.bot.http.patch(`/webhooks/${d.application_id}/${d.token}/messages/@original`, body(out.files?.length ? out : { attachments: [], ...out }));
+    const patch = (p) => session.bot.http.patch(`/webhooks/${d.application_id}/${d.token}/messages/@original`, body(p.files?.length ? p : { attachments: [], ...p }));
+    return withPlainFallback(patch, payload, out);
   }
   return sendToChannel(session.bot, session.channelId, {
     ...payload,
