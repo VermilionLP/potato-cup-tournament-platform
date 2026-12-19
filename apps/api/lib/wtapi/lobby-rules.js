@@ -24,25 +24,13 @@ export const RESPAWN = {
   // earns enough for a second plane, so deploying is free.
   personal_spawn_points: false,
   shared_spawn_points: false,
+  // As the admins set it when they open the room by hand (Keep destroyed units).
+  keep_dead: true,
 };
 
-/**
- * Battle rules that let the slotbar's vehicles deploy without limit: a
- * mission's own customRules (e.g. a sharedPool with unlimitedUnits) give
- * any vehicle it doesn't list a single deployment, and the Ban / Pick
- * vehicle is usually not on that list.
- */
-export function unlimitedRules(slotbar) {
-  const units = [...new Set(Object.values(slotbar || {}).flat().map((s) => s?.unit).filter(Boolean))];
-  if (!units.length) return null;
-  const team = { uncapped_vehicles: units };
-  return { mode: 'team_reserves', team_a: team, team_b: team };
-}
-
-/** The respawn rules plus, with a slotbar, the slotbar and its unlimited rules. */
+/** The respawn rules plus, with one, the slotbar. */
 export function spawnSettings(slotbar = null) {
-  const rules = unlimitedRules(slotbar);
-  return { ...RESPAWN, ...(slotbar ? { slotbar } : {}), ...(rules ? { custom_rules: rules } : {}) };
+  return { ...RESPAWN, ...(slotbar ? { slotbar } : {}) };
 }
 // Lobby statuses after which the lobby is gone.
 export const ENDED = new Set(['closing', 'closed', 'failed']);

@@ -15,6 +15,8 @@
   let busy = $state(false);
   let chat = $state("");
   let watcher = $state("");
+  /** @type {any} */
+  let settings = $state(null);
   let spectators = $derived(lobby ? lobbySpectators(lobby) : []);
   let battles = $derived(lobby ? lobbyBattles(lobby, match) : []);
   let open = $derived(lobbyOpen(lobby));
@@ -47,6 +49,12 @@
     run(() => API.openLobby(tid, match.id, { ...mission, spectate }), "房间已开好，邀请已发到游戏里");
   };
   const act = (action, done, body) => run(() => API.lobbyAction(tid, lobby.id, action, body), done);
+  // What WTApi says the lobby's settings are (to check respawn rules and the like).
+  const showSettings = () =>
+    run(async () => {
+      const res = await API.lobbyAction(tid, lobby.id, "settings", {});
+      settings = res?.meta?.settings ?? null;
+    });
   const inviteWatcher = (me) => {
     const text = watcher.trim();
     if (!me && !text) return;
@@ -130,6 +138,7 @@
           {#if lobby.status === "waiting"}
             <Button size="sm" class="h-7 text-xs" disabled={busy} onclick={() => act("start", "已开始对局")}>开始对局</Button>
           {/if}
+          <Button size="sm" variant="ghost" class="h-7 text-xs text-muted-foreground" disabled={busy} title="从 WTApi 读出这个房间实际的设置" onclick={showSettings}>房间设置</Button>
           <Button size="sm" variant="ghost" class="h-7 text-xs text-muted-foreground" disabled={busy} onclick={() => act("close", "房间已关闭")}>关闭房间</Button>
         </span>
       </div>
@@ -175,6 +184,12 @@
         <div class="text-muted-foreground">上一局已结束，请填报比分；同一房间可以继续下一局。</div>
       {/if}
       {#if lobby.error}<div class="text-loss">{lobby.error}</div>{/if}
+      {#if settings}
+        <details open class="text-muted-foreground">
+          <summary class="cursor-pointer select-none">房间实际设置（WTApi）</summary>
+          <pre class="max-h-60 overflow-auto whitespace-pre-wrap break-all text-label">{JSON.stringify(settings, null, 2)}</pre>
+        </details>
+      {/if}
       {@render battleList()}
       {#if lobby.status === "waiting"}
         <div class="flex gap-1.5">

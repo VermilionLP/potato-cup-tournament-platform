@@ -207,5 +207,11 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
     async refresh(row) {
       return write(row, fromState(await requireSocket().send('state', { lobbyId: row.lobby_id })));
     },
+
+    /** The lobby's settings as WTApi holds them (state.data.settings), to check what the game got. */
+    async settings(row) {
+      const data = await requireSocket().send('state', { lobbyId: row.lobby_id });
+      return { row: await write(row, fromState(data)), settings: data?.settings ?? null };
+    },
   };
 }

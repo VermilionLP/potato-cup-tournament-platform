@@ -21,10 +21,17 @@ export function countryOf(nation) {
 }
 
 /** session_settings.slotbar for one vehicle ({ unit, nation }), or null. */
+// Copies of the vehicle in the lineup. A lineup slot the lobby hands out
+// greys out once it was shot down, whatever the respawn settings say (real
+// test, 2026-12-19), so each player gets the same vehicle in several slots:
+// one spawn per slot covers a Bo5 with room to spare.
+export const SLOT_COPIES = 8;
+
 export function slotbarFor(vehicle) {
   const country = countryOf(vehicle?.nation);
   if (!vehicle?.unit || !country) return null;
-  return { [country]: [{ unit: vehicle.unit, crew: 100, qualification: 2, all_mods: true, all_weapons: true }] };
+  const slot = { unit: vehicle.unit, crew: 100, qualification: 2, all_mods: true, all_weapons: true };
+  return { [country]: Array.from({ length: SLOT_COPIES }, () => ({ ...slot })) };
 }
 
 /**

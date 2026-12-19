@@ -11,6 +11,7 @@
 //   POST   /tournaments/:id/matches/:matchId/lobby    admins: open one {mission_id | mission_url | mission_name, spectate, vehicle: false to skip the drawn vehicle}
 //   POST   /tournaments/:id/lobbies/:lobbyId/:action  admins: invite | start | close | refresh | chat {text} | vehicle (the Ban / Pick result now)
 //                                                      | spectator {nick | uid | me: true} (invite someone to watch)
+//                                                      | settings (the lobby's settings as WTApi holds them: meta.settings)
 //
 // The code is kept hashed for CODE_TTL_MS, MAX_ATTEMPTS tries; a new code
 // for the same player at most every CODE_COOLDOWN_MS.
@@ -234,7 +235,7 @@ export default async function wtapiRoutes(fastify, opts = {}) {
     const row = await repo.lobby(parseInt(req.params.lobbyId));
     if (!row || row.tournament_id !== req.params.id) throw fastify.httpErrors.notFound('没有这个房间');
     const action = req.params.action;
-    if (!['invite', 'start', 'close', 'refresh', 'chat', 'vehicle', 'spectator'].includes(action)) throw fastify.httpErrors.notFound();
+    if (!['invite', 'start', 'close', 'refresh', 'chat', 'vehicle', 'spectator', 'settings'].includes(action)) throw fastify.httpErrors.notFound();
     if (action !== 'close' && !isOpen(row)) throw fastify.httpErrors.conflict('这个房间已经关闭了');
     try {
       if (action === 'vehicle') {
@@ -245,6 +246,10 @@ export default async function wtapiRoutes(fastify, opts = {}) {
         if (!slotbar) throw fastify.httpErrors.conflict('这场比赛的 Ban / Pick 还没有确认载具，或载具池里找不到它的游戏 ID 和国家');
         if (row.status !== 'waiting') throw fastify.httpErrors.conflict('只能在等待进房时换载具，等这一局打完再换');
         return { data: await bot.setVehicle(row, vehicle, slotbar) };
+      }
+      if (action === 'settings') {
+        const { row: next, settings } = await bot.settings(row);
+        return { data: next, meta: { settings } };
       }
       if (action === 'spectator') return { data: await bot.inviteSpectator(row, await spectatorOf(req, row)) };
       if (action === 'chat') {
