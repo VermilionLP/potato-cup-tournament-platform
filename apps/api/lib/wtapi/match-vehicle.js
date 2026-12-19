@@ -41,5 +41,5 @@ export function drawnVehicle(match, { event, templates }, index = unitIndex()) {
     || vehicles.find((v) => v.name === state.vehicle);
   if (!found) return null;
   const unit = unitIdOf(found, index);
-  return unit ? { name: found.name, unit, nation: found.nation || null } : null;
+  return unit ? { name: found.name, unit, nation: found.nation || null, br: found.br ?? null } : null;
 }

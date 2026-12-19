@@ -19,6 +19,7 @@ import { startNoticeLoop } from './notices.js';
 import { registerDiscord } from './discord/commands.js';
 import { noticePayload } from './discord/text.js';
 import { sendToChannel } from './discord/rest.js';
+import { duelPayload } from './discord/duel.js';
 
 // Koishi's ESM build fails to load on Node 22 (@koishijs/loader), and the
 // adapters require() the CommonJS build: load everything through require so
@@ -119,7 +120,15 @@ if (config.botToken) {
     const channel = config.discord.noticeChannel;
     startNoticeLoop({
       site, getBot, groupId: channel, h, platform: 'discord', pauseFor: () => 1000,
-      post: (notice) => sendToChannel(getBot(), channel, noticePayload(notice, publicUrl)),
+      // Results as duel cards (discord/duel.js) when they can be drawn, else the ordinary card.
+      post: async (notice) => {
+        const bot = getBot();
+        const base = noticePayload(notice, publicUrl);
+        const duel = notice.kind === 'result'
+          ? await duelPayload(notice, base, { site, render: pictures?.cards.render || null, bot, publicUrl })
+          : null;
+        return sendToChannel(bot, channel, duel || base);
+      },
     });
   }
 } else {

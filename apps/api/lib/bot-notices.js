@@ -187,7 +187,7 @@ export function noticeBatches(rows, platform = 'qq') {
     // The final placings travel along: the bot draws them as a picture.
     const data = b.kind === 'final' && first.data ? { data: first.data } : {};
     // The Discord bot words each notice itself (in English) from these.
-    const items = platform === 'discord' ? { items: b.rows.map((r) => r.data || null) } : {};
+    const items = platform === 'discord' ? { items: b.rows.map((r) => (r.data ? { ...r.data, match_id: r.match_id ?? null } : null)) } : {};
     return {
       id: ids[0], ids, kind: b.kind, tournament_id: b.tournament_id, match_id: b.match_id, text, mentions: b.mentions, created_at: first.created_at, ...data, ...items,
     };

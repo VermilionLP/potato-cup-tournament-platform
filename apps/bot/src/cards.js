@@ -153,14 +153,14 @@ export function createRenderer({
     return fonts;
   }
 
-  /** PNG of a card tree, 2x for sharp text on phones. */
-  async function render(tree) {
+  /** PNG of a card tree (`width` wide, 720 by default), 2x for sharp text on phones. */
+  async function render(tree, width = WIDTH) {
     const hm = await fontsFor(textOf(tree));
     const body = hm.map((f) => f.name).join(', ');
     const root = withFamilies(tree, body, `Barlow Condensed, ${body}`);
     root.props.style = { ...root.props.style, fontFamily: body };
-    const svg = await satori(root, { width: WIDTH, fonts: [...barlow, ...hm] });
-    return new Resvg(svg, { fitTo: { mode: 'width', value: WIDTH * 2 }, font: { loadSystemFonts: false } }).render().asPng();
+    const svg = await satori(root, { width, fonts: [...barlow, ...hm] });
+    return new Resvg(svg, { fitTo: { mode: 'width', value: width * 2 }, font: { loadSystemFonts: false } }).render().asPng();
   }
 
   return {

@@ -36,6 +36,7 @@ import { requireSelfOrAdmin } from '../lib/admin.js';
 import { attentionItems } from '../lib/attention.js';
 import { BotRepo } from '../repositories/bot-repo.js';
 import { banpickView, runBanpick } from '../lib/banpick-action.js';
+import { matchCard } from '../lib/match-card.js';
 import { availableGroups, availableVehicles, banTurn, bannedBy, canConfirm as canConfirmDraw, rerollsLeft } from '@potato-cup/shared/banpick.js';
 
 export const BIND_CODE_TTL_MINUTES = 10;
@@ -396,4 +397,13 @@ export default async function botRoutes(fastify) {
     return { data: banpickOut(fresh, record, grouped, playerId) };
   });
   fastify.post('/bot/dispute', (req) => answer(req, 'dispute'));
+
+  // A finished match for the Discord result card (lib/match-card.js): public
+  // results plus the players' bound Discord ids, so the bot token only.
+  fastify.get('/bot/match-card', async (req) => {
+    requireBot(fastify, req);
+    const card = await matchCard(fastify.db, req.query?.match_id);
+    if (!card) throw fastify.httpErrors.notFound('没有这场比赛的结果');
+    return { data: card };
+  });
 }

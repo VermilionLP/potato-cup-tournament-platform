@@ -207,3 +207,35 @@ test('picture cards render with the real fonts', async () => {
   const png = await createRenderer().render(embedCard({ title: 'Result', color: 0x16a34a, description: '**Alpha** 2 : 1 **Bravo** · Alpha wins', fields: [{ name: 'Groups', value: '~~**Jets**~~ · banned by Alpha\n▶ **Props** · 8 vehicles' }] }));
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
 });
+
+import { clock, duelCard, duelPayload } from '../src/discord/duel.js';
+
+const duel = {
+  match_id: 9, tournament_id: 'w', event: 'Weekly #41', game_mode: 'rb', vehicle_pool: 'top-jet',
+  a: { id: 'belg', name: 'belg', discord: null, mmr: { before: 983, after: 967, delta: -16 } },
+  b: { id: 'n02', name: 'n02', discord: '123456789012345678', mmr: { before: 1065, after: 1081, delta: 16 } },
+  s1: 1, s2: 3, winner: 'n02', walkover: false, duration: 560, vehicle: { name: 'F-15A', unit: 'f_15a', br: 12.7 },
+};
+
+test('duel result card: winner first, score, MMR change, vehicle, time', () => {
+  assert.equal(clock(560), '9:20');
+  assert.equal(clock(3725), '1:02:05');
+  assert.equal(clock(null), null);
+  const s = JSON.stringify(duelCard(duel));
+  assert.ok(s.indexOf('"n02"') < s.indexOf('"belg"'), 'the winner is on the left');
+  for (const part of ['DUEL RESULT', '9:20', '"3"', '"1"', '1065 → 1081', '+16', '-16', 'F-15A', 'BR 12.7', 'RB']) assert.ok(s.includes(part), part);
+  assert.match(JSON.stringify(duelCard({ ...duel, walkover: true, s1: null, s2: null })), /WALKOVER/);
+});
+
+test('duel result notice: one picture per match, ordinary card when there is none', async () => {
+  const notice = { kind: 'result', tournament_id: 'w', items: [{ a: 'belg', b: 'n02', match_id: 9 }] };
+  const base = { content: '<@1>', allowed_mentions: { parse: [] }, embeds: [{ title: 'Result', url: 'https://cup.example/tournament/w' }] };
+  const site = { matchCard: async (id) => (id === 9 ? duel : null) };
+  const http = { get: async () => { throw new Error('offline'); } };
+  const out = await duelPayload(notice, base, { site, render: async () => Buffer.from('png'), bot: { http }, publicUrl: 'http://127.0.0.1:9', logger: { warn() {} } });
+  assert.deepEqual(out.files.map((f) => f.name), ['result-9.png']);
+  assert.equal(out.content, '<@1>');
+  assert.equal(out.components[0].components[0].url, 'https://cup.example/tournament/w');
+  assert.equal(await duelPayload({ ...notice, items: [{ match_id: 5 }] }, base, { site, render: async () => Buffer.from('x') }), null);
+  assert.equal(await duelPayload({ ...notice, items: [{}] }, base, { site, render: async () => Buffer.from('x') }), null);
+});
