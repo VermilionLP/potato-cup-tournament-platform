@@ -9,6 +9,7 @@
   // for admins and the share dialog on first use (#lib/lazy.js).
   import { onMount, tick } from "svelte";
   import { lazy } from "#lib/lazy.js";
+  import { API } from "#lib/api.js";
   import { toast } from "svelte-sonner";
   import { page } from "$app/state";
   import { pushState } from "$app/navigation";
@@ -55,7 +56,7 @@
       import("#lib/components/tournament/WikiExportDialog.svelte"),
       import("#lib/components/tournament/TimeEditDialog.svelte"),
       import("#lib/components/tournament/FinalTimeDialog.svelte"),
-      import("#lib/components/tournament/PlayerEditDialog.svelte"),
+      import("#lib/components/players/PlayerProfileDialog.svelte"),
       import("#lib/components/tournament/LiveHandoff.svelte"),
       import("#lib/components/tournament/StartCheckinDialog.svelte"),
     ]);
@@ -63,7 +64,7 @@
       WikiExportDialog: wiki.default,
       TimeEditDialog: time.default,
       FinalTimeDialog: finalTime.default,
-      PlayerEditDialog: playerEdit.default,
+      PlayerProfileDialog: playerEdit.default,
       LiveHandoff: handoffPart.default,
       StartCheckinDialog: startCheckin.default,
     };
@@ -135,6 +136,24 @@
   let wikiDialog = $state(null);
   let matchReport = $state(null);
   let playerEditor = $state(null);
+  // The full player profile dialog (same as the player list): the roster
+  // rows carry only part of the profile, so load the whole record first and
+  // keep the team shown in this event. All players feed the merge tool.
+  let allPlayers = $state([]);
+  async function editPlayer(p) {
+    if (!ensureAdmin()) return;
+    try {
+      const [full, list] = await Promise.all([API.getPlayer(p.id), allPlayers.length ? allPlayers : API.listPlayers()]);
+      allPlayers = list;
+      playerEditor?.openEdit({ ...full, team: p.team ?? full.team }, { tournamentId: tid });
+    } catch (e) {
+      toast.error("获取选手资料失败: " + e.message);
+    }
+  }
+  async function playerChanged() {
+    allPlayers = [];
+    await load();
+  }
   // Podium for the results post: champion, runner-up, third place(s).
   let sharePodium = $derived.by(() => {
     if (!podium) return [];
@@ -317,7 +336,7 @@
         onauto={autoSeed}
         onrandom={randomizeSeed}
         onreorder={reorderSeeds}
-        onedit={(p) => playerEditor?.edit(p)}
+        onedit={editPlayer}
         onremove={doUnregister}
         onreload={load}
       />
@@ -327,7 +346,7 @@
   {/snippet}
 
   {#snippet roster(wide = false)}
-    <RosterCard {tournament} {isAdmin} {wide} onmore={() => selectTab("players")} onedit={(p) => playerEditor?.edit(p)} onunregister={doUnregister} oncheckin={checkInFor} />
+    <RosterCard {tournament} {isAdmin} {wide} onmore={() => selectTab("players")} onedit={editPlayer} onunregister={doUnregister} oncheckin={checkInFor} />
   {/snippet}
 
   {#snippet bracket()}
@@ -465,7 +484,7 @@
     {:else if activeTab === "pool"}
       <EventPoolTab bind:tournament={data.tournament} {tid} {isAdmin} template={data.bpTemplate} templates={data.vehicleTemplates} {banpickEnabled} spaded={data.bpSpaded} statshark={data.statshark} onspaded={() => (data.spadedRev += 1)} />
     {:else if activeTab === "players"}
-      <RosterCard {tournament} {isAdmin} detailed onedit={(p) => playerEditor?.edit(p)} onunregister={doUnregister} oncheckin={checkInFor} />
+      <RosterCard {tournament} {isAdmin} detailed onedit={editPlayer} onunregister={doUnregister} oncheckin={checkInFor} />
     {:else if activeTab === "live"}
       {#await loadLiveTab()}
         {@render loading()}
@@ -538,7 +557,7 @@
     <A.FinalTimeDialog bind:this={finalTimeDialog} {tid} options={voteOptions} {ensureAdmin} {needsIdentity} onsaved={savedEvent} />
     <A.StartCheckinDialog bind:this={startDialog} {tid} {tournament} onstarted={load} />
     <A.WikiExportDialog bind:this={wikiDialog} {tid} />
-    <A.PlayerEditDialog bind:this={playerEditor} {tid} {ensureAdmin} onsaved={load} />
+    <A.PlayerProfileDialog bind:this={playerEditor} players={allPlayers} {isAdmin} onchanged={playerChanged} />
     <!-- Going live: next-match hand-off, HUD countdown, pre-flight checklist -->
     <A.LiveHandoff
       bind:this={handoff}
