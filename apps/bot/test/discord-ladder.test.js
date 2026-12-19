@@ -93,3 +93,41 @@ test('ladder cards go out as their own pictures with the vehicle image', async (
   // Drawing fails: null, so the embed goes out.
   assert.equal(await ladderPictured(challengeCard(c, 'https://site'), { render: async () => { throw new Error('x'); }, publicUrl: 'https://site', fetcher, logger: {} }), null);
 });
+
+test('roles: the ladder role is pinged on new ranked challenges; event roles given and taken back', async () => {
+  const { withRolePing, challengeCard } = await import('../src/discord/ladder.js');
+  const { LADDER_PICTURE } = await import('../src/discord/ladder-card.js');
+  const { applyRole } = await import('../src/discord/roles.js');
+  const { parseEventRoles, readConfig } = await import('../src/config.js');
+  const role = '123456789012345678';
+  const c = { id: 1, kind: 'ranked', status: 'open', challenger: 'A', expires_at: '2026-12-20T12:15:00Z', period: {} };
+  const pinged = withRolePing(challengeCard(c, 'https://s'), c, role);
+  assert.match(pinged.content, /^<@&123456789012345678>/);
+  assert.deepEqual(pinged.allowed_mentions, { parse: [], roles: [role] });
+  assert.match(pinged[LADDER_PICTURE].content, /^<@&123456789012345678> \*\*A\*\*/);
+  assert.equal(withRolePing(challengeCard({ ...c, kind: 'practice' }, 'https://s'), { ...c, kind: 'practice' }, role).allowed_mentions.roles, undefined);
+  assert.equal(withRolePing(challengeCard(c, 'https://s'), c, null).content, undefined);
+
+  assert.deepEqual(parseEventRoles('prop=111111111111111111, legacy-jet=222222222222222222'), { roles: { prop: '111111111111111111', 'legacy-jet': '222222222222222222' } });
+  assert.match(parseEventRoles('prop=abc').problem, /DISCORD_EVENT_ROLES/);
+  const cfg = readConfig({ DISCORD_TOKEN: 't', DISCORD_LADDER_ROLE: role, DISCORD_EVENT_ROLES: 'prop=111111111111111111', BOT_TOKEN: 'b', SITE_API_URL: 'https://x' });
+  assert.equal(cfg.discord.ladderRole, role);
+  assert.equal(cfg.discord.eventRoles.prop, '111111111111111111');
+
+  const calls = [];
+  const bot = { http: {
+    get: async () => ({ guild_id: '999999999999999999' }),
+    put: async (p) => { calls.push(['put', p]); },
+    delete: async (p) => { calls.push(['delete', p]); },
+  } };
+  const roles = { prop: '111111111111111111' };
+  const notice = (remove) => ({ kind: 'discord_role', mentions: ['555555555555555555'], items: [{ player_id: 'Alice', event_type: 'prop', remove }] });
+  assert.equal(await applyRole(bot, { notice: notice(false), channel: '888888888888888888', roles, logger: {} }), 1);
+  assert.equal(await applyRole(bot, { notice: notice(true), channel: '888888888888888888', roles, logger: {} }), 1);
+  assert.deepEqual(calls, [
+    ['put', '/guilds/999999999999999999/members/555555555555555555/roles/111111111111111111'],
+    ['delete', '/guilds/999999999999999999/members/555555555555555555/roles/111111111111111111'],
+  ]);
+  // No role set up for this type: nothing happens.
+  assert.equal(await applyRole(bot, { notice: { ...notice(false), items: [{ event_type: 'proleague' }] }, channel: '888888888888888888', roles, logger: {} }), 0);
+});

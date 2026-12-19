@@ -11,6 +11,8 @@ import { LadderRepo } from '../repositories/ladder-repo.js';
 import { CONTACT_REQUIRED, hasContact } from './contact.js';
 import { checkinState } from './checkin.js';
 import { hasLadderLimit, ladderLimitProblem } from './ladder-limit.js';
+import { queueDiscordRole } from './bot-notices.js';
+import { normalizeEventPool } from './tournament-config.js';
 
 async function eventOr404(fastify, tournamentId) {
   const t = await TournamentRepo(fastify.db).getById(tournamentId);
@@ -60,6 +62,8 @@ export async function registerPlayer(fastify, { tournamentId, playerId, admin = 
   // Registration defaults to ladder-ordered seeds; manual seed edits opt out.
   await reseed(fastify, t);
   fastify.tournamentEvents.emit(`update:${tournamentId}`, { type: 'player_registered', player_id: playerId });
+  // The Discord bot gives the player the role of this event type (DISCORD_EVENT_ROLES), if their Discord is bound.
+  await queueDiscordRole(fastify.db, { playerId, eventType: normalizeEventPool(t.vehicle_pool), event: t }, fastify.log);
   return t;
 }
 
@@ -73,6 +77,17 @@ export async function unregisterPlayer(fastify, { tournamentId, playerId, onlyOp
   await TournamentRepo(fastify.db).removePlayer(tournamentId, playerId);
   await reseed(fastify, t);
   fastify.tournamentEvents.emit(`update:${tournamentId}`, { type: 'player_unregistered', player_id: playerId });
+  if (was.rows.length > 0) {
+    // The Discord role of this event type goes too, unless they are still in another unfinished event of that type.
+    const eventType = normalizeEventPool(t.vehicle_pool);
+    const other = await fastify.db.query(
+      `SELECT 1 FROM axsuck.tournament_players tp JOIN axsuck.tournaments x ON x.id = tp.tournament_id
+       WHERE tp.player_id = $1 AND x.id <> $2 AND x.vehicle_pool = $3 AND x.status <> 'completed'
+         AND x.event_kind IS DISTINCT FROM 'ladder' LIMIT 1`,
+      [playerId, tournamentId, eventType],
+    );
+    if (!other.rows.length) await queueDiscordRole(fastify.db, { playerId, eventType, event: t, remove: true }, fastify.log);
+  }
   return was.rows.length > 0;
 }
 

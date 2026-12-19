@@ -130,6 +130,29 @@ export async function queueBotNotice(db, { kind, tournamentId = null, text, ment
   }
 }
 
+/**
+ * A Discord-only `discord_role` notice: the Discord bot gives the player's
+ * bound Discord accounts the role of the event type (its DISCORD_EVENT_ROLES),
+ * or (`remove`, after withdrawing) takes it back.
+ * Marked as sent for the QQ group at once. Nothing when no Discord is bound.
+ */
+export async function queueDiscordRole(db, { playerId, eventType, event, remove = false }, log = console) {
+  if (!botNoticesEnabled() || !playerId) return null;
+  try {
+    const bound = await discordIdsOf(db, [playerId]);
+    if (!bound.get(playerId)?.length) return null;
+    const { rows } = await db.query(
+      `INSERT INTO axsuck.bot_notices (kind, tournament_id, text, mentions, data, mention_players, sent_at)
+       VALUES ('discord_role', $1, $2, '{}'::text[], $3, $4::text[], NOW()) RETURNING id`,
+      [event?.id || null, `role ${eventType} ${remove ? 'removed from' : 'for'} ${playerId}`, JSON.stringify({ player_id: playerId, event_type: eventType, event: event?.name || null, remove }), [playerId]],
+    );
+    return rows[0]?.id ?? null;
+  } catch (err) {
+    log.error?.({ err, playerId }, 'queueing a Discord role failed');
+    return null;
+  }
+}
+
 /** "11月14日 20:00" from a scheduled time, or a word when there is none. */
 export function dateOf(scheduledTime) {
   const p = parseScheduledDateTime(scheduledTime);
@@ -162,7 +185,7 @@ export const RESULT_MESSAGES = {
 };
 
 // Which notices go first: someone is waiting on these.
-export const NOTICE_PRIORITY = { admin: 0, confirm: 1, ban: 1, lobby: 1, ready: 2, soon: 2, result: 3, final: 3, open: 4, top: 4, ladder_day: 4, ladder_challenge: 1 };
+export const NOTICE_PRIORITY = { admin: 0, confirm: 1, ban: 1, lobby: 1, ready: 2, soon: 2, result: 3, final: 3, open: 4, top: 4, ladder_day: 4, ladder_challenge: 1, discord_role: 4 };
 // Ready / result notices of one event merged into one message, at most this many.
 export const MERGE_MAX = 8;
 

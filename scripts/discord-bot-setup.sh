@@ -96,6 +96,8 @@ DISCORD_LOG_CHANNEL=
 DISCORD_RESULT_CHANNEL=
 # Optional: channel ID for the ranked ladder's vehicle of the day (empty: notice channel).
 DISCORD_LADDER_CHANNEL=
+DISCORD_LADDER_ROLE=
+DISCORD_EVENT_ROLES=
 EOF
 }
 

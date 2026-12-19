@@ -212,6 +212,7 @@ pm2 restart potato-bot
 6. （可选）日志频道：右键一个只有管理员能看的频道 → 复制频道 ID，填进 `.env` 的 `DISCORD_LOG_CHANNEL`（机器人在那个频道也要有发消息权限），`pm2 restart potato-bot`。
 7. （可选）赛果频道：同样复制频道 ID，填 `DISCORD_RESULT_CHANNEL`。
 8. （可选）天梯频道：同样复制频道 ID，填 `DISCORD_LADDER_CHANNEL`（今日载具、来自 QQ 的排位挑战、天梯比赛子区和赛果）。
+9. （可选）身份组：`DISCORD_LADDER_ROLE` 填天梯身份组 ID，每个新的排位挑战都会 @ 它（身份组要设为「允许任何人 @提及」，或给机器人「提及所有身份组」权限）。`DISCORD_EVENT_ROLES` 填比赛类型和身份组，例如 `prop=111…,legacy-jet=222…,proleague=333…`：选手报名某类比赛（网站、QQ、Discord 都算，需已绑定 Discord）时机器人给他加这个身份组，退出报名时收回（他还在同类型其他未结束的比赛里就不收回）。机器人要有「管理身份组」权限，并且它的身份组要排在这些身份组上面。
 8. 在 Discord 里输入 `/status`，应回复 “Potato Cup bot online. Site: reachable ✓”。
 
 **更新**：主站部署不会更新这台服务器。代码有改动后在这台服务器上运行 `sudo bash setup.sh --update`（拉取 main、安装依赖、重启）。斜杠指令在机器人启动时重新注册，Discord 客户端可能要几分钟或重开才显示新指令。

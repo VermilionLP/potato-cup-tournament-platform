@@ -102,6 +102,22 @@ export function challengeCard(c, site) {
   return { embeds: [embed], components, allowed_mentions: { parse: [] }, [LADDER_PICTURE]: { kind: 'challenge', data: c, content: challengeLine(c) } };
 }
 
+/**
+ * A new ranked challenge with DISCORD_LADDER_ROLE @-ed (the role players take
+ * to hear about challenges). Practice lobbies and closed cards ping nobody.
+ */
+export function withRolePing(payload, c, role) {
+  if (!role || c.kind !== 'ranked' || c.status !== 'open') return payload;
+  const ping = `<@&${role}>`;
+  const mark = payload[LADDER_PICTURE];
+  return {
+    ...payload,
+    content: [ping, payload.content].filter(Boolean).join(' '),
+    allowed_mentions: { parse: [], roles: [role] },
+    ...(mark ? { [LADDER_PICTURE]: { ...mark, content: [ping, mark.content].filter(Boolean).join(' ') } } : {}),
+  };
+}
+
 /** The one line under a challenge picture: when it closes, where it came from, the lobby. */
 export function challengeLine(c) {
   const ranked = c.kind === 'ranked';

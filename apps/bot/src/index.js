@@ -22,7 +22,8 @@ import { sendToChannel } from './discord/rest.js';
 import { duelPayload } from './discord/duel.js';
 import { createChannelLog } from './discord/log.js';
 import { createThreads, matchOf } from './discord/threads.js';
-import { challengeCard, dayPayload, expireCardLater } from './discord/ladder.js';
+import { challengeCard, dayPayload, expireCardLater, withRolePing } from './discord/ladder.js';
+import { applyRole } from './discord/roles.js';
 
 // Koishi's ESM build fails to load on Node 22 (@koishijs/loader), and the
 // adapters require() the CommonJS build: load everything through require so
@@ -117,7 +118,7 @@ if (config.botToken) {
   // The log channel (DISCORD_LOG_CHANNEL): commands, clicks, notices and warnings; the console alone without one.
   discordLog = config.discord ? createChannelLog({ getBot: discordBot, channel: config.discord.logChannel }) : null;
   if (config.discord) {
-    registerDiscord(app, { site, siteUrl: config.siteUrl, publicUrl, render: pictures?.cards.render || null, logger: discordLog });
+    registerDiscord(app, { site, siteUrl: config.siteUrl, publicUrl, render: pictures?.cards.render || null, logger: discordLog, ladderRole: config.discord.ladderRole });
   }
   if (config.onebot) {
     // The online OneBot bot, or null while NapCat is down or logging in.
@@ -159,11 +160,16 @@ if (config.botToken) {
             discordLog.warn(`[threads] notice #${ids} (${notice.kind}): ${err?.message || err}; posting in the channel`);
           }
         }
+        // Registered for (or withdrew from) an event: its type's role, given or taken back. Nothing is posted.
+        if (notice.kind === 'discord_role') {
+          const done = await applyRole(bot, { notice, channel, roles: config.discord.eventRoles, logger: discordLog });
+          return done || true;
+        }
         // A ranked challenge posted in the QQ group: the same card as /queue, Accept works here too.
         if (notice.kind === 'ladder_challenge' && notice.items?.[0]) {
           const c = notice.items[0];
           const to = channelOf(notice);
-          const sent = await sendToChannel(bot, to, challengeCard(c, publicUrl));
+          const sent = await sendToChannel(bot, to, withRolePing(challengeCard(c, publicUrl), c, config.discord.ladderRole));
           expireCardLater({ site, bot, channelId: sent?.channel_id || to, messageId: sent?.id, challenge: c, publicUrl, logger: discordLog });
           discordLog.info(`Notice #${ids} (QQ challenge #${c.id}) posted in <#${to}>`);
           return sent;

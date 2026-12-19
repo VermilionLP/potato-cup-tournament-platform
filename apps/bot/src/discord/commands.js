@@ -15,7 +15,7 @@ import { pictured } from './cards.js';
 import { boardPicture } from './bpcard.js';
 import { commandLine, who } from './log.js';
 import { followUp, interactionOf, reply, usePictures } from './rest.js';
-import { acceptedPing, challengeCard, expireCardLater, parseLadderButton, seasonPayload } from './ladder.js';
+import { acceptedPing, challengeCard, expireCardLater, parseLadderButton, seasonPayload, withRolePing } from './ladder.js';
 import { ladderPictured } from './ladder-card.js';
 import {
   COLORS, NOT_BOUND, answeredText, badgesEmbed, checkedInText, en, failed, headToHeadEmbed, helpEmbed, ladderEmbed, openEventsEmbed,
@@ -40,7 +40,7 @@ const oops = (text) => note(text, COLORS.loss);
  * `site` from createSite, `siteUrl` the site's API address (for /status),
  * `publicUrl` the address printed in links.
  */
-export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, logger = console }) {
+export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, logger = console, ladderRole = null }) {
   const dc = ctx.platform('discord');
   // Titled embeds go out as picture cards when the renderer runs (cards.js).
   // Ladder cards are their own pictures (vehicle images, ladder-card.js); other titled embeds as before.
@@ -225,7 +225,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
     const what = kind === 'ranked' ? 'queue' : 'practice';
     try {
       const c = await site.ladderPost(discordKey(session), kind);
-      const msg = await reply(session, challengeCard(c, publicUrl));
+      const msg = await reply(session, withRolePing(challengeCard(c, publicUrl), c, ladderRole));
       expireLater(session.bot, msg, c);
       logger.info?.(`${who(session)}${where(session)} /${what}: challenge #${c.id}`);
     } catch (err) {
