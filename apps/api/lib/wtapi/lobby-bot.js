@@ -12,7 +12,7 @@
 // per key, so the deploy's try-out copy must not take it from production.
 
 import { LobbySocket, Uid } from './lobby-socket.js';
-import { applyLobbyEvent, fromState, isOpen } from './lobby-rules.js';
+import { applyLobbyEvent, fromState, isOpen, RESPAWN } from './lobby-rules.js';
 import { wtapiConfig } from './http.js';
 import { WtApiRepo } from '../../repositories/wtapi-repo.js';
 
@@ -137,7 +137,7 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
 
     /** Gives both players another vehicle (between battles): `slotbar` from match-vehicle.js. */
     async setVehicle(row, vehicle, slotbar) {
-      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: { slotbar } } });
+      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: { ...RESPAWN, slotbar } } });
       return write(row, { vehicle, error: null });
     },
 
