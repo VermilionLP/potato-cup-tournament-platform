@@ -34,6 +34,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { applyMissionEdits, MAX_MISSION_BYTES, missionProblems, missionSummary, vehicleLimitBlock } from '@potato-cup/shared/mission-blk.js';
+import { missionChecks } from '@potato-cup/shared/mission-checks.js';
 import { isAdminRequest, requireAdmin } from '../lib/admin.js';
 import { resolveTemplate } from '@potato-cup/shared/vehicle-pools.js';
 import { MissionRepo } from '../repositories/mission-repo.js';
@@ -74,6 +75,8 @@ function shape(row) {
     image_url: hasImage ? `/api/missions/${encodeURIComponent(row.id)}/image?v=${row.image_version}` : null,
     size: Buffer.byteLength(content || ''),
     summary: missionSummary(content || ''),
+    // Logic known to go wrong (mission-checks.js): the editor's 逻辑 tab lists them.
+    check_count: missionChecks(content || '').filter((c) => c.level === 'warn').length,
   };
 }
 
