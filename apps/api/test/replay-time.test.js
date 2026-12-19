@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { latestReplayEnd } from "../lib/replay-time.js";
+import { latestReplayEnd, replayStartTime } from "../lib/replay-time.js";
+
+test("replayStartTime turns epoch seconds into a Date", () => {
+  const expected = new Date(1797684005 * 1000).getTime();
+  assert.equal(replayStartTime({ start_time: 1797684005 }).getTime(), expected);
+  assert.equal(replayStartTime({ start_time: "1797684005" }).getTime(), expected);
+});
+
+test("replayStartTime returns null for missing or malformed values", () => {
+  for (const value of [undefined, null, "", "abc", -1, 1.5, {}, NaN, Infinity]) {
+    assert.equal(replayStartTime({ start_time: value }), null);
+  }
+  assert.equal(replayStartTime(null), null);
+});
 
 test("latestReplayEnd uses the latest in-game end, not upload time", () => {
   const replays = [

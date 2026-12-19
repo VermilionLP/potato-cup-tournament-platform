@@ -9,6 +9,7 @@ import { getPlayerDisplayName } from '../repositories/player-repo.js';
 import { TournamentAccountRepo } from '../repositories/tournament-account-repo.js';
 import { analyzeBracketShape, isByeMatch, liquipediaBracketId } from '../lib/bracket.js';
 import { computeReplaySeriesStats, summarizeSeries } from '../lib/replay-score.js';
+import { replayStartTime } from '../lib/replay-time.js';
 import { ALLOWED_QQ_GROUPS } from '../lib/qq-groups.js';
 import {
   normalizeBnetUrl,
@@ -89,6 +90,16 @@ async function parseReplay(scriptPath, replayPath) {
   );
   return { ok: true, stdout };
 }
+
+// parsed_data is TEXT: keep it as one text parameter and pass start_time
+// separately. Casting the same untyped parameter to jsonb here makes Postgres
+// reject every upload as "inconsistent types deduced for parameter $4".
+export const INSERT_REPLAY_SQL = `
+  INSERT INTO axsuck.match_replays (
+    match_id, filename, compressed_data, parsed_data, winner, map_name, game_length,
+    start_time
+  ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`;
 
 // Write a replay account into a player's GLOBAL bnet_ids (default association).
 export async function learnGlobalAccount(db, player, repPlayer) {
@@ -183,24 +194,15 @@ export default async function replaysRoutes(fastify) {
         const compressed = zlib.gzipSync(buffer);
 
         // 4. Save to database
-        await db.query(`
-          INSERT INTO axsuck.match_replays (
-            match_id, filename, compressed_data, parsed_data, winner, map_name, game_length,
-            start_time
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7,
-            CASE
-              WHEN ($4::jsonb ? 'start_time')
-               AND (($4::jsonb->>'start_time') ~ '^[0-9]+$')
-              THEN to_timestamp(($4::jsonb->>'start_time')::bigint)
-            END)
-        `, [
+        await db.query(INSERT_REPLAY_SQL, [
           matchId,
           filename,
           compressed,
           JSON.stringify(parsedData),
           parsedData.winner,
           parsedData.map_name,
-          parsedData.game_length
+          parsedData.game_length,
+          replayStartTime(parsedData)
         ]);
 
         results.push({ filename, status: 'success' });
@@ -467,24 +469,15 @@ export default async function replaysRoutes(fastify) {
         }
 
         // Save replay to database
-        await db.query(`
-          INSERT INTO axsuck.match_replays (
-            match_id, filename, compressed_data, parsed_data, winner, map_name, game_length,
-            start_time
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7,
-            CASE
-              WHEN ($4::jsonb ? 'start_time')
-               AND (($4::jsonb->>'start_time') ~ '^[0-9]+$')
-              THEN to_timestamp(($4::jsonb->>'start_time')::bigint)
-            END)
-        `, [
+        await db.query(INSERT_REPLAY_SQL, [
           match.id,
           filename,
           compressed,
           JSON.stringify(parsedData),
           parsedData.winner,
           parsedData.map_name,
-          parsedData.game_length
+          parsedData.game_length,
+          replayStartTime(parsedData)
         ]);
 
         // Read-only: importing a replay never changes the match result.
