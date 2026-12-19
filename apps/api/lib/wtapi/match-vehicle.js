@@ -21,11 +21,11 @@ export function countryOf(nation) {
 }
 
 /** session_settings.slotbar for one vehicle ({ unit, nation }), or null. */
-// Copies of the vehicle in the lineup. A lineup slot the lobby hands out
-// greys out once it was shot down, whatever the respawn settings say (real
-// test, 2026-12-19), so each player gets the same vehicle in several slots:
-// one spawn per slot covers a Bo5 with room to spare.
-export const SLOT_COPIES = 8;
+// Copies of the vehicle in the lineup: one. Eight copies (to get round a
+// slot greying out) made the vehicle "not available" after the first death
+// and ended the battle; the WTApi author's advice (2026-12-20): one slot,
+// and don't limit its use (spawn_limit -2 in lobby-rules.js RESPAWN).
+export const SLOT_COPIES = 1;
 
 export function slotbarFor(vehicle) {
   const country = countryOf(vehicle?.nation);
