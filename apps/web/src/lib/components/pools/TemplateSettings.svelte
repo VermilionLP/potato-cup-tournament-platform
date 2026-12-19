@@ -80,6 +80,26 @@
           <span class="text-muted-foreground">组</span>
         </div>
       </div>
+      {#if current.rules.bansPerPlayer > 1}
+        <div class="flex items-center justify-between gap-3 text-xs">
+          <span>
+            <span class="block font-semibold text-foreground">禁用顺序</span>
+            <span class="text-small text-muted-foreground">常规 A B A B；蛇形 A B B A（后手连禁两组）</span>
+          </span>
+          <div class="inline-flex rounded-md border border-border p-0.5">
+            {#each [["alternate", "常规"], ["snake", "蛇形"]] as [v, label] (v)}
+              <button
+                type="button"
+                aria-pressed={(current.rules.banOrder ?? "alternate") === v}
+                onclick={() => onrule("banOrder", v)}
+                class="h-7 rounded px-2.5 text-xs font-bold transition-colors cursor-pointer {(current.rules.banOrder ?? 'alternate') === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+              >
+                {label}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
       {#if current.rules.bansPerPlayer > 0}
         <label class="flex items-center justify-between gap-3 text-xs" title="按双方 Statshark 黑桃筛选之后的大组数算；0 = 总是禁用">
           <span>

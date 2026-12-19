@@ -7,7 +7,7 @@ const options = { eventTypes: ['prop', 'legacy-jet', 'proleague'], gameModes: ['
 test('rules get defaults and stay in range', () => {
   assert.deepEqual(normalizeRules(), DEFAULT_RULES);
   assert.deepEqual(normalizeRules({ bansPerPlayer: 2, groupRerolls: 1, vehicleRerolls: '0', drawVehicle: false }), {
-    bansPerPlayer: 2, groupRerolls: 1, vehicleRerolls: 0, drawVehicle: false, skipBansAt: 3,
+    bansPerPlayer: 2, banOrder: 'alternate', groupRerolls: 1, vehicleRerolls: 0, drawVehicle: false, skipBansAt: 3,
   });
   assert.equal(normalizeRules({ skipBansAt: 0 }).skipBansAt, 0);
   assert.equal(normalizeRules({ skipBansAt: '5' }).skipBansAt, 5);

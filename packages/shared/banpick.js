@@ -8,7 +8,9 @@
 // (and another drawn) or accepted; inside an accepted group a vehicle is
 // drawn and can be removed for another one. Removed groups and vehicles never
 // come up again. A template can limit the removals, or end at the group
-// (any vehicle of it may be used).
+// (any vehicle of it may be used). Players play what they draw (2026-12-20):
+// removing and redrawing a drawn group or vehicle is for admins only, and an
+// admin can also set the match's vehicle directly (assign), from any step.
 //
 // Copies (the pool's copy_of, ./spaded.js): a vehicle goes with its copies.
 // Banning a group, or removing a drawn vehicle, also removes the copies of
@@ -25,6 +27,7 @@
 
 // Rules:
 //   bansPerPlayer   groups each player bans, taking turns A, B, A, B...
+//   banOrder        'alternate' (A, B, A, B...) or 'snake' (A, B, B, A, A, B...)
 //   groupRerolls    drawn groups that may be removed (null = no limit)
 //   vehicleRerolls  drawn vehicles that may be removed (null = no limit)
 //   drawVehicle     false: the drawn group is the result
@@ -37,8 +40,11 @@
 // them; a reset works them out again.
 import { vehicleFamilies } from './spaded.js';
 
-export const DEFAULT_RULES = { bansPerPlayer: 1, groupRerolls: null, vehicleRerolls: null, drawVehicle: true, skipBansAt: 3 };
-export const ACTIONS = ['ban', 'pass', 'drawGroup', 'removeGroup', 'confirmGroup', 'backToGroups', 'drawVehicle', 'removeVehicle', 'confirm', 'undo', 'reset'];
+export const BAN_ORDERS = ['alternate', 'snake'];
+export const DEFAULT_RULES = { bansPerPlayer: 1, banOrder: 'alternate', groupRerolls: null, vehicleRerolls: null, drawVehicle: true, skipBansAt: 3 };
+export const ACTIONS = ['ban', 'pass', 'drawGroup', 'removeGroup', 'confirmGroup', 'backToGroups', 'drawVehicle', 'removeVehicle', 'confirm', 'assign', 'undo', 'reset'];
+/** Actions only admins may take: redraws and setting the vehicle. */
+export const ADMIN_ACTIONS = ['removeGroup', 'removeVehicle', 'backToGroups', 'assign'];
 export const MAX_LOG = 300;
 
 const clampInt = (value, min, max) => {
@@ -53,6 +59,7 @@ export function normalizeRules(raw = {}) {
   const limit = (v) => (v === null || v === undefined || v === '' ? null : clampInt(v, 0, 20));
   return {
     bansPerPlayer: clampInt(r.bansPerPlayer, 0, 3) ?? DEFAULT_RULES.bansPerPlayer,
+    banOrder: BAN_ORDERS.includes(r.banOrder) ? r.banOrder : DEFAULT_RULES.banOrder,
     groupRerolls: limit(r.groupRerolls),
     vehicleRerolls: limit(r.vehicleRerolls),
     drawVehicle: r.drawVehicle === undefined ? DEFAULT_RULES.drawVehicle : Boolean(r.drawVehicle),
@@ -83,7 +90,7 @@ export function rulesSummary(raw) {
   const r = normalizeRules(raw);
   const removals = (what, n) => (n === null ? `${what}可不限次移出` : n === 0 ? `${what}不可移出` : `${what}可移出 ${n} 次`);
   return [
-    r.bansPerPlayer ? `每人禁 ${r.bansPerPlayer} 组` : '不禁用',
+    !r.bansPerPlayer ? '不禁用' : r.bansPerPlayer > 1 && r.banOrder === 'snake' ? `每人禁 ${r.bansPerPlayer} 组（蛇形）` : `每人禁 ${r.bansPerPlayer} 组`,
     r.bansPerPlayer && r.skipBansAt ? `大组 ≤ ${r.skipBansAt} 个时跳过禁用` : '',
     removals('大组', r.groupRerolls),
     r.drawVehicle ? removals('载具', r.vehicleRerolls) : '抽到大组即结束',
@@ -130,7 +137,11 @@ const rulesOf = (state) => state.rules || DEFAULT_RULES;
 
 /** Whose turn it is to ban ("A" / "B"), or null outside the ban phase. */
 export function banTurn(state) {
-  return state.phase === 'ban' ? (state.bans.length % 2 === 0 ? 'A' : 'B') : null;
+  if (state.phase !== 'ban') return null;
+  const i = state.bans.length;
+  // Snake: every second pair is the other way round (A, B, B, A, A, B).
+  const flip = rulesOf(state).banOrder === 'snake' && Math.floor(i / 2) % 2 === 1;
+  return (i % 2 === 0) !== flip ? 'A' : 'B';
 }
 
 /** Bans made by "A" or "B". */
@@ -238,6 +249,10 @@ export function step(state, entry) {
       return { ...state, removedVehicles: [...state.removedVehicles, state.vehicle], vehicle: null };
     case 'confirm':
       return canConfirm(state) ? { ...state, phase: 'done' } : null;
+    case 'assign':
+      // An admin sets the result: a vehicle (its group), or a group when the draw ends there.
+      if (!entry.group || (r.drawVehicle && !entry.vehicle)) return null;
+      return { ...state, group: entry.group, vehicle: entry.vehicle || null, groupConfirmed: true, phase: 'done', assigned: true };
     default:
       return null;
   }
@@ -296,6 +311,7 @@ export function actionProblem(record, action, who, by) {
   if (who?.admin) return null;
   if (!who?.side) return '只有本场的两位选手或管理员可以操作 Ban/Pick';
   if (action === 'reset') return '只有管理员可以重置 Ban/Pick';
+  if (action === 'assign') return '只有管理员可以指定载具';
   if (action === 'undo') {
     const last = effectiveEntries(log).at(-1);
     if (!last) return '没有可以撤销的操作';
@@ -303,6 +319,10 @@ export function actionProblem(record, action, who, by) {
     return null;
   }
   if (state.phase === 'done') return '抽取结果已确认，需要管理员撤销或重置';
+  // Players play what they draw: no removing or redrawing.
+  if (ADMIN_ACTIONS.includes(action) || (action === 'drawGroup' && state.group) || (action === 'drawVehicle' && state.vehicle)) {
+    return '抽到什么打什么：重抽只有管理员可以操作';
+  }
   if ((action === 'ban' || action === 'pass') && banTurn(state) !== who.side) return `现在轮到 ${banTurn(state) || '—'} 方禁用`;
   return null;
 }
@@ -316,7 +336,7 @@ export function actionProblem(record, action, who, by) {
 export function mayAct(record, action, me, myId, initial = null) {
   if (!record?.state) {
     if (initial) return actionProblem({ log: [], ...record, state: initial }, action, me || {}, myId) === null;
-    return Boolean(me?.admin) || (Boolean(me?.side) && action !== 'reset' && action !== 'undo');
+    return Boolean(me?.admin) || (Boolean(me?.side) && action !== 'reset' && action !== 'undo' && !ADMIN_ACTIONS.includes(action));
   }
   return actionProblem({ log: [], ...record }, action, me || {}, myId) === null;
 }
@@ -370,6 +390,14 @@ export function act(record, input, ctx) {
     case 'pass':
       entry = { ...base, side: banTurn(state), group: null, vehicle: null };
       break;
+    case 'assign': {
+      const g = grouped.find((x) => x.group === group);
+      if (!g) return { error: '没有这个大组' };
+      if (vehicle && !g.vehicles.some((v) => v.name === vehicle)) return { error: '这辆载具不在这个大组里' };
+      if (rulesOf(state).drawVehicle && !vehicle) return { error: '请选择载具' };
+      entry = { ...base, group, vehicle: vehicle || null };
+      break;
+    }
     case 'drawGroup':
     case 'drawVehicle': {
       const out = draw(state, grouped, action, rand);

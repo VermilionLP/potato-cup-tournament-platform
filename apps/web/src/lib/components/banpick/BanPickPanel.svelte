@@ -38,9 +38,19 @@
   let busy = $state(false);
   // Local mode: earlier states, for undo.
   let history = $state([]);
+  // An admin sets the match's vehicle directly (from any step).
+  let assignGroup = $state("");
+  let assignVehicle = $state("");
+  async function assign() {
+    if (await run("assign", { group: assignGroup, vehicle: rules.drawVehicle ? assignVehicle : assignVehicle || null })) {
+      assignGroup = "";
+      assignVehicle = "";
+    }
+  }
 
   const rules = $derived(bp.rules);
   const grouped = $derived(groupVehicles(vehicles));
+  const assignVehicles = $derived(grouped.find((g) => g.group === assignGroup)?.vehicles || []);
   const vehicleCount = $derived(grouped.reduce((n, g) => n + g.vehicles.length, 0));
   const banning = $derived(bp.phase === "ban");
   const turn = $derived(banTurn(bp));
@@ -82,6 +92,35 @@
 <div class="space-y-3">
   <!-- What to do now and its buttons (pinned while the groups scroll) -->
   <BanPickGuide {bp} {grouped} {can} {busy} {rolling} me={remote?.me || null} {run} ondraw={(kind) => strip?.draw(kind)} {onscore} />
+
+  {#if remote && can("assign")}
+    <details class="rounded-lg border border-border bg-muted/20 px-2.5 py-1.5 text-small">
+      <summary class="cursor-pointer select-none font-semibold text-muted-foreground">管理员指定载具</summary>
+      <div class="mt-1.5 flex flex-wrap items-center gap-2">
+        <select bind:value={assignGroup} onchange={() => (assignVehicle = "")} class="field cursor-pointer" aria-label="大组">
+          <option value="">选择大组</option>
+          {#each grouped as g (g.group)}
+            <option value={g.group}>{g.group}</option>
+          {/each}
+        </select>
+        <select bind:value={assignVehicle} disabled={!assignGroup} class="field cursor-pointer" aria-label="载具">
+          <option value="">{rules.drawVehicle ? "选择载具" : "组内任选"}</option>
+          {#each assignVehicles as v (v.name)}
+            <option value={v.name}>{v.name}</option>
+          {/each}
+        </select>
+        <button
+          type="button"
+          disabled={busy || rolling || !assignGroup || (rules.drawVehicle && !assignVehicle)}
+          onclick={assign}
+          class="rounded-md border border-border px-2 py-1 font-semibold hover:bg-muted disabled:opacity-50 cursor-pointer"
+        >
+          指定并锁定
+        </button>
+        <span class="text-muted-foreground">直接锁定本场载具，不用再抽；可以撤销。</span>
+      </div>
+    </details>
+  {/if}
 
   <!-- Players and their bans -->
   <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
