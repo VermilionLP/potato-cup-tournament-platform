@@ -15,6 +15,11 @@
     "./group-assign.js": "./group-assign.js",
     "./ladder-elo.js": "./ladder-elo.js",
     "./contact.js": "./contact.js",
-    "./event-format.js": "./event-format.js"
+    "./event-format.js": "./event-format.js",
+    "./mission-tree.js": "./mission-tree.js",
+    "./mission-areas.js": "./mission-areas.js",
+    "./mission-triggers.js": "./mission-triggers.js",
+    "./mission-checks.js": "./mission-checks.js",
+    "./mission-docs.js": "./mission-docs.js"
   }
 }

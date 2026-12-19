@@ -1,7 +1,10 @@
 <script>
   // Admins edit a 比赛地图 on /maps/<id>: the game settings (a form for the
-  // usual ones), the vehicles each team may take, the file's text, the
-  // versions (any can be downloaded or restored) and the page's own details.
+  // usual ones), the vehicles each team may take, the map (areas and units
+  // placed on the terrain, MissionMap), the logic (triggers and checks,
+  // MissionLogic), the file's text, the versions (any can be downloaded or
+  // restored) and the page's own details. The map, logic and text tabs edit
+  // one draft of the file (with undo), saved together as one version.
   // Every save of the file is a new version on the server; a save started
   // from an older version is refused (someone else saved first).
   import { goto } from "$app/navigation";
@@ -13,6 +16,13 @@
   import MissionThumb from "./MissionThumb.svelte";
   import ImageIcon from "@lucide/svelte/icons/image";
   import { missionProblems, parseUnitList } from "@potato-cup/shared/mission-blk.js";
+  import { missionChecks } from "@potato-cup/shared/mission-checks.js";
+  import MissionMap from "./MissionMap.svelte";
+  import MissionLogic from "./MissionLogic.svelte";
+  import MapIcon from "@lucide/svelte/icons/map";
+  import WorkflowIcon from "@lucide/svelte/icons/workflow";
+  import Undo2Icon from "@lucide/svelte/icons/undo-2";
+  import AlertTriangleIcon from "@lucide/svelte/icons/alert-triangle";
   import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
   import PlaneIcon from "@lucide/svelte/icons/plane";
   import FileCodeIcon from "@lucide/svelte/icons/file-code";
@@ -30,6 +40,8 @@
   const TABS = [
     ["settings", "比赛设置", SlidersIcon],
     ["vehicles", "载具", PlaneIcon],
+    ["map", "地图", MapIcon],
+    ["logic", "逻辑", WorkflowIcon],
     ["raw", "原文", FileCodeIcon],
     ["versions", "版本", HistoryIcon],
     ["info", "资料", InfoIcon],
@@ -73,9 +85,16 @@
   let unitsA = $state("");
   let unitsB = $state("");
   let limitOn = $state(false);
+  // The draft the map, logic and text tabs edit: the text, the version it
+  // was loaded at, what it was when loaded, and the edits made (labels and
+  // the text before each, for undo).
   let raw = $state("");
   let rawLoaded = $state(0); // the version the text was loaded at
+  let rawBase = $state("");
+  /** @type {{ label: string, before: string }[]} */
+  let edits = $state([]);
   let rawNote = $state("");
+  let focusArea = $state(/** @type {string | null} */ (null));
   /** @type {Record<string, any>} */
   let info = $state({});
   let seen = 0;
@@ -92,7 +111,8 @@
     unitsB = (start?.teamB || []).join("\n");
     sameUnits = !start || unitsA === unitsB;
     limitOn = Boolean(u);
-    rawLoaded = 0;
+    // A draft with unsaved changes stays (saving it then says someone saved first).
+    if (!dirty) rawLoaded = 0;
     info = { name: mission.name, location: mission.location || "", description: mission.description, credit: mission.credit, source_url: mission.source_url, hidden: mission.hidden, sort_order: mission.sort_order };
   });
 
@@ -113,20 +133,55 @@
   });
   const countOf = (text) => text.split(/[\s,，、]+/).filter(Boolean).length;
   const rawProblems = $derived(rawLoaded ? missionProblems(raw) : []);
+  const dirty = $derived(Boolean(rawLoaded) && raw !== rawBase);
+  const checks = $derived(rawLoaded && !rawProblems.length ? missionChecks(raw) : []);
+  // Before the draft is loaded, the server's count for the saved file.
+  const checkCount = $derived(rawLoaded ? checks.filter((c) => c.level === "warn").length : mission.check_count || 0);
 
   $effect(() => {
-    if (tab === "raw" && rawLoaded !== mission.version) loadRaw();
+    if ((tab === "raw" || tab === "map" || tab === "logic") && !rawLoaded) loadRaw();
   });
   async function loadRaw() {
     const v = mission.version;
     try {
       raw = await API.getMissionText(mission.id);
+      rawBase = raw;
       rawLoaded = v;
+      edits = [];
       rawNote = "";
     } catch (e) {
       toast.error(e.message);
     }
   }
+  /** One change from the map or logic tab. */
+  function onedit(next, label) {
+    edits = [...edits.slice(-49), { label, before: raw }];
+    raw = next;
+  }
+  function undo() {
+    const last = edits[edits.length - 1];
+    if (!last) return;
+    raw = last.before;
+    edits = edits.slice(0, -1);
+  }
+  async function discard() {
+    if (dirty && !(await askConfirm("放弃地图、逻辑和原文里还没保存的修改？"))) return;
+    await loadRaw();
+  }
+  function showArea(name) {
+    focusArea = null;
+    tab = "map";
+    // A new value each time, so the same area can be shown again.
+    queueMicrotask(() => (focusArea = name));
+  }
+  // The version note: what was typed, else the edits made.
+  const draftNote = $derived.by(() => {
+    if (rawNote.trim()) return rawNote.trim();
+    const labels = [...new Set(edits.map((e) => e.label))];
+    if (!labels.length) return "修改原文";
+    const text = labels.join("；");
+    return text.length > 190 ? `${text.slice(0, 186)}…` : text;
+  });
 
   async function run(work, done) {
     saving = true;
@@ -135,10 +190,12 @@
       if (res?.unchanged) toast.info("没有改动");
       else toast.success(done);
       await onchange?.(res?.mission || null);
+      return true;
     } catch (e) {
       toast.error(e.message);
       // Someone else saved first: show their version.
       if (e.status === 409) await onchange?.(null);
+      return false;
     } finally {
       saving = false;
     }
@@ -149,7 +206,10 @@
   const limitSaved = $derived(Boolean(mission.summary?.vehicleLimit));
   const saveUnits = () => run(() => API.editMission(mission.id, { base_version: mission.version, vehicle_limit: true, units: { teamA: unitsA, teamB: sameUnits ? unitsA : unitsB } }), limitSaved ? "已保存载具（新版本）" : "已开启载具限制（新版本）");
   const saveNoLimit = () => run(() => API.editMission(mission.id, { base_version: mission.version, vehicle_limit: false }), "已关闭载具限制（新版本）");
-  const saveRaw = () => run(() => API.editMission(mission.id, { base_version: rawLoaded, content: raw, note: rawNote.trim() || "修改原文" }), "已保存原文（新版本）");
+  async function saveRaw() {
+    // Saved: the new version is loaded afresh.
+    if (await run(() => API.editMission(mission.id, { base_version: rawLoaded, content: raw, note: draftNote }), "已保存（新版本）")) rawLoaded = 0;
+  }
   const saveInfo = () => run(() => API.updateMission(mission.id, info), "已保存资料");
 
   // The picture is saved at once (not with 保存资料).
@@ -200,9 +260,21 @@
         type="button"
         onclick={() => (tab = key)}
         class="-mb-px flex items-center gap-1.5 border-b-2 px-3 pb-2 pt-1 text-sm font-semibold {tab === key ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}"
-      ><Icon class="size-4" />{label}</button>
+      ><Icon class="size-4" />{label}{#if key === "logic" && checkCount}<span class="ml-0.5 rounded-full bg-amber-500/15 px-1.5 text-small font-bold text-amber-700 dark:text-amber-300 num">{checkCount}</span>{/if}</button>
     {/each}
   </div>
+  {#if dirty}
+    <div class="sticky top-14 z-10 flex flex-wrap items-center gap-2 border-b border-border bg-primary/8 px-4 py-2 backdrop-blur">
+      <span class="min-w-0 flex-1 text-small font-semibold text-brand-ink">{edits.length ? `地图 / 逻辑里有 ${edits.length} 处修改还没保存` : "原文有修改还没保存"}</span>
+      {#if edits.length}<Button size="sm" variant="ghost" onclick={undo} disabled={saving}><Undo2Icon class="size-3.5" />撤销</Button>{/if}
+      <Button size="sm" variant="outline" onclick={discard} disabled={saving}>放弃</Button>
+      <Button size="sm" onclick={saveRaw} disabled={saving || rawProblems.length > 0}>保存为新版本</Button>
+    </div>
+  {:else if !rawLoaded && checkCount && tab !== "logic"}
+    <button type="button" class="flex w-full items-center gap-2 border-b border-border bg-amber-500/5 px-4 py-2 text-left text-small hover:bg-amber-500/10" onclick={() => (tab = "logic")}>
+      <AlertTriangleIcon class="size-4 shrink-0 text-amber-600" /><span class="flex-1">逻辑检查发现 {checkCount} 个可能的问题（例如回合之间被击落的玩家不能重生）</span><span class="font-semibold text-brand-ink">查看</span>
+    </button>
+  {/if}
 
   <div class="space-y-4 p-4">
     {#if tab === "settings"}
@@ -309,6 +381,16 @@
           <p class="text-sm text-muted-foreground">现在不限制载具：玩家用自己的载具，按房间设置。</p>
         {/if}
       {/if}
+    {:else if tab === "map" || tab === "logic"}
+      {#if !rawLoaded}
+        <p class="text-sm text-muted-foreground">正在加载…</p>
+      {:else if rawProblems.length}
+        <p class="text-sm text-loss">{rawProblems[0]}。请先在「原文」里改好。</p>
+      {:else if tab === "map"}
+        <MissionMap text={raw} {onedit} focus={focusArea} />
+      {:else}
+        <MissionLogic text={raw} {checks} {onedit} onshowarea={showArea} />
+      {/if}
     {:else if tab === "raw"}
       {#if !rawLoaded}
         <p class="text-sm text-muted-foreground">正在加载…</p>
@@ -320,10 +402,11 @@
           <p class="text-small text-win">格式检查通过</p>
         {/if}
         <div class="flex flex-wrap items-center gap-2">
-          <input class="field min-w-0 flex-1" bind:value={rawNote} placeholder="改了什么（写进版本记录）" />
-          <Button variant="outline" onclick={loadRaw} disabled={saving}>放弃修改</Button>
-          <Button onclick={saveRaw} disabled={saving || rawProblems.length > 0}>保存原文</Button>
+          <input class="field min-w-0 flex-1" bind:value={rawNote} placeholder={edits.length ? draftNote : "改了什么（写进版本记录）"} />
+          <Button variant="outline" onclick={discard} disabled={saving || !dirty}>放弃修改</Button>
+          <Button onclick={saveRaw} disabled={saving || rawProblems.length > 0 || !dirty}>保存原文</Button>
         </div>
+        {#if edits.length}<p class="text-small text-muted-foreground">这里显示的是包含地图 / 逻辑修改的草稿，保存时一起保存。</p>{/if}
       {/if}
     {:else if tab === "versions"}
       <ul class="divide-y divide-border">

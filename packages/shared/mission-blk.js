@@ -83,8 +83,19 @@ export function scanBlocks(text) {
       let k = i - 1;
       while (k >= 0 && (text[k] === ' ' || text[k] === '\t')) k -= 1;
       const end = k + 1;
-      while (k >= 0 && /[\w.-]/.test(text[k])) k -= 1;
-      blocks.push({ name: text.slice(k + 1, end), start: k + 1, open: i, close: -1, parent: stack.length ? stack[stack.length - 1] : null, depth: stack.length });
+      let name;
+      let start;
+      if (text[k] === '"' || text[k] === "'") {
+        // A quoted name ("unit respawn"{ ... }): the name is what is inside.
+        const q = text.lastIndexOf(text[k], k - 1);
+        name = text.slice(q + 1, k);
+        start = q;
+      } else {
+        while (k >= 0 && /[\w.-]/.test(text[k])) k -= 1;
+        name = text.slice(k + 1, end);
+        start = k + 1;
+      }
+      blocks.push({ name, start, open: i, close: -1, parent: stack.length ? stack[stack.length - 1] : null, depth: stack.length });
       stack.push(blocks.length - 1);
     } else if (c === '}') {
       if (!stack.length) return { blocks, error: `第 ${lineOf(text, i)} 行多了一个 }` };
@@ -99,7 +110,7 @@ export function scanBlocks(text) {
   return { blocks, error: null };
 }
 
-function findPath(blocks, path) {
+export function findPath(blocks, path) {
   let parent = null;
   let found = null;
   for (const name of path) {
@@ -114,7 +125,7 @@ function findPath(blocks, path) {
 const ENTRY = /^([ \t]*)([\w.-]+):([a-z0-9]+)[ \t]*=[ \t]*(.*?)[ \t\r]*$/gm;
 
 /** The entries directly inside a block (not in its child blocks), with offsets. */
-function entriesOf(text, blocks, block) {
+export function entriesOf(text, blocks, block) {
   const own = blocks.indexOf(block);
   const children = blocks.filter((b) => b.parent === own).sort((a, b) => a.start - b.start);
   const out = [];
@@ -136,14 +147,14 @@ function entriesOf(text, blocks, block) {
   return out;
 }
 
-function decode(type, raw) {
+export function decode(type, raw) {
   if (type === 't') return raw.replace(/^["']|["']$/g, '').replace(/~"/g, '"');
   if (type === 'i' || type === 'r') return Number(raw);
   if (type === 'b') return /^(yes|true|on|1)$/i.test(raw);
   return raw;
 }
 
-function encode(type, value) {
+export function encode(type, value) {
   if (type === 't') return `"${String(value)}"`;
   if (type === 'b') return value ? 'yes' : 'no';
   if (type === 'r') return Number.isInteger(Number(value)) ? String(Number(value)) : String(Number(value));
@@ -270,7 +281,7 @@ function isInside(blocks, b, ancestor) {
 }
 
 /** tm:m=[[..] [..] [..] [x, y, z]] → { rows: number[][], entry }, or null. */
-function matrixOf(text, blocks, block) {
+export function matrixOf(text, blocks, block) {
   const e = entryOf(text, blocks, block, 'tm');
   if (!e || e.type !== 'm') return null;
   const tokens = [...e.raw.matchAll(/\[([^\[\]]*)\]/g)].map((m) => m[1].split(',').map((x) => x.trim()));
@@ -278,9 +289,9 @@ function matrixOf(text, blocks, block) {
   if (rows.length !== 4 || rows.some((r) => r.length !== 3 || r.some((n) => !Number.isFinite(n)))) return null;
   return { rows, tokens, entry: e };
 }
-const num = (n) => String(Math.round(n * 1000) / 1000);
+export const num = (n) => String(Math.round(n * 1000) / 1000);
 /** The matrix with `rows`; numbers that didn't change keep their text (e.g. 2.38339e-07). */
-const matrixText = (m, rows) => `[${rows.map((r, i) => `[${r.map((n, j) => (n === m.rows[i][j] ? m.tokens[i][j] : num(n))).join(', ')}]`).join(' ')}]`;
+export const matrixText = (m, rows) => `[${rows.map((r, i) => `[${r.map((n, j) => (n === m.rows[i][j] ? m.tokens[i][j] : num(n))).join(', ')}]`).join(' ')}]`;
 
 function spawnAreas(text, blocks) {
   const areas = blocks.find((b) => b.depth === 0 && b.name === 'areas');
@@ -343,7 +354,7 @@ function checkDuel(key, value) {
 }
 
 /** Replaces [start, end, text] ranges (not overlapping) in one pass. */
-function replaceRanges(text, reps) {
+export function replaceRanges(text, reps) {
   let out = text;
   for (const [a, b, s] of [...reps].sort((x, y) => y[0] - x[0])) out = out.slice(0, a) + s + out.slice(b);
   return out;
