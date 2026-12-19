@@ -4,6 +4,11 @@ import { formatAccepted, formatPosted, formatSeason, pickChallenge } from '../sr
 import { unglue } from '../src/commands.js';
 import { suggestCommand } from '../src/format.js';
 import { challengeCard } from '../src/discord/ladder.js';
+import { ladderChallengeCard, ladderDayCard, ladderPictures, ladderSeasonCard } from '../src/ladder-cards.js';
+
+/** Every string in a card tree. */
+const words = (node) => (node == null || node === false ? '' : typeof node === 'string' || typeof node === 'number' ? `${node}|`
+  : Array.isArray(node) ? node.map(words).join('') : words(node.props?.children));
 
 const period = { id: 1, name: 'S1 Prop', game_mode: 'rb', vehicle_pool: 'prop', starts_on: '2026-12-20', ends_on: '2027-01-16', rewards: '第 1 名：5000 金鹰\n第 2–3 名：2000' };
 const challenge = {
@@ -55,4 +60,33 @@ test('a challenge from QQ on Discord says so', () => {
   const card = challengeCard({ ...challenge, from: 'qq', standing: null }, 'https://example.org');
   assert.match(card.embeds[0].description, /Posted from the QQ group/);
   assert.equal(card.components[0].components[0].custom_id, 'lq:12:accept');
+});
+
+test('QQ ladder cards are in Chinese, with the vehicle and the command to send', () => {
+  const open = words(ladderChallengeCard({ ...challenge, from: 'discord' }));
+  for (const w of ['排位挑战 #12', 'Alice', 'MMR 3100 · 钻石 I', 'P-51D-5', 'BR 4.0', '接受 12', '取消排位', '等待应战']) assert.ok(open.includes(w), w);
+  assert.match(open, /S1 Prop · BO5 RB 螺旋桨 · 来自 Discord/);
+  const done = words(ladderChallengeCard({ ...challenge, status: 'accepted', opponent: 'Bob', match_id: 100, lobby_error: 'x' }));
+  for (const w of ['比赛开始', 'Bob', '没能自动开好', '报分 3:1', '比赛编号 #100']) assert.ok(done.includes(w), w);
+  assert.ok(words(ladderChallengeCard({ ...challenge, kind: 'practice', best_of: null })).includes('练习房 #12'));
+  const day = words(ladderDayCard({ period: 'S1 Prop', date: '2026-12-21', vehicle: { name: 'Yak-3' }, tomorrow: { name: 'Bf 109 F-4' }, first: true }));
+  for (const w of ['今日排位载具 · 12月21日', 'Yak-3', '明天', 'Bf 109 F-4', '新赛期开始', '排位']) assert.ok(day.includes(w), w);
+  const season = words(ladderSeasonCard({
+    period, vehicle: { name: 'P-51D-5' }, rotation: [{ date: '2026-12-20', vehicle: { name: 'P-51D-5' } }, { date: '2026-12-21', vehicle: { name: 'Yak-3' } }],
+    challenges: [{ id: 12, challenger: 'Alice', kind: 'ranked' }],
+  }));
+  for (const w of ['天梯赛', '12月20日 – 1月16日', '12月21日', 'Yak-3', '#12', '接受 12', '本期奖励：第 1 名：5000 金鹰；第 2–3 名：2000']) assert.ok(season.includes(w), w);
+  assert.ok(words(ladderSeasonCard({ period: null, upcoming: { name: 'S2', starts_on: '2027-01-17' } })).includes('下一期「S2」1月17日开始'));
+});
+
+test('QQ ladder cards fetch the vehicle pictures from the site; a missing one is left out', async () => {
+  const urls = [];
+  const fetcher = async (url) => {
+    urls.push(url);
+    return url.includes('/images/') ? { ok: false } : { ok: true, headers: new Map([['content-type', 'image/png']]), arrayBuffer: async () => new Uint8Array([1]).buffer };
+  };
+  const pics = await ladderPictures('challenge', { vehicle: { unit: 'yak_3_qq' } }, 'http://api', fetcher);
+  assert.deepEqual(urls, ['http://api/api/vehicle-images/images/yak_3_qq.png', 'http://api/api/vehicle-images/slots/yak_3_qq.png']);
+  assert.match(pics.vehicle, /^data:image\/png;base64,/);
+  assert.deepEqual(await ladderPictures('season', { period: null }, 'http://api', fetcher), {});
 });

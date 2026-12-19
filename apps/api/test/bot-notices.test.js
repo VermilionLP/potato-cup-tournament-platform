@@ -167,6 +167,17 @@ test('noticeBatches: ready and result notices of one event become one message', 
   assert.deepEqual(many.map((b) => b.ids.length), [MERGE_MAX, 2]);
 });
 
+test('noticeBatches: the QQ bot gets the data of the ladder notices it draws as cards', async () => {
+  const { noticeBatches } = await import('../lib/bot-notices.js');
+  const rows = [
+    { id: 1, kind: 'ladder_challenge', tournament_id: 'ladder-1', text: 'c', mentions: [], data: { id: 12, challenger: 'A' } },
+    { id: 2, kind: 'ladder_day', tournament_id: 'ladder-1', text: 'd', mentions: [], data: { vehicle: { name: 'Yak-3' } } },
+    { id: 3, kind: 'confirm', tournament_id: 't1', text: 'x', mentions: [], data: { event: 'W' } },
+  ];
+  const out = noticeBatches(rows);
+  assert.deepEqual(out.map((b) => b.data), [{ id: 12, challenger: 'A' }, { vehicle: { name: 'Yak-3' } }, undefined]);
+});
+
 test('single result texts read as before', () => {
   assert.equal(noticeText.result('W', 'A', 2, 1, 'B', 'A'), '【W】赛果：A 2 : 1 B，A 胜出');
   assert.equal(noticeText.walkover('W', 'A', 'B'), '【W】赛果：A 不战而胜（B 弃权）');

@@ -4,7 +4,8 @@
 // 练习 a practice lobby, 接受 12 takes challenge #12 (the first to accept
 // plays), 取消排位 withdraws one's own, 天梯赛 shows the period. A challenge
 // posted on Discord reaches the QQ group as a notice (and the other way
-// round), so either side can accept it. Replies are plain text here.
+// round), so either side can accept it. Replies are picture cards
+// (src/ladder-cards.js); these texts are their fallback.
 
 import { POOL_NAMES } from './format.js';
 
