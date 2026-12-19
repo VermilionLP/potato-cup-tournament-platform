@@ -245,7 +245,7 @@
 
 {#snippet lobbyRow(m)}
   {#if lobbyMeta?.bot?.enabled}
-    <MatchLobby {tid} match={m} lobby={lobbyOf.get(m.id) || null} {mission} {spectate} {giveVehicle} {online} connected={lobbyMeta.bot.connected} unbound={lobbyMeta.unbound || []} {playerName} onchanged={loadLobbies} />
+    <MatchLobby {tid} match={m} lobby={lobbyOf.get(m.id) || null} {mission} {spectate} {giveVehicle} premiumDrawn={(lobbyMeta.premium || []).includes(m.id)} {online} connected={lobbyMeta.bot.connected} unbound={lobbyMeta.unbound || []} {playerName} onchanged={loadLobbies} />
   {/if}
 {/snippet}
 

@@ -165,8 +165,13 @@ export default async function wtapiRoutes(fastify, opts = {}) {
   // ----------------------------------------------------------- lobbies
 
   fastify.get('/tournaments/:id/lobbies', async (req) => {
-    const [lobbies, unbound, preset] = await Promise.all([repo.lobbiesOf(req.params.id), repo.unboundPlayers(req.params.id), repo.preset(req.params.id)]);
-    return { data: lobbies, meta: { bot: bot.status(), unbound, preset: cleanPreset(preset) } };
+    const [lobbies, unbound, preset, setup, list] = await Promise.all([
+      repo.lobbiesOf(req.params.id), repo.unboundPlayers(req.params.id), repo.preset(req.params.id),
+      matches.banpickSetup(req.params.id), matches.getByTournament(req.params.id),
+    ]);
+    // Matches whose drawn vehicle is premium: the lobby can't hand it out (players use their own lineups).
+    const premium = (list || []).filter((m) => m.status === 'pending' && drawnVehicle(m, setup)?.premium).map((m) => m.id);
+    return { data: lobbies, meta: { bot: bot.status(), unbound, preset: cleanPreset(preset), premium } };
   });
 
   // Online status by UID, kept ONLINE_TTL_MS (the console asks every minute).
@@ -315,6 +320,7 @@ export default async function wtapiRoutes(fastify, opts = {}) {
         const match = await matches.getById(row.match_id);
         const vehicle = drawnVehicle(match, await matches.banpickSetup(row.tournament_id));
         const slotbar = vehicle && slotbarFor(vehicle);
+        if (vehicle?.premium) throw fastify.httpErrors.conflict(`${vehicle.name} 是高级载具，机器人发不了，选手要用自己的`);
         if (!slotbar) throw fastify.httpErrors.conflict('这场比赛的 Ban / Pick 还没有确认载具，或载具池里找不到它的游戏 ID 和国家');
         if (row.status !== 'waiting') throw fastify.httpErrors.conflict('只能在等待进房时换载具，等这一局打完再换');
         return { data: await bot.setVehicle(row, vehicle, slotbar) };

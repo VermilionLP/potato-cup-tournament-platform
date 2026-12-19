@@ -305,7 +305,11 @@ test('the drawn vehicle goes to both players through the slotbar', async () => {
   };
   const done = (vehicle) => ({ banpick: { state: { phase: 'done', group: 'Bf 109', vehicle } } });
   const v = drawnVehicle(done('Bf 109 F-4'), setup, { names: {} });
-  assert.deepEqual(v, { name: 'Bf 109 F-4', unit: 'bf-109f-4', nation: 'Germany', br: null });
+  assert.deepEqual(v, { name: 'Bf 109 F-4', unit: 'bf-109f-4', nation: 'Germany', br: null, premium: false });
+  // A premium (pack, gift, event) vehicle: the lobby can't give it, players use their own lineups.
+  const prem = drawnVehicle(done('Bf 109 F-4'), setup, { names: {}, premium: ['bf-109f-4'] });
+  assert.equal(prem.premium, true);
+  assert.equal(slotbarFor(prem), null);
   // One slot (several copies made the vehicle unavailable after a death).
   const bar = slotbarFor(v).country_germany;
   assert.equal(bar.length, 1);

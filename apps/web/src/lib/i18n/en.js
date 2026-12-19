@@ -3659,6 +3659,8 @@ export default {
   "关掉后选手用自己的阵容进房": "When off, players join with their own lineups",
   "把 BP 载具发给双方": "Give both players the Ban / Pick vehicle",
   "预设观战者": "Preset spectators",
+  " 是高级载具，机器人发不了，选手用自己的阵容（要自己拥有）": " is a premium vehicle the bot can't hand out: players use their own lineups (they must own it)",
+  "{0} 是高级载具，机器人发不了，选手要用自己的": "{0} is a premium vehicle the bot can't hand out: players must use their own",
   "在「可以开打」和「直播中」的比赛下点「游戏里开房」：机器人用这张地图开房，把两位选手分别邀请到 A、B 队；Ban / Pick 确认了载具的，双方都拿到这辆（满改、王牌乘员）。对局打完后机器人按录像自动填报比分，等选手确认；也可以照常手动填报。": "Click \"Open in game\" under a match that can be played or is live: the bot opens a lobby on this map and invites the two players to teams A and B; when Ban / Pick has settled a vehicle, both get it (fully upgraded, ace crew). After the battle the bot reports the score from the replay for the players to confirm; scores can still be reported by hand.",
   "按录像里的胜负和击落数填报比分，双方任意一人确认或 10 分钟无异议后生效；已经有人报分的比赛不会覆盖": "Reports the score from the replay's winner and shoot-downs; it counts once either player confirms it, or after 10 minutes without a dispute. A match someone already reported is left alone",
   "对局结束后自动填报比分": "Report the score after the battle",

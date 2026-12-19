@@ -10,7 +10,7 @@
   import { LOBBY_STATUS, battleLength, lobbyBattles, lobbyOpen, lobbySides, lobbySpectators } from "#lib/event/match-lobby.js";
   import { banPickView } from "#lib/event/my-match.js";
 
-  let { tid, match, lobby = null, mission = null, spectate = false, giveVehicle = true, online = {}, connected = false, unbound = [], playerName, onchanged } = $props();
+  let { tid, match, lobby = null, mission = null, spectate = false, giveVehicle = true, premiumDrawn = false, online = {}, connected = false, unbound = [], playerName, onchanged } = $props();
 
   let busy = $state(false);
   let chat = $state("");
@@ -115,7 +115,9 @@
           上一个房间：{LOBBY_STATUS[lobby.status] || lobby.status}{lobby.error ? `（${lobby.error}）` : ""}
         </span>
       {/if}
-      {#if drawn && !giveVehicle}
+      {#if drawn && premiumDrawn}
+        <span class="text-amber-600 dark:text-amber-400">载具：<span class="font-semibold">{drawn}</span> 是高级载具，机器人发不了，选手用自己的阵容（要自己拥有）</span>
+      {:else if drawn && !giveVehicle}
         <span class="text-muted-foreground">BP 载具不发，选手用自己的阵容</span>
       {:else if drawn}
         <span class="text-muted-foreground">载具：<span class="font-semibold text-foreground">{drawn}</span>（BP 结果，双方同车、满改、王牌乘员）</span>
@@ -169,7 +171,7 @@
       {#if lobby.vehicle?.name}
         <div class="text-muted-foreground">载具：<span class="font-semibold text-foreground">{lobby.vehicle.name}</span>（双方同车、满改、王牌乘员）</div>
       {/if}
-      {#if drawn && drawn !== lobby.vehicle?.name && lobby.status === "waiting"}
+      {#if drawn && !premiumDrawn && drawn !== lobby.vehicle?.name && lobby.status === "waiting"}
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-muted-foreground">BP 抽到的是 {drawn}</span>
           <Button size="sm" variant="outline" class="h-7 text-xs" disabled={busy} onclick={() => act("vehicle", `已换成 ${drawn}`)}>换成这辆</Button>

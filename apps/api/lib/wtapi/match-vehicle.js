@@ -1,11 +1,13 @@
 // The vehicle a match's Ban / Pick drew, given to both players in the
 // in-game lobby (WTApi session_settings.slotbar): the same aircraft with all
 // modifications and weapons and an ace crew at 100 %, so nobody needs to own
-// or have spaded it.
+// or have spaded it. Not a premium (pack, gift, event) vehicle: the game only
+// lets players use those when they own them, so then the lobby opens with the
+// players' own lineups.
 
 import { resolveTemplate } from '@potato-cup/shared/vehicle-pools.js';
 import { unitIdOf } from '../../../web/src/lib/vehicles/wt-units.js';
-import { unitIndex } from '../wt-unit-index.js';
+import { isPremiumUnit, unitIndex } from '../wt-unit-index.js';
 
 const COUNTRIES = {
   usa: 'usa', 'united states': 'usa', us: 'usa',
@@ -20,16 +22,16 @@ export function countryOf(nation) {
   return key ? `country_${key}` : null;
 }
 
-/** session_settings.slotbar for one vehicle ({ unit, nation }), or null. */
 // Copies of the vehicle in the lineup: one. Eight copies (to get round a
 // slot greying out) made the vehicle "not available" after the first death
 // and ended the battle; the WTApi author's advice (2026-12-20): one slot,
 // and don't limit its use (spawn_limit -2 in lobby-rules.js RESPAWN).
 export const SLOT_COPIES = 1;
 
+/** session_settings.slotbar for one vehicle ({ unit, nation, premium }), or null (premium: players use their own). */
 export function slotbarFor(vehicle) {
   const country = countryOf(vehicle?.nation);
-  if (!vehicle?.unit || !country) return null;
+  if (!vehicle?.unit || !country || vehicle.premium) return null;
   const slot = { unit: vehicle.unit, crew: 100, qualification: 2, all_mods: true, all_weapons: true };
   return { [country]: Array.from({ length: SLOT_COPIES }, () => ({ ...slot })) };
 }
@@ -48,5 +50,5 @@ export function drawnVehicle(match, { event, templates }, index = unitIndex()) {
     || vehicles.find((v) => v.name === state.vehicle);
   if (!found) return null;
   const unit = unitIdOf(found, index);
-  return unit ? { name: found.name, unit, nation: found.nation || null, br: found.br ?? null } : null;
+  return unit ? { name: found.name, unit, nation: found.nation || null, br: found.br ?? null, premium: isPremiumUnit(unit, index) } : null;
 }
