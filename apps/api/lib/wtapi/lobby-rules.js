@@ -10,6 +10,17 @@ export const DIFFICULTY = { ab: 'arcade', rb: 'realistic', sb: 'hardcore' };
 export const EMPTY_TIMEOUT_S = 600;
 export const READINESS_TIMEOUT_S = 900;
 export const NAME_MAX = 40;
+// Respawns: a player who is shot down comes back in the same aircraft
+// (rounds of a duel map), as often as needed, at once and for free. The
+// game's lobby default allows one deployment per slot.
+export const RESPAWN = {
+  spawn_limit: -2,
+  reuse_vehicle_slots: true,
+  allow_backups: true,
+  vehicle_cooldown_enabled: false,
+  paid_respawns: false,
+  reset_crew_skills_on_respawn: false,
+};
 // Lobby statuses after which the lobby is gone.
 export const ENDED = new Set(['closing', 'closed', 'failed']);
 
@@ -62,7 +73,7 @@ export function createRequest({ event, p1, p2, mission, slotbar = null, spectato
       empty_timeout_seconds: EMPTY_TIMEOUT_S,
       readiness_timeout_seconds: READINESS_TIMEOUT_S,
     },
-    session_settings: { ...mission, difficulty, ...(slotbar ? { slotbar } : {}) },
+    session_settings: { ...mission, difficulty, ...RESPAWN, ...(slotbar ? { slotbar } : {}) },
     team_a: [new Uid(uidOf(p1))],
     team_b: [new Uid(uidOf(p2))],
     spectators: spectators.filter((uid) => uid && uid !== uidOf(p1) && uid !== uidOf(p2)).map((uid) => new Uid(uid)),

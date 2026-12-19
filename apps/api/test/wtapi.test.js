@@ -67,6 +67,10 @@ test('lobby rules: who can get a lobby and the create command', () => {
 
   const req = createRequest({ event: { name: 'Weekly #30', game_mode: 'ab' }, p1, p2, mission: { mission_name: 'm' }, spectators: ['33', '11'] });
   assert.equal(req.session_settings.difficulty, 'arcade');
+  // Shot down: back in the same aircraft, as often as needed.
+  assert.equal(req.session_settings.spawn_limit, -2);
+  assert.equal(req.session_settings.reuse_vehicle_slots, true);
+  assert.equal(req.session_settings.vehicle_cooldown_enabled, false);
   assert.equal(req.lobby_settings.name, 'PC · Weekly #30');
   assert.equal(commandJson(req.team_a), '[11]');
   assert.equal(commandJson(req.spectators), '[33]');
