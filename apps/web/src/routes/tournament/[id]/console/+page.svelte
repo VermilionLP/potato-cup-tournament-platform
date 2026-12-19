@@ -20,7 +20,7 @@
   import MatchReport from "#lib/components/tournament/MatchReport.svelte";
   import StartCheckinDialog from "#lib/components/tournament/StartCheckinDialog.svelte";
   import MatchLobby from "#lib/components/tournament/MatchLobby.svelte";
-  import { lobbiesByMatch, missionChoice } from "#lib/event/match-lobby.js";
+  import { lobbiesByMatch, missionChoice, presetBody, presetPick } from "#lib/event/match-lobby.js";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import RadioIcon from "@lucide/svelte/icons/radio";
 
@@ -50,6 +50,13 @@
   let spectate = $state(false);
   // Give both players the Ban / Pick vehicle (lineup slots from the lobby); off = their own lineups.
   let giveVehicle = $state(true);
+  // The event's saved defaults (map, the two options, spectators invited to
+  // every lobby): applied once per event, then saved on each change.
+  let presetSpectators = $state([]); // [{ uid, name, player_id }]
+  let presetFor = $state(null); // the event id the defaults were applied for
+  let spectatorInput = $state("");
+  let presetBusy = $state(false);
+  let presetSaved = "";
   let lobbyOf = $derived(lobbiesByMatch(lobbies));
   let mission = $derived(missionChoice(missionPick, missionCustom));
   let lobbyTimer = null;
@@ -67,6 +74,40 @@
   function lobbiesChanged() {
     clearTimeout(lobbyTimer);
     lobbyTimer = setTimeout(loadLobbies, 400);
+  }
+
+  // Saves the map and the two options shortly after they change.
+  $effect(() => {
+    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, spectators: untrack(() => presetSpectators) });
+    const key = JSON.stringify(body);
+    if (presetFor !== tid || !isAdmin || key === presetSaved) return;
+    const id = tid;
+    const timer = setTimeout(() => savePreset(id, body).catch((e) => toast.error("保存开房设置失败: " + e.message)), 600);
+    return () => clearTimeout(timer);
+  });
+
+  async function savePreset(id, body) {
+    const r = await API.setLobbyPreset(id, body);
+    if (id !== tid) return;
+    presetSpectators = r.data?.spectators || [];
+    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, spectators: presetSpectators }));
+  }
+
+  async function changeSpectators(next) {
+    presetBusy = true;
+    try {
+      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, spectators: next }));
+      spectatorInput = "";
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      presetBusy = false;
+    }
+  }
+  function addSpectator() {
+    const text = spectatorInput.trim();
+    if (!text) return;
+    changeSpectators([...presetSpectators, /^[0-9]+$/.test(text) ? { uid: text } : { nick: text }]);
   }
 
   let playerOf = (id) => tournament?.players?.find((p) => p.id === id) || { id, display_name: id };
@@ -91,14 +132,20 @@
     const id = tid;
     channel = savedChannel(id);
     load();
-    loadLobbies();
-    API.getEventMissions(id)
-      .then((r) => {
-        if (id !== tid) return;
-        missions = r.missions || [];
-        if (!missionPick) missionPick = missions[0]?.id || "custom";
-      })
-      .catch(() => {});
+    presetFor = null;
+    Promise.all([API.getEventMissions(id).catch(() => ({ missions: [] })), loadLobbies()]).then(([r]) => {
+      if (id !== tid) return;
+      missions = r.missions || [];
+      const preset = lobbyMeta?.preset || null;
+      const { pick, custom } = presetPick(preset, missions);
+      missionPick = pick;
+      missionCustom = custom;
+      spectate = Boolean(preset?.spectate);
+      giveVehicle = preset ? preset.give_vehicle !== false : true;
+      presetSpectators = preset?.spectators || [];
+      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, spectators: presetSpectators }));
+      presetFor = id;
+    });
     return liveSync(id, {
       current: () => untrack(() => tournament),
       apply: (next) => {
@@ -264,6 +311,23 @@
             <input type="checkbox" bind:checked={giveVehicle} />
             把 BP 载具发给双方
           </label>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-small font-semibold text-muted-foreground">预设观战者</span>
+          {#each presetSpectators as s (s.uid)}
+            <span class="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5">
+              {s.name || s.uid}
+              <button type="button" class="text-muted-foreground hover:text-foreground" title="移除" aria-label="移除" disabled={presetBusy} onclick={() => changeSpectators(presetSpectators.filter((x) => x.uid !== s.uid))}>×</button>
+            </span>
+          {/each}
+          <input
+            bind:value={spectatorInput}
+            placeholder="游戏昵称或 UID"
+            class="field w-40"
+            onkeydown={(e) => e.key === "Enter" && addSpectator()}
+          />
+          <Button size="sm" variant="outline" class="h-7 text-xs" disabled={presetBusy || !spectatorInput.trim()} onclick={addSpectator}>添加</Button>
+          <span class="text-small text-muted-foreground">每次开房都会邀请他们观战（解说、裁判）。地图和上面的选项也会记住。</span>
         </div>
         <p class="text-small text-muted-foreground">
           在「可以开打」和「直播中」的比赛下点「游戏里开房」：机器人用这张地图开房，把两位选手分别邀请到 A、B 队；Ban / Pick 确认了载具的，双方都拿到这辆（满改、王牌乘员）。对局打完后照常填报比分。

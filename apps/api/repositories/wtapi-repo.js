@@ -65,6 +65,17 @@ export function WtApiRepo(db) {
 
     // ------------------------------------------------------------- lobbies
 
+    /** The event's lobby defaults (migration 070), {} when never saved; null when no such event. */
+    async preset(tournamentId) {
+      const r = await db.query('SELECT lobby_preset FROM axsuck.tournaments WHERE id = $1', [tournamentId]);
+      return r.rows[0] ? r.rows[0].lobby_preset || {} : null;
+    },
+
+    async setPreset(tournamentId, preset) {
+      const r = await db.query('UPDATE axsuck.tournaments SET lobby_preset = $2 WHERE id = $1 RETURNING lobby_preset', [tournamentId, JSON.stringify(preset)]);
+      return r.rows[0]?.lobby_preset || null;
+    },
+
     async lobbiesOf(tournamentId) {
       const r = await db.query(`SELECT ${LOBBY_COLUMNS} FROM axsuck.match_lobbies WHERE tournament_id = $1 ORDER BY created_at DESC, id DESC`, [tournamentId]);
       return r.rows;
