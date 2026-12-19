@@ -17,8 +17,6 @@ const BOT_EN = {
   '你现在没有可以报分的比赛。': 'You have no match to report a score for right now.',
   '你现在没有等你确认的比分。': 'No score is waiting for your confirmation.',
   '你现在没有可以提出异议的结果。': 'You have no result to dispute.',
-  '你现在没有需要 Ban/Pick 的比赛。': 'You have no match with a Ban / Pick right now.',
-  '这场比赛不是你的，或者已经结束了': 'That match is not yours, or it is over.',
   '这场赛事没有开启 Ban/Pick': 'This event has no Ban / Pick.',
   '这场赛事没有载具池模板': 'This event has no vehicle pool.',
   '双方选手确定后才能 Ban/Pick': 'Ban / Pick starts once both players are known.',
