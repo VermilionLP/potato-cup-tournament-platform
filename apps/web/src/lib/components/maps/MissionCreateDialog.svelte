@@ -43,6 +43,7 @@
       else body.source_url = link.trim();
       const { mission } = await API.createMission(body);
       toast.success(`已添加「${mission.name}」`);
+      if (mission.check_count) toast.warning(`逻辑检查发现 ${mission.check_count} 个可能的问题，请在「逻辑」里查看`);
       open = false;
       goto(`/maps/${mission.id}`);
     } catch (e) {
