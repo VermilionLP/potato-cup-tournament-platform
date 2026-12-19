@@ -56,8 +56,8 @@ export function statusLine(v) {
     const left = (v.rules?.bansPerPlayer || 0) * 2 - (v.bans || []).length;
     return `**${nameOf(v, v.turn)}** bans next · ${left} ban${left === 1 ? '' : 's'} left`;
   }
-  if (v.phase === 'drawGroup') return v.group ? `Drawn group **${en(v.group)}**: use it or reroll` : 'Either player can **draw a group**';
-  if (v.phase === 'drawVehicle') return v.vehicle ? `Drawn **${v.vehicle}**: confirm it or reroll` : `Draw a vehicle from **${en(v.group)}** (${(v.vehicles || []).length} left)`;
+  if (v.phase === 'drawGroup') return v.group ? `Drawn group **${en(v.group)}**: use it` : 'Either player can **draw a group**';
+  if (v.phase === 'drawVehicle') return v.vehicle ? `Drawn **${v.vehicle}**: confirm it` : `Draw a vehicle from **${en(v.group)}** (${(v.vehicles || []).length} left)`;
   if (v.phase === 'done') return 'Ready to play · report the score with `/report 2:1`';
   return '';
 }

@@ -5,6 +5,7 @@
 // to the QQ group through the community bot when the bots are on
 // (lib/bot-notices.js), whether or not web push is set up.
 
+import { banTurn } from '@potato-cup/shared/banpick.js';
 import { LOBBY_BOT_REPORTER, reportIsFor } from '@potato-cup/shared/reporters.js';
 import { MatchRepo } from '../repositories/match-repo.js';
 import { getPlayerDisplayName } from '../repositories/player-repo.js';
@@ -230,7 +231,7 @@ export async function notifyBanTurn(db, tournamentId, match, record, log) {
   const push = pushEnabled();
   const qq = botNoticesEnabled();
   if ((!push && !qq) || state?.phase !== 'ban') return 0;
-  const side = state.bans.length % 2 === 0 ? 'A' : 'B';
+  const side = banTurn(state);
   const playerId = side === 'A' ? match.player1_id : match.player2_id;
   const opponentId = side === 'A' ? match.player2_id : match.player1_id;
   if (!playerId || !(await claimNotice(db, match.id, `bp-turn-${state.bans.length}-${playerId}`))) return 0;

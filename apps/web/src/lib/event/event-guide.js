@@ -171,13 +171,15 @@ function banpickPoints(rules) {
   const r = normalizeRules(rules);
   // Spelled out per kind so each sentence translates whole.
   const groupRemovals = (n) =>
-    n === null ? "不满意可以移出大组重新抽，次数不限。" : n === 0 ? "抽到的大组不能移出。" : `不满意可以移出大组重新抽，最多 ${n} 次。`;
+    n === 0 ? "抽到的大组不能移出。" : n === null ? "抽到什么打什么；需要重抽时由管理员移出大组，次数不限。" : `抽到什么打什么；需要重抽时由管理员移出大组，最多 ${n} 次。`;
   const vehicleRemovals = (n) =>
-    n === null ? "不满意可以移出载具重新抽，次数不限。" : n === 0 ? "抽到的载具不能移出。" : `不满意可以移出载具重新抽，最多 ${n} 次。`;
+    n === 0 ? "抽到的载具不能移出。" : n === null ? "抽到什么打什么；需要重抽时由管理员移出载具，次数不限。" : `抽到什么打什么；需要重抽时由管理员移出载具，最多 ${n} 次。`;
   return [
     "对阵的上方选手为 A 方，下方为 B 方；双方都打开这场比赛的 Ban / Pick，按页面顶部的提示一步步操作。",
     r.bansPerPlayer
-      ? `禁用：A、B 轮流各禁 ${r.bansPerPlayer} 个大组，A 方先禁；不想禁用可以空过。`
+      ? r.bansPerPlayer > 1 && r.banOrder === "snake"
+        ? `禁用：A、B 各禁 ${r.bansPerPlayer} 个大组，蛇形顺序（A B B A …），A 方先禁；不想禁用可以空过。`
+        : `禁用：A、B 轮流各禁 ${r.bansPerPlayer} 个大组，A 方先禁；不想禁用可以空过。`
       : "本场不禁用，直接抽取。",
     r.bansPerPlayer && r.skipBansAt
       ? `去掉双方没有都满黑桃的高级载具后，如果只剩 ${r.skipBansAt} 个大组或更少，就跳过禁用，直接抽取。`
@@ -186,6 +188,7 @@ function banpickPoints(rules) {
     r.drawVehicle
       ? `抽载具：在抽到的大组里随机抽一辆。${vehicleRemovals(r.vehicleRerolls)}`
       : "抽到大组即结束：本场在该组内任选载具。",
+    "管理员也可以直接指定本场载具，不用抽取。",
     "最后点「确认抽取结果」锁定，直播画面会同步显示。锁定后不能再改，有问题请找管理员。",
   ].filter(Boolean);
 }

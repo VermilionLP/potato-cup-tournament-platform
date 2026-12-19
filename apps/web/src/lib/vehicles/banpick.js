@@ -38,6 +38,7 @@ const ACTION_TEXT = {
   drawVehicle: (e) => `抽到载具 ${e.vehicle}`,
   removeVehicle: (e) => `移出载具 ${e.vehicle}`,
   confirm: (e) => `确认结果：${e.vehicle || `${e.group}（组内任选）`}`,
+  assign: (e) => `指定载具：${e.vehicle || `${e.group}（组内任选）`}`,
   reset: () => "重置 Ban/Pick",
 };
 

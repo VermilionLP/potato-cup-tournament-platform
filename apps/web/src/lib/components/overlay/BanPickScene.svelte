@@ -15,7 +15,7 @@
   import { withoutExcluded } from "@potato-cup/shared/spaded.js";
   import { untrack } from "svelte";
   import { fade } from "svelte/transition";
-  import { availableGroups, availableVehicles, bansOf, effectiveLog, groupVehicles, initialBanPick, matchRules, removedNames } from "#lib/vehicles/banpick.js";
+  import { availableGroups, availableVehicles, banTurn, bansOf, effectiveLog, groupVehicles, initialBanPick, matchRules, removedNames } from "#lib/vehicles/banpick.js";
   import { matchStageLabels, tierEnglish } from "#lib/overlay/overlay.js";
   import { slotImage, slotImageDirect, unitImage, unitImageDirect } from "#lib/vehicles/wt-units.js";
   import { loadVehicleSpecs, specCards } from "#lib/vehicles/vehicle-specs.js";
@@ -65,7 +65,7 @@
   // Stage: 1 groups, 2 vehicles, 3 locked in. The reveal waits for a roll
   // to land.
   let stage = $derived(bp.phase === "done" && !rolling ? 3 : bp.phase === "drawVehicle" || (bp.phase === "done" && rolling) ? 2 : 1);
-  let turn = $derived(bp.phase === "ban" ? (bp.bans.length % 2 === 0 ? "A" : "B") : null);
+  let turn = $derived(banTurn(bp));
   let groupEntry = $derived(grouped.find((g) => g.group === bp.group) || null);
   let groupsLeft = $derived(availableGroups(bp, grouped).length);
   let shownVehicleName = $derived(rolling && rollingPhase === "drawVehicle" ? rollingLabel : bp.vehicle);

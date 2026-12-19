@@ -23,8 +23,11 @@
   const freeVehicleRedraw = $derived(rules.vehicleRerolls === null);
   const canGoBack = $derived(rules.groupRerolls === null && rules.vehicleRerolls === null);
   const off = $derived(busy || rolling);
-  // Players act on their own turn; spectators only watch.
-  const actor = $derived(can("drawGroup"));
+  // The two players and admins act; spectators only watch. Each button is
+  // shown only to who may use it (players play what they draw: redraws are
+  // for admins).
+  const actor = $derived(!me || Boolean(me.admin) || Boolean(me.side));
+  const allowed = (list) => list.filter((b) => !b.action || can(b.action));
   const removals = (n) => (n === null ? "" : `（剩 ${n} 次）`);
 
   const STEPS = $derived(
@@ -43,7 +46,7 @@
   let now = $derived.by(() => {
     if (bp.phase === "done") {
       return {
-        title: `已锁定：${resultLabel(bp)}`,
+        title: bp.assigned ? `管理员指定：${resultLabel(bp)}` : `已锁定：${resultLabel(bp)}`,
         hint: "本场载具已确定，比赛结束后填报比分。",
         primary: onscore ? { label: "填报比分", icon: ArrowRightIcon, onclick: onscore } : null,
         secondary: [],
@@ -67,24 +70,24 @@
           secondary: [],
         };
       }
-      const redraw = freeGroupRedraw ? [{ label: "重新抽取", onclick: () => ondraw("drawGroup"), disabled: !groupsLeft.length }] : [];
-      const remove = [{ label: `移出该组${removals(left.groups)}`, onclick: () => run("removeGroup"), disabled: left.groups === 0 }];
+      const redraw = freeGroupRedraw ? [{ action: "drawGroup", label: "重新抽取", onclick: () => ondraw("drawGroup"), disabled: !groupsLeft.length }] : [];
+      const remove = [{ action: "removeGroup", label: `移出该组${removals(left.groups)}`, onclick: () => run("removeGroup"), disabled: left.groups === 0 }];
       return rules.drawVehicle
         ? {
             title: `抽到大组：${bp.group}`,
-            hint: "满意就使用该组，接着抽具体载具；不满意可以移出重抽。",
+            hint: "使用该组，接着抽具体载具（抽到什么打什么，重抽只有管理员可以操作）。",
             primary: { label: "使用该组，去抽载具", icon: ArrowRightIcon, onclick: () => run("confirmGroup") },
-            secondary: [...redraw, ...remove],
+            secondary: allowed([...redraw, ...remove]),
           }
         : {
             title: `抽到大组：${bp.group}`,
             hint: "确认后本场在该组内任选载具，结果会锁定。",
             primary: { label: "确认抽取结果", icon: LockIcon, onclick: () => run("confirm"), attention: true },
-            secondary: [...redraw, ...remove],
+            secondary: allowed([...redraw, ...remove]),
           };
     }
     // drawVehicle
-    const back = canGoBack ? [{ label: "返回大组", onclick: () => run("backToGroups") }] : [];
+    const back = allowed(canGoBack ? [{ action: "backToGroups", label: "返回大组", onclick: () => run("backToGroups") }] : []);
     if (!bp.vehicle) {
       return {
         title: `抽取 ${bp.group} 组的载具`,
@@ -97,11 +100,11 @@
       title: `抽到载具：${bp.vehicle}`,
       hint: "确认后锁定本场载具，双方就按它比赛。",
       primary: { label: "确认抽取结果", icon: LockIcon, onclick: () => run("confirm"), attention: true },
-      secondary: [
-        ...(freeVehicleRedraw ? [{ label: "重新抽取", onclick: () => ondraw("drawVehicle"), disabled: !vehiclesLeft.length }] : []),
-        { label: `移出该载具${removals(left.vehicles)}`, onclick: () => run("removeVehicle"), disabled: left.vehicles === 0 },
+      secondary: allowed([
+        ...(freeVehicleRedraw ? [{ action: "drawVehicle", label: "重新抽取", onclick: () => ondraw("drawVehicle"), disabled: !vehiclesLeft.length }] : []),
+        { action: "removeVehicle", label: `移出该载具${removals(left.vehicles)}`, onclick: () => run("removeVehicle"), disabled: left.vehicles === 0 },
         ...back,
-      ],
+      ]),
     };
   });
   const showButtons = $derived(bp.phase === "done" || actor);

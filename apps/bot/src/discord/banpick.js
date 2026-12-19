@@ -34,11 +34,11 @@ function phaseText(v) {
   }
   if (v.phase === 'drawGroup') {
     if (!v.group) return '**Draw a group.** Either player can draw.';
-    return `Drawn group: **${en(v.group)}**. ${v.rules?.drawVehicle ? 'Use it to draw a vehicle, or reroll the group.' : 'Confirm it, or reroll the group.'}`;
+    return `Drawn group: **${en(v.group)}**. ${v.rules?.drawVehicle ? 'Use it to draw a vehicle.' : 'Confirm it.'}`;
   }
   if (v.phase === 'drawVehicle') {
     if (!v.vehicle) return `Group **${en(v.group)}**: draw a vehicle (${v.vehicles.length} left).`;
-    return `Drawn vehicle: **${v.vehicle}** (group ${en(v.group)}). Confirm it, or reroll.`;
+    return `Drawn vehicle: **${v.vehicle}** (group ${en(v.group)}). Confirm it (play what you draw; only admins can reroll, on the site).`;
   }
   if (v.phase === 'done') return `✅ **Result: ${v.vehicle || `${en(v.group)} (any vehicle of the group)`}**\nReady to play. Report the score afterwards with \`/report 2:1\`.`;
   return '';
@@ -84,15 +84,13 @@ export function boardPayload(v, site) {
       controls.push(v.rules?.drawVehicle
         ? button(id('confirmGroup'), `Use ${en(v.group)}`, 3)
         : button(id('confirm'), 'Confirm', 3, { disabled: !v.can_confirm }));
-      if (v.rerolls?.groups !== 0) controls.push(button(id('removeGroup'), `Reroll group${left(v.rerolls?.groups)}`, 2));
     }
   } else if (v.phase === 'drawVehicle') {
     if (!v.vehicle) controls.push(button(id('drawVehicle'), '🎲 Draw a vehicle', 1, { disabled: !v.vehicles.length }));
     else {
       controls.push(button(id('confirm'), `Confirm ${v.vehicle}`, 3, { disabled: !v.can_confirm }));
-      if (v.rerolls?.vehicles !== 0) controls.push(button(id('removeVehicle'), `Reroll vehicle${left(v.rerolls?.vehicles)}`, 2));
     }
-    if (v.rerolls?.groups === null && v.rerolls?.vehicles === null) controls.push(button(id('backToGroups'), 'Back to groups', 2));
+    // Players play what they draw: rerolls are for admins, on the site.
   }
   controls.push(button(`bp:${v.match_id}:refresh`, '↻', 2));
   controls.push(button(null, 'Open on the site', 5, { url: eventUrl(site, v.tournament_id) }));

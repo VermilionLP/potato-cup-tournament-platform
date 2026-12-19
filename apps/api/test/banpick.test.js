@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { act, actionProblem, bansSkippedLabel, effectiveEntries, emptyRecord, groupVehicles, matchRules, replay } from '@potato-cup/shared/banpick.js';
+import { act, actionProblem, mayAct, bansSkippedLabel, effectiveEntries, emptyRecord, groupVehicles, matchRules, replay } from '@potato-cup/shared/banpick.js';
 
 const grouped = groupVehicles([
   { group: 'GA', name: 'a1' }, { group: 'GA', name: 'a2' },
@@ -74,12 +74,43 @@ test('removal limits and draw-free redraws follow the rules', () => {
   const ctx = (who) => ({ grouped, rules: limited, rand: first, ...who });
   let r = emptyRecord(limited);
   r = act(r, { action: 'drawGroup' }, ctx(A)).record;
-  assert.match(act(r, { action: 'drawGroup' }, ctx(A)).error, /不能/);
-  r = act(r, { action: 'removeGroup' }, ctx(A)).record;
+  assert.match(act(r, { action: 'drawGroup' }, ctx(ADMIN)).error, /不能/);
+  r = act(r, { action: 'removeGroup' }, ctx(ADMIN)).record;
   assert.deepEqual(r.state.removedGroups, ['GA']);
   r = act(r, { action: 'drawGroup' }, ctx(B)).record;
   assert.equal(r.state.group, 'GB');
-  assert.match(act(r, { action: 'removeGroup' }, ctx(B)).error, /不能/);
+  assert.match(act(r, { action: 'removeGroup' }, ctx(ADMIN)).error, /不能/);
+});
+
+test('players play what they draw: redraws and setting the vehicle are for admins', () => {
+  const free = { ...rules, bansPerPlayer: 0 };
+  const ctx = (who) => ({ grouped, rules: free, rand: first, ...who });
+  let r = act(emptyRecord(free), { action: 'drawGroup' }, ctx(A)).record;
+  for (const action of ['drawGroup', 'removeGroup']) {
+    const out = act(r, { action }, ctx(B));
+    assert.match(out.error, /抽到什么打什么/, action);
+    assert.equal(out.status, 403);
+  }
+  r = act(r, { action: 'confirmGroup' }, ctx(B)).record;
+  r = act(r, { action: 'drawVehicle' }, ctx(B)).record;
+  for (const action of ['drawVehicle', 'removeVehicle', 'backToGroups']) assert.match(act(r, { action }, ctx(A)).error, /抽到什么打什么/, action);
+  assert.equal(mayAct(r, 'removeVehicle', { side: 'A' }, A.by), false);
+  assert.equal(mayAct(r, 'removeVehicle', { admin: true }, 'admin'), true);
+  assert.equal(mayAct(null, 'assign', { side: 'A' }, A.by), false);
+  // An admin sets the vehicle from any step; undo brings the draw back.
+  assert.match(act(r, { action: 'assign', group: 'GB', vehicle: 'b1' }, ctx(A)).error, /只有管理员/);
+  assert.match(act(r, { action: 'assign', group: 'GB' }, ctx(ADMIN)).error, /请选择载具/);
+  assert.match(act(r, { action: 'assign', group: 'GB', vehicle: 'a1' }, ctx(ADMIN)).error, /不在这个大组/);
+  const set = act(r, { action: 'assign', group: 'GB', vehicle: 'b1' }, ctx(ADMIN)).record;
+  assert.equal(set.state.phase, 'done');
+  assert.equal(set.state.vehicle, 'b1');
+  assert.equal(set.state.assigned, true);
+  const back = act(set, { action: 'undo' }, ctx(ADMIN)).record;
+  assert.equal(back.state.phase, 'drawVehicle');
+  // Straight from the bans too.
+  const early = act(emptyRecord(rules), { action: 'assign', group: 'GC', vehicle: 'c1' }, { grouped, rules, ...ADMIN }).record;
+  assert.equal(early.state.vehicle, 'c1');
+  assert.equal(early.state.phase, 'done');
 });
 
 test('only admins reset; a reset uses the template rules and trims the log', () => {
@@ -166,4 +197,13 @@ test('few groups after the spaded filter: no bans, straight to the draw', () => 
   assert.equal(matchRules({ ...rules, skipBansAt: 0 }, grouped).bansPerPlayer, 1);
   assert.equal(matchRules({ ...rules, bansPerPlayer: 0 }, grouped).bansSkipped, undefined);
   assert.equal(bansSkippedLabel(matchRules(rules, four)), '');
+});
+
+test('snake ban order: A B B A, alternate stays A B A B', async () => {
+  const { banTurn, normalizeRules } = await import('@potato-cup/shared/banpick.js');
+  const turns = (banOrder) => [0, 1, 2, 3].map((i) => banTurn({ phase: 'ban', bans: Array(i).fill({}), rules: normalizeRules({ bansPerPlayer: 2, banOrder }) }));
+  assert.deepEqual(turns('snake'), ['A', 'B', 'B', 'A']);
+  assert.deepEqual(turns('alternate'), ['A', 'B', 'A', 'B']);
+  assert.equal(normalizeRules({}).banOrder, 'alternate');
+  assert.equal(normalizeRules({ banOrder: 'bogus' }).banOrder, 'alternate');
 });

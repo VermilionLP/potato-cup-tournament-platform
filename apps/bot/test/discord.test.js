@@ -81,10 +81,10 @@ test('the Ban / Pick board: a button per group that can be banned, then the draw
 
   const drawn = boardPayload(view({ phase: 'drawGroup', turn: null, group: 'Props' }), SITE);
   const labels = drawn.components[0].components.map((c) => c.label);
-  assert.deepEqual(labels.slice(0, 2), ['Use Props', 'Reroll group']);
+  assert.deepEqual(labels.slice(0, 2), ['Use Props', '↻']);
 
   const vehicle = boardPayload(view({ phase: 'drawVehicle', turn: null, group: 'Props', vehicle: 'Bf 109 F-4', can_confirm: true }), SITE);
-  assert.deepEqual(vehicle.components[0].components.slice(0, 2).map((c) => c.label), ['Confirm Bf 109 F-4', 'Reroll vehicle (1 left)']);
+  assert.deepEqual(vehicle.components[0].components.slice(0, 2).map((c) => c.label), ['Confirm Bf 109 F-4', '↻']);
 
   const done = boardPayload(view({ phase: 'done', turn: null, group: 'Props', vehicle: 'Bf 109 F-4' }), SITE);
   assert.match(done.embeds[0].description, /Result: Bf 109 F-4/);
