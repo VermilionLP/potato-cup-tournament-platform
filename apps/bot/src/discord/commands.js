@@ -14,7 +14,7 @@ import { inputOf, parseButton } from './banpick.js';
 import { pictured } from './cards.js';
 import { boardPicture } from './bpcard.js';
 import { commandLine, who } from './log.js';
-import { followUp, interactionOf, reply, usePictures } from './rest.js';
+import { errorText, followUp, interactionOf, reply, usePictures } from './rest.js';
 import { PING_BUTTON, acceptedPing, challengeCard, expireCardLater, parseLadderButton, seasonPayload, togglePingRole, withRolePing } from './ladder.js';
 import { ladderPictured } from './ladder-card.js';
 import {
@@ -59,7 +59,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
       if (out) await reply(session, out);
       logger.info?.(`${who(session)}${where(session)} ${commandLine(what, args)}`);
     } catch (err) {
-      logger.warn?.(`[discord] ${who(session)}${where(session)} ${commandLine(what, args)} failed: ${err?.message || err}`);
+      logger.warn?.(`[discord] ${who(session)}${where(session)} ${commandLine(what, args)} failed: ${errorText(err)}`);
       await reply(session, oops(failed(err))).catch(() => {});
     }
   };
@@ -229,7 +229,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
       expireLater(session.bot, msg, c);
       logger.info?.(`${who(session)}${where(session)} /${what}: challenge #${c.id}`);
     } catch (err) {
-      logger.warn?.(`[discord] ${who(session)}${where(session)} /${what} failed: ${err?.message || err}`);
+      logger.warn?.(`[discord] ${who(session)}${where(session)} /${what} failed: ${errorText(err)}`);
       await reply(session, oops(failed(err))).catch(() => {});
     }
   };
@@ -261,7 +261,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
           : now === 'off' ? '🔕 Ranked pings are off. Press again to turn them back on.' : 'Ranked pings are not set up on this server.'), { ephemeral: true });
         logger.info?.(`${who(session)} turned ranked pings ${now || '(not set up)'}`);
       } catch (err) {
-        logger.warn?.(`[discord] ${who(session)} ranked pings: ${err?.message || err}`);
+        logger.warn?.(`[discord] ${who(session)} ranked pings: ${errorText(err)}`);
         await privately('Could not change your role: the bot needs Manage Roles, and its role must be above the ladder role.');
       }
       return;
@@ -276,7 +276,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
       } catch (err) {
         // Taken, cancelled or run out: redraw the card as it is now.
         if (err?.view) await reply(session, challengeCard(err.view, publicUrl)).catch(() => {});
-        logger.warn?.(`[discord] ${who(session)} ${ladder.action} challenge #${ladder.id} failed: ${err?.message || err}`);
+        logger.warn?.(`[discord] ${who(session)} ${ladder.action} challenge #${ladder.id} failed: ${errorText(err)}`);
         await privately(failed(err));
       }
       return;
@@ -309,7 +309,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
         const fresh = await site.banpick(key, click.matchId).catch(() => null);
         if (fresh) await reply(session, await board(fresh)).catch(() => {});
       }
-      logger.warn?.(`[discord] ${who(session)} Ban/Pick match #${click.matchId} ${click.action} failed: ${err?.message || err}`);
+      logger.warn?.(`[discord] ${who(session)} Ban/Pick match #${click.matchId} ${click.action} failed: ${errorText(err)}`);
       await privately(failed(err));
     }
   });

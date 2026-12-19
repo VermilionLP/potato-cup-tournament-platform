@@ -8,6 +8,18 @@
 
 const EPHEMERAL = 1 << 6;
 
+/**
+ * An error for the log: with Discord's own reason when it refused a request
+ * ("Bad Request: Invalid Form Body {components…}"), not only the status.
+ */
+export function errorText(err) {
+  const d = err?.response?.data;
+  const msg = err?.message || String(err);
+  if (!d || typeof d !== 'object') return msg;
+  const why = [d.message, d.code ? `(code ${d.code})` : null, d.errors ? JSON.stringify(d.errors).slice(0, 400) : null].filter(Boolean).join(' ');
+  return why ? `${msg}: ${why}` : msg;
+}
+
 // Turns a payload into a picture card before it goes out (cards.js
 // pictured, set by registerDiscord when the renderer starts); none in tests.
 let picture = async (payload) => payload;

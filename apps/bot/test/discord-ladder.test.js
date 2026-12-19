@@ -148,3 +148,10 @@ test('the ranked pings button gives the ladder role, a second press takes it bac
   assert.equal(calls[0][1], `/guilds/999999999999999999/members/555555555555555555/roles/${role}`);
   assert.equal(await togglePingRole(bot, click([]), null), null);
 });
+
+test('errors in the log carry Discord\'s reason', async () => {
+  const { errorText } = await import('../src/discord/rest.js');
+  const err = Object.assign(new Error('Bad Request'), { response: { status: 400, data: { message: 'Invalid Form Body', code: 50035, errors: { components: { 0: { _errors: [{ code: 'X' }] } } } } } });
+  assert.match(errorText(err), /^Bad Request: Invalid Form Body \(code 50035\) \{"components"/);
+  assert.equal(errorText(new Error('timeout')), 'timeout');
+});

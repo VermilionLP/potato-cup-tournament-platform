@@ -80,7 +80,10 @@ const PICTURES = {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Errors from the adapter repeat the whole request; the gist is enough.
-const short = (err) => String(err?.message || err).replace(/args: \{.*\}, /, '').slice(0, 160);
+const short = (err) => {
+  const why = err?.response?.data?.message; // Discord's reason for a refused request
+  return `${String(err?.message || err).replace(/args: \{.*\}, /, '')}${why ? `: ${why}` : ''}`.slice(0, 200);
+};
 
 const idsOf = (notice) => (Array.isArray(notice.ids) && notice.ids.length ? notice.ids : [notice.id]);
 
