@@ -1,8 +1,8 @@
 <script>
-  // The Discord ranked ladder (天梯赛) on the ladder page: the running
-  // period, today's vehicle and the next days (one vehicle a day, Beijing
-  // time, @potato-cup/shared/ladder-season.js), the rewards, how to play on
-  // Discord and the latest ladder matches. Admins set periods up in
+  // The Discord ranked ladder (天梯赛) at the top of the /ranked tab: the
+  // running period, today's vehicle and the next days (one vehicle a day,
+  // Beijing time, @potato-cup/shared/ladder-season.js), the rewards and how
+  // to play. The tab lists the matches below it. Admins set periods up in
   // LadderSeasonDialog (loaded on first open).
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
@@ -18,7 +18,8 @@
   import CalendarClockIcon from "@lucide/svelte/icons/calendar-clock";
   import SettingsIcon from "@lucide/svelte/icons/settings";
 
-  let { ondivision = undefined } = $props();
+  /** onloaded(data): the season view once loaded (the page picks the running period). */
+  let { onloaded = undefined } = $props();
 
   const loadDialog = lazy(() => import("./LadderSeasonDialog.svelte"));
   let Dialog = $state(null);
@@ -32,11 +33,11 @@
       ? [GAME_MODES.find((m) => m.id === period.game_mode)?.code, VEHICLE_POOLS.find((p) => p.id === period.vehicle_pool)?.name].filter(Boolean).join(" ")
       : "",
   );
-  let played = $derived((data?.matches || []).filter((m) => m.status === "completed").slice(0, 5));
 
   async function load() {
     try {
       data = (await API.getLadderSeason())?.data || null;
+      onloaded?.(data);
     } catch (e) {
       console.warn("ladder season failed", e);
     }
@@ -71,9 +72,9 @@
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-heading font-bold">天梯赛 · {period.name}</h2>
             {#if division}
-              <button type="button" class="contents" onclick={() => ondivision?.(period.game_mode, period.vehicle_pool)} title="查看这个分榜">
+              <a href="/ladder?mode={encodeURIComponent(period.game_mode)}&pool={encodeURIComponent(period.vehicle_pool)}" class="contents" title="查看这个分榜的天梯 MMR">
                 <Badge variant="outline" class="text-xs font-bold border-primary/40 text-brand-ink">{division}</Badge>
-              </button>
+              </a>
             {/if}
             <Badge variant="outline" class="text-xs">BO5</Badge>
           </div>
@@ -132,21 +133,6 @@
         </div>
       </div>
 
-      {#if played.length}
-        <div>
-          <div class="mb-1 text-small font-semibold text-muted-foreground">最近的天梯赛对局</div>
-          <ul class="space-y-0.5 text-small">
-            {#each played as m (m.id)}
-              <li class="flex flex-wrap items-center gap-x-2">
-                <span class={m.winner_id === m.player1_id ? "font-bold" : ""}>{m.player1_id}</span>
-                <span class="num font-bold">{m.score1} : {m.score2}</span>
-                <span class={m.winner_id === m.player2_id ? "font-bold" : ""}>{m.player2_id}</span>
-                {#if m.vehicle?.name}<span class="text-muted-foreground">· <GlyphText text={m.vehicle.name} /></span>{/if}
-              </li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
     </Card.Content>
   </Card.Root>
 {:else if data && isAdmin}

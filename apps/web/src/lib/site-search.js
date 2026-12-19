@@ -33,6 +33,7 @@ export const PAGES = [
   { href: "/ladder", label: "天梯 MMR", words: ["天梯", "mmr", "ladder", "elo", "排行", "ranking"] },
   { href: "/points", label: "年度积分榜", words: ["积分", "points", "年度"] },
   { href: "/top", label: "年度 Top20", words: ["top20", "top", "年度"] },
+  { href: "/ranked", label: "天梯赛", words: ["天梯赛", "排位", "ranked", "queue", "赛期", "对局记录"] },
   { href: "/hall", label: "名人堂", words: ["名人堂", "hall", "fame", "冠军", "champions"] },
   { href: "/season", label: "赛季总览", words: ["赛季", "season", "总览"] },
   { href: "/stats", label: "数据", words: ["数据", "统计", "stats", "statistics"] },

@@ -1,5 +1,7 @@
 // The Discord ranked ladder (天梯赛, migration 071, lib/ladder-queue.js).
 //
+//   GET    /ladder/periods                      every period (the 天梯赛 tab's picker)
+//   GET    /ladder/periods/:id                  a period, its matches (newest first) and its table (wins, losses, games)
 //   GET    /ladder/season                       the running period, today's vehicle, the next days, open challenges,
 //                                               recent matches; admins also get every period (`periods`)
 //   POST   /ladder/seasons                      admins: a new period {name, game_mode, vehicle_pool, starts_on, ends_on,
@@ -22,7 +24,7 @@
 import { cleanPeriod, periodProblem } from '@potato-cup/shared/ladder-season.js';
 import { isAdminRequest, requireAdmin } from '../lib/admin.js';
 import { requireBot } from '../lib/bot-auth.js';
-import { acceptChallenge, cancelChallenge, challengeView, postChallenge, seasonView } from '../lib/ladder-queue.js';
+import { acceptChallenge, cancelChallenge, challengeView, periodList, periodRecord, postChallenge, seasonView } from '../lib/ladder-queue.js';
 import { isPremiumUnit, unitIndex } from '../lib/wt-unit-index.js';
 import { unitIdOf } from '../../web/src/lib/vehicles/wt-units.js';
 import { LadderSeasonRepo } from '../repositories/ladder-season-repo.js';
@@ -49,6 +51,14 @@ export default async function ladderSeasonRoutes(fastify) {
   // ------------------------------------------------------------- site
 
   fastify.get('/ladder/season', async (req) => ({ data: await seasonView(fastify.db, { repo, admin: isAdminRequest(req) }) }));
+
+  // The 天梯赛 tab: every period, and one period's matches and table.
+  fastify.get('/ladder/periods', async () => ({ data: await periodList(fastify.db, { repo }) }));
+  fastify.get('/ladder/periods/:id', async (req) => {
+    const record = await periodRecord(fastify.db, req.params.id, { repo });
+    if (!record) throw fastify.httpErrors.notFound('No such ladder period');
+    return { data: record };
+  });
 
   /** The admin's form, cleaned and checked, with each vehicle's game unit filled in. */
   async function periodOf(req, old = null) {

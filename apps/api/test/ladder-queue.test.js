@@ -208,3 +208,27 @@ test('QQ: Chinese messages, a challenge announced on Discord only, cancel withou
   await postChallenge(d.fastify, { playerId: 'alice', kind: 'practice' }, d.opts);
   assert.ok(d.queries.some((q) => /SET discord_sent_at = NOW\(\)/.test(q)));
 });
+
+test('a period table: wins first, then win rate, then games; open matches left out', async () => {
+  const { periodStandings } = await import('../lib/ladder-queue.js');
+  const m = (id, a, b, s1, s2, status = 'completed') => ({ id, player1_id: a, player2_id: b, score1: s1, score2: s2, status, winner_id: status === 'completed' ? (s1 > s2 ? a : b) : null });
+  const table = periodStandings([m(1, 'A', 'B', 3, 1), m(2, 'A', 'C', 3, 2), m(3, 'C', 'B', 3, 0), m(4, 'B', 'C', 0, 0, 'pending')]);
+  assert.deepEqual(table.map((r) => [r.player_id, r.played, r.wins, r.losses, r.games_won, r.games_lost]), [
+    ['A', 2, 2, 0, 6, 3],
+    ['C', 2, 1, 1, 5, 3],
+    ['B', 2, 0, 2, 1, 6],
+  ]);
+});
+
+test('a period record hides the vehicles and maps, and 404s an unknown period', async () => {
+  const { periodRecord } = await import('../lib/ladder-queue.js');
+  const repo = {
+    period: async (id) => (id === 1 ? { id: 1, name: 'S1', tournament_id: 'ladder-1', vehicles: [{ name: 'X' }], mission_id: 5, practice_mission_id: 6, announced_on: null } : null),
+    periodMatches: async (t) => (t === 'ladder-1' ? [{ id: 9, player1_id: 'A', player2_id: 'B', score1: 3, score2: 0, status: 'completed', winner_id: 'A' }] : []),
+  };
+  const r = await periodRecord(null, 1, { repo });
+  assert.deepEqual(r.period, { id: 1, name: 'S1', tournament_id: 'ladder-1' });
+  assert.equal(r.matches.length, 1);
+  assert.equal(r.standings[0].player_id, 'A');
+  assert.equal(await periodRecord(null, 2, { repo }), null);
+});

@@ -13,7 +13,6 @@
   import LadderSummary from "#lib/components/ladder/LadderSummary.svelte";
   import LadderBoard from "#lib/components/ladder/LadderBoard.svelte";
   import LadderPlayerDetail from "#lib/components/ladder/LadderPlayerDetail.svelte";
-  import LadderSeasonCard from "#lib/components/ladder/LadderSeasonCard.svelte";
   import { page } from "$app/state";
   import { replaceState } from "$app/navigation";
   import { GAME_MODES, VEHICLE_POOLS } from "#lib/event/tournament.js";
@@ -148,9 +147,6 @@
     <!-- Division picker: game mode × event type -->
     <DivisionPicker mode={ladderMode} pool={ladderPool} onchange={setDivision} />
   </div>
-
-  <!-- The Discord ranked ladder's running period (天梯赛): today's vehicle, how to play. -->
-  <LadderSeasonCard ondivision={setDivision} />
 
   {#if loading}
     <PageSkeleton kind="table" label="正在计算天梯分..." rows={10} />
