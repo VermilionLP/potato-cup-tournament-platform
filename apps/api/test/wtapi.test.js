@@ -71,6 +71,8 @@ test('lobby rules: who can get a lobby and the create command', () => {
   // Shot down: back in the same aircraft, as often as needed.
   assert.equal(req.session_settings.spawn_limit, -2);
   assert.equal(req.session_settings.reuse_vehicle_slots, true);
+  assert.equal(req.session_settings.personal_spawn_points, false);
+  assert.equal(req.session_settings.custom_rules, undefined); // no vehicle: the mission's own rules
   assert.equal(req.session_settings.vehicle_cooldown_enabled, false);
   assert.equal(req.lobby_settings.name, 'PC · Weekly #30');
   assert.equal(commandJson(req.team_a), '[11]');
@@ -285,6 +287,8 @@ test('the drawn vehicle goes to both players through the slotbar', async () => {
   assert.equal(drawnVehicle({}, setup), null);
   const req = createRequest({ event: {}, p1: { wt_uid: '1' }, p2: { wt_uid: '2' }, mission: { mission_name: 'm' }, slotbar: slotbarFor(v) });
   assert.equal(req.session_settings.slotbar.country_germany[0].unit, 'bf-109f-4');
+  // The drawn vehicle can deploy without limit, whatever the mission's sharedPool lists.
+  assert.deepEqual(req.session_settings.custom_rules, { mode: 'team_reserves', team_a: { uncapped_vehicles: ['bf-109f-4'] }, team_b: { uncapped_vehicles: ['bf-109f-4'] } });
 });
 
 // ---- replays and spectators

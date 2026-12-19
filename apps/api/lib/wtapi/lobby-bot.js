@@ -15,7 +15,7 @@
 // per key, so the deploy's try-out copy must not take it from production.
 
 import { LobbySocket, Uid } from './lobby-socket.js';
-import { applyLobbyEvent, fromState, isOpen, RESPAWN, withBattle } from './lobby-rules.js';
+import { applyLobbyEvent, fromState, isOpen, spawnSettings, withBattle } from './lobby-rules.js';
 import { battleResult, decodeReplayFrame } from './replay-frame.js';
 import { wtapiConfig } from './http.js';
 import { WtApiRepo } from '../../repositories/wtapi-repo.js';
@@ -178,7 +178,7 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
 
     /** Gives both players another vehicle (between battles): `slotbar` from match-vehicle.js. */
     async setVehicle(row, vehicle, slotbar) {
-      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: { ...RESPAWN, slotbar } } });
+      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: spawnSettings(slotbar) } });
       return write(row, { vehicle, error: null });
     },
 
