@@ -387,4 +387,12 @@ test('routes: inviting a spectator by nick, UID or the admin own account', async
   repo.players.C.wt_uid = '33';
   const mine = await inject({ method: 'POST', url, headers: { ...ADMIN, 'x-player-id': 'C' }, body: { me: true } });
   assert.equal(mine.payload.data.roster['33'].player_id, 'C');
+  // The settings WTApi holds, to check what the game got.
+  socket.sent.length = 0;
+  const replies = { state: { status: 'waiting', members: [], settings: { session_settings: { spawn_limit: -2 } } } };
+  const prev = socket.send;
+  socket.send = async (action, o) => (action === 'state' ? replies.state : prev(action, o));
+  const read = await inject({ method: 'POST', url: '/tournaments/t1/lobbies/1/settings', headers: ADMIN, body: {} });
+  assert.equal(read.statusCode, 200);
+  assert.equal(read.payload.meta.settings.session_settings.spawn_limit, -2);
 });
