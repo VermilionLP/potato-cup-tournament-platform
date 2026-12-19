@@ -68,6 +68,10 @@ export const unitImageDirect = (id) => `${WIKI_STATIC}/images/${encodeURICompone
 export const wikiPage = (id) => `https://wiki.warthunder.com/unit/${encodeURIComponent(id)}`;
 
 const NATION_FILES = { usa: "usa", germany: "germany", ussr: "ussr", britain: "britain", japan: "japan", italy: "italy", france: "france", china: "china", sweden: "sweden", israel: "israel" };
+/** A nation's Chinese name ("germany" → 德国); unknown ones come back as given. */
+export const NATION_NAMES = { usa: "美国", germany: "德国", ussr: "苏联", britain: "英国", japan: "日本", italy: "意大利", france: "法国", china: "中国", sweden: "瑞典", israel: "以色列" };
+export const nationName = (nation) => NATION_NAMES[String(nation || "").toLowerCase()] || nation || "";
+
 /** The nation's flag as on the wiki ("country_usa"), or null. */
 export function nationFlag(nation) {
   const key = NATION_FILES[String(nation || "").toLowerCase()];
