@@ -217,13 +217,13 @@ const duel = {
   s1: 1, s2: 3, winner: 'n02', walkover: false, duration: 560, vehicle: { name: 'F-15A', unit: 'f_15a', br: 12.7 },
 };
 
-test('duel result card: winner first, score, MMR change, vehicle, time', () => {
+test('result card: winner first, score, MMR change, vehicle, time', () => {
   assert.equal(clock(560), '9:20');
   assert.equal(clock(3725), '1:02:05');
   assert.equal(clock(null), null);
   const s = JSON.stringify(duelCard(duel));
   assert.ok(s.indexOf('"n02"') < s.indexOf('"belg"'), 'the winner is on the left');
-  for (const part of ['DUEL RESULT', '9:20', '"3"', '"1"', '1065 → 1081', '+16', '-16', 'F-15A', 'BR 12.7', 'RB']) assert.ok(s.includes(part), part);
+  for (const part of ['VICTORY', 'DEFEAT', 'TIME 9:20', '"3"', '"1"', '▲ 16', '▼ 16', '1081 MMR', '967 MMR', 'F-15A', 'BR 12.7', 'RB', 'Top Jet']) assert.ok(s.includes(part), part);
   assert.match(JSON.stringify(duelCard({ ...duel, walkover: true, s1: null, s2: null })), /WALKOVER/);
 });
 

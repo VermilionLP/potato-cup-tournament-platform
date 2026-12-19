@@ -1,22 +1,29 @@
-// The Discord result card ("DUEL RESULT"): a wide picture per finished
-// match, winner on the left on green, loser on the right on red, each with
-// their Discord avatar (or initials), name and MMR change in the event's
-// ladder division, the score around a VS, and the vehicle the Ban / Pick
-// drew with its picture and BR. Data from GET /api/bot/match-card
-// (apps/api/lib/match-card.js).
+// The Discord result card: a wide picture per finished match in the Potato
+// Cup look (the dark English cards of cards.js: near-black page, orange
+// accent, Barlow Condensed numbers). The winner's half is lit in orange,
+// the loser's is dimmed: Discord avatar (or initials) in a rounded square,
+// name, MMR change in the event's ladder division; the score in the
+// middle; under it the vehicle the Ban / Pick drew (picture, name, BR); a
+// header with the wordmark, event, mode and match time. Data from
+// GET /api/bot/match-card (apps/api/lib/match-card.js).
 //
 // Avatars come from Discord (GET /users/<id> with the bot token, then the
 // CDN) and vehicle pictures from the site (/api/vehicle-images/slots), both
 // cached in memory for an hour; a picture that cannot be fetched is left
 // out (initials / no picture), never the card.
 
-const WIDTH = 1100;
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const WIDTH = 1000;
 const DISPLAY = 'DISPLAY';
 const HOUR = 3600_000;
 
 const C = {
-  bar: '#11141a', line: '#262b36', ink: '#f2f3f5', muted: '#9aa1ad', faint: '#6b7280',
-  gold: '#e5c06b', win: '#4ade80', loss: '#f87171', tile: '#0b0d12',
+  page: '#111318', panel: '#1a1d24', tile: '#232733', line: '#2c3140', ink: '#f2f3f5', body: '#d4d7dd',
+  muted: '#9aa1ad', faint: '#6b7280', orange: '#f97316', orangeSoft: '#fdba74', win: '#4ade80', loss: '#fb7185',
 };
 const MODES = { rb: 'RB', ab: 'AB', sb: 'SB' };
 const POOLS = { prop: 'Prop', 'legacy-jet': 'Legacy Jet', 'top-jet': 'Top Jet', proleague: 'BVR' };
@@ -25,6 +32,15 @@ const el = (type, style, children) => ({ type, props: { style, children } });
 const box = (style, children) => el('div', { display: 'flex', ...style }, children);
 const txt = (style, value) => el('div', { display: 'flex', ...style }, String(value));
 const img = (src, width, height, style = {}) => (src ? { type: 'img', props: { src, width, height, style } } : null);
+
+let wordmarkUri;
+function wordmark() {
+  if (wordmarkUri === undefined) {
+    const file = join(here, '..', '..', 'assets', 'wordmark.png');
+    wordmarkUri = existsSync(file) ? `data:image/png;base64,${readFileSync(file).toString('base64')}` : null;
+  }
+  return wordmarkUri;
+}
 
 /** "9:20" from seconds, or null. */
 export function clock(seconds) {
@@ -36,55 +52,67 @@ export function clock(seconds) {
   return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
-function avatar(src, name, ring) {
-  const size = 112;
+const chip = (label, { strong = false } = {}) => txt({
+  fontSize: 16, fontWeight: 700, letterSpacing: 1, padding: '4px 12px', borderRadius: 8,
+  color: strong ? '#ffffff' : C.body, background: strong ? C.orange : C.tile,
+}, label);
+
+function avatar(src, name, won) {
+  const size = 104;
   const inner = src
-    ? img(src, size, size, { borderRadius: 999, objectFit: 'cover' })
-    : box({ width: size, height: size, borderRadius: 999, background: '#2b303c', alignItems: 'center', justifyContent: 'center' }, [
-      txt({ fontSize: 40, fontWeight: 700, color: C.muted, textTransform: 'uppercase' }, String(name || '?').slice(0, 2)),
+    ? img(src, size, size, { borderRadius: 24, objectFit: 'cover' })
+    : box({ width: size, height: size, borderRadius: 24, background: won ? '#3b2414' : C.tile, alignItems: 'center', justifyContent: 'center' }, [
+      txt({ fontFamily: DISPLAY, fontSize: 46, fontWeight: 700, color: won ? C.orangeSoft : C.muted, textTransform: 'uppercase' }, String(name || '?').slice(0, 2)),
     ]);
-  return box({ padding: 4, borderRadius: 999, border: `3px solid ${ring}`, flexShrink: 0 }, [inner]);
+  return box({ padding: 4, borderRadius: 28, border: `3px solid ${won ? C.orange : C.line}`, flexShrink: 0, opacity: won ? 1 : 0.75 }, [inner]);
 }
 
-function mmrRow(mmr, align) {
+function mmrLine(mmr, align) {
   if (!mmr) return null;
   const up = mmr.delta >= 0;
-  return box({ alignItems: 'center', gap: 14, justifyContent: align, fontSize: 24 }, [
-    txt({ color: C.muted }, `${mmr.before} → ${mmr.after}`),
-    txt({ color: up ? C.win : C.loss, fontWeight: 700 }, `${up ? '+' : ''}${mmr.delta}`),
+  return box({ alignItems: 'center', gap: 10, justifyContent: align }, [
+    txt({ fontSize: 17, fontWeight: 700, color: up ? C.win : C.loss, background: up ? 'rgba(74,222,128,0.12)' : 'rgba(251,113,133,0.12)', borderRadius: 6, padding: '2px 8px' }, `${up ? '▲' : '▼'} ${Math.abs(mmr.delta)}`),
+    txt({ fontSize: 18, color: C.muted }, `${mmr.after} MMR`),
   ]);
 }
 
-function side(p, { won, right, avatarSrc }) {
+function player(p, { won, right, avatarSrc }) {
   const align = right ? 'flex-end' : 'flex-start';
-  const text = box({ flexDirection: 'column', gap: 2, alignItems: align, flexShrink: 1, minWidth: 0 }, [
-    txt({ fontSize: 17, fontWeight: 700, letterSpacing: 3, color: won ? C.gold : '#c58b8b' }, won ? 'WINNER' : 'DEFEAT'),
-    txt({ fontSize: 44, fontWeight: 700, color: won ? C.ink : '#d6c9cc', lineHeight: 1.1, maxWidth: 300, overflow: 'hidden' }, p.name),
-    mmrRow(p.mmr, align),
+  const info = box({ flexDirection: 'column', gap: 6, alignItems: align, minWidth: 0 }, [
+    won
+      ? txt({ fontSize: 14, fontWeight: 700, letterSpacing: 3, color: C.orange }, 'VICTORY')
+      : txt({ fontSize: 14, fontWeight: 700, letterSpacing: 3, color: C.faint }, 'DEFEAT'),
+    txt({ fontFamily: DISPLAY, fontSize: 46, fontWeight: 700, lineHeight: 1, color: won ? C.ink : C.muted, maxWidth: 250, overflow: 'hidden' }, p.name),
+    mmrLine(p.mmr, align),
   ]);
-  const pic = avatar(avatarSrc, p.name, won ? C.gold : '#6b5a5e');
-  return box({ alignItems: 'center', gap: 22, width: 430, justifyContent: align, padding: right ? '0 32px 0 0' : '0 0 0 32px' }, right ? [text, pic] : [pic, text]);
+  const pic = avatar(avatarSrc, p.name, won);
+  return box({ alignItems: 'center', gap: 20, width: 380, justifyContent: align }, right ? [info, pic] : [pic, info]);
 }
 
-const scoreTile = (value) => box({
-  width: 54, height: 64, background: C.tile, border: '2px solid #3a404d', alignItems: 'center', justifyContent: 'center',
-  transform: 'skewX(-8deg)',
-}, [txt({ fontFamily: DISPLAY, fontSize: 44, fontWeight: 700, color: C.ink }, value)]);
-
-function vehicleRow(v, vehicleSrc) {
-  if (!v) return null;
-  const item = (right) => box({ alignItems: 'center', gap: 20, flexDirection: right ? 'row-reverse' : 'row' }, [
-    vehicleSrc ? img(vehicleSrc, 96, 48, { objectFit: 'contain' }) : null,
-    box({ flexDirection: 'column', alignItems: right ? 'flex-end' : 'flex-start' }, [
-      txt({ fontSize: 22, fontWeight: 700, color: C.ink }, v.name),
-      v.br != null ? txt({ fontSize: 16, color: C.muted }, `BR ${Number(v.br).toFixed(1)}`) : null,
+function scoreBlock(ws, ls, walkover) {
+  if (walkover) {
+    return box({ flexDirection: 'column', alignItems: 'center', gap: 4, width: 160 }, [
+      txt({ fontFamily: DISPLAY, fontSize: 44, fontWeight: 700, color: C.orange, letterSpacing: 1 }, 'W/O'),
+      txt({ fontSize: 14, fontWeight: 700, letterSpacing: 2, color: C.faint }, 'WALKOVER'),
+    ]);
+  }
+  return box({ flexDirection: 'column', alignItems: 'center', gap: 2, width: 160 }, [
+    txt({ fontSize: 13, fontWeight: 700, letterSpacing: 3, color: C.faint }, 'FINAL'),
+    box({ alignItems: 'center', gap: 12 }, [
+      txt({ fontFamily: DISPLAY, fontSize: 84, fontWeight: 700, lineHeight: 1, color: C.orange }, ws),
+      txt({ fontFamily: DISPLAY, fontSize: 64, fontWeight: 700, color: C.faint }, ':'),
+      txt({ fontFamily: DISPLAY, fontSize: 84, fontWeight: 700, lineHeight: 1, color: C.muted }, ls),
     ]),
   ]);
-  // Both players fly the drawn vehicle: the same on each side, as in game.
-  return box({ height: 72, alignItems: 'center', justifyContent: 'space-between', padding: '0 40px', background: C.bar, borderTop: `1px solid ${C.line}` }, [
-    item(false),
-    box({ width: 1, height: 40, background: C.line }, []),
-    item(true),
+}
+
+function vehicleStrip(v, vehicleSrc) {
+  if (!v) return null;
+  return box({ alignItems: 'center', justifyContent: 'center', gap: 18, padding: '12px 24px', borderTop: `1px solid ${C.line}` }, [
+    txt({ fontSize: 14, fontWeight: 700, letterSpacing: 3, color: C.faint }, 'PLAYED WITH'),
+    vehicleSrc ? img(vehicleSrc, 84, 42, { objectFit: 'contain' }) : null,
+    txt({ fontSize: 22, fontWeight: 700, color: C.ink }, v.name),
+    v.br != null ? chip(`BR ${Number(v.br).toFixed(1)}`) : null,
   ]);
 }
 
@@ -97,38 +125,37 @@ export function duelCard(card, pics = {}) {
   const [w, l] = aWon ? [card.a, card.b] : [card.b, card.a];
   const [ws, ls] = aWon ? [card.s1, card.s2] : [card.s2, card.s1];
   const walkover = card.walkover || ws == null || ls == null;
-  const tag = card.event || POOLS[card.vehicle_pool] || 'Potato Cup';
   const time = clock(card.duration);
-  const middle = walkover
-    ? txt({ fontFamily: DISPLAY, fontSize: 40, fontWeight: 700, color: C.gold, fontStyle: 'italic' }, 'WALKOVER')
-    : box({ alignItems: 'center', gap: 18 }, [
-      scoreTile(ws),
-      txt({
-        fontFamily: DISPLAY, fontSize: 92, fontWeight: 700, fontStyle: 'italic', transform: 'skewX(-10deg)', padding: '0 6px',
-        backgroundImage: 'linear-gradient(180deg, #ffe08a 0%, #f97316 55%, #b91c1c 100%)', backgroundClip: 'text', color: 'transparent',
-      }, 'VS'),
-      scoreTile(ls),
-    ]);
-  return box({ flexDirection: 'column', width: WIDTH, background: C.bar, color: C.ink }, [
-    // Top bar: title, match time, event and mode.
-    box({ height: 64, alignItems: 'center', justifyContent: 'space-between', borderLeft: `6px solid ${C.gold}`, padding: '0 28px 0 24px' }, [
-      txt({ fontSize: 26, fontWeight: 700, letterSpacing: 4, color: C.gold, width: 360 }, 'DUEL RESULT'),
-      time ? txt({ fontFamily: DISPLAY, fontSize: 30, fontWeight: 700, color: C.ink }, time) : box({}, []),
-      box({ alignItems: 'center', gap: 12, width: 360, justifyContent: 'flex-end' }, [
-        txt({ fontSize: 19, color: C.muted, maxWidth: 280, overflow: 'hidden' }, tag),
-        txt({ fontSize: 17, fontWeight: 700, color: C.gold, border: `2px solid ${C.gold}`, borderRadius: 7, padding: '1px 9px' }, MODES[card.game_mode] || 'RB'),
+  const mark = wordmark();
+  return box({ flexDirection: 'column', width: WIDTH, background: C.page, color: C.body, padding: '0 0 20px' }, [
+    box({ height: 6, background: C.orange }, []),
+    // Header: wordmark, event; type, mode and match time.
+    box({ alignItems: 'center', justifyContent: 'space-between', padding: '16px 28px 14px' }, [
+      box({ alignItems: 'center', gap: 16 }, [
+        mark ? img(mark, 113, 28) : txt({ fontFamily: DISPLAY, fontSize: 26, fontWeight: 700, color: C.ink }, 'POTATO CUP'),
+        box({ width: 1, height: 24, background: C.line }, []),
+        txt({ fontSize: 19, fontWeight: 700, color: C.body, maxWidth: 480, overflow: 'hidden' }, card.event || 'Match result'),
+      ]),
+      box({ alignItems: 'center', gap: 8 }, [
+        POOLS[card.vehicle_pool] ? chip(POOLS[card.vehicle_pool]) : null,
+        chip(MODES[card.game_mode] || 'RB'),
+        time ? chip(`TIME ${time}`) : null,
       ]),
     ]),
-    // The players, split green / red on a slant.
+    // The match: winner's half lit, loser's dimmed.
     box({
-      height: 168, alignItems: 'center', justifyContent: 'space-between', borderTop: `1px solid ${C.line}`,
-      backgroundImage: 'linear-gradient(105deg, #1d5a3c 0%, #173f2d 49.4%, #0f1115 49.5%, #0f1115 50.4%, #4a1e27 50.5%, #3a1820 100%)',
+      flexDirection: 'column', margin: '0 20px', borderRadius: 20, background: C.panel, border: `1px solid ${C.line}`, overflow: 'hidden',
     }, [
-      side(w, { won: true, right: false, avatarSrc: pics.avatars?.[w.id] }),
-      middle,
-      side(l, { won: false, right: true, avatarSrc: pics.avatars?.[l.id] }),
+      box({
+        alignItems: 'center', justifyContent: 'space-between', padding: '26px 28px',
+        backgroundImage: 'linear-gradient(90deg, rgba(249,115,22,0.20) 0%, rgba(249,115,22,0.06) 38%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.18) 100%)',
+      }, [
+        player(w, { won: true, right: false, avatarSrc: pics.avatars?.[w.id] }),
+        scoreBlock(ws, ls, walkover),
+        player(l, { won: false, right: true, avatarSrc: pics.avatars?.[l.id] }),
+      ]),
+      vehicleStrip(card.vehicle, pics.vehicle),
     ]),
-    vehicleRow(card.vehicle, pics.vehicle),
   ]);
 }
 
