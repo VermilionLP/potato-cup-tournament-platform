@@ -37,6 +37,7 @@ import { attentionItems } from '../lib/attention.js';
 import { BotRepo } from '../repositories/bot-repo.js';
 import { banpickView, runBanpick } from '../lib/banpick-action.js';
 import { matchCard } from '../lib/match-card.js';
+import { discordIdsOf } from '../lib/bot-notices.js';
 import { availableGroups, availableVehicles, banTurn, bannedBy, canConfirm as canConfirmDraw, rerollsLeft } from '@potato-cup/shared/banpick.js';
 
 export const BIND_CODE_TTL_MINUTES = 10;
@@ -385,8 +386,40 @@ export default async function botRoutes(fastify) {
     return pickMatch(withBp, null, '你现在没有需要 Ban/Pick 的比赛。');
   }
 
+  // An open match by id, for the Discord bot's per-match threads (no openid:
+  // the bot token only). 404 once the match is played or the event is over.
+  async function openMatchById(matchId) {
+    const id = Number(matchId);
+    const m = Number.isInteger(id) && id > 0 ? await repo.openMatch(id) : null;
+    if (!m) throw notFoundMatch('这场比赛不是你的，或者已经结束了');
+    return { ...m, names: await repo.names([m.player1_id, m.player2_id]) };
+  }
+  fastify.get('/bot/match', async (req) => {
+    requireBot(fastify, req);
+    const m = await openMatchById(req.query?.match_id);
+    const discord = await discordIdsOf(fastify.db, [m.player1_id, m.player2_id]);
+    return {
+      data: {
+        match_id: m.id,
+        tournament_id: m.tournament_id,
+        event: m.tournament_name,
+        a: nameOf(m, m.player1_id),
+        b: nameOf(m, m.player2_id),
+        banpick: Boolean(m.banpick_enabled),
+        // Each side's bound Discord user ids (to @ them in the thread).
+        discord: [...(discord.get(m.player1_id) || []), ...(discord.get(m.player2_id) || [])],
+      },
+    };
+  });
+
   fastify.get('/bot/banpick', async (req) => {
     requireBot(fastify, req);
+    // Without an openid: the board of one open match as anyone sees it (side null), for the match's thread.
+    if (!req.query?.openid && req.query?.match_id) {
+      const m = await openMatchById(req.query.match_id);
+      const { record, grouped } = await banpickView(fastify, m.tournament_id, m);
+      return { data: banpickOut(m, record, grouped, null) };
+    }
     const playerId = await boundPlayer(openidOf(fastify, req.query?.openid));
     const m = await banpickMatch(playerId, req.query?.match_id);
     const { record, grouped } = await banpickView(fastify, m.tournament_id, m);

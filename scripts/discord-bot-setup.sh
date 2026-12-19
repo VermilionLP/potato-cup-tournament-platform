@@ -92,6 +92,8 @@ DISCORD_NOTICE_CHANNEL=
 # Optional: channel ID for the bot's log (commands, clicks, notices, warnings)
 # and admin alerts. Empty: console log only.
 DISCORD_LOG_CHANNEL=
+# Optional: channel ID for results and final standings (empty: notice channel).
+DISCORD_RESULT_CHANNEL=
 EOF
 }
 

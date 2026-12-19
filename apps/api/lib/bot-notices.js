@@ -166,7 +166,8 @@ export function noticeBatches(rows, platform = 'qq') {
   const out = [];
   const open = new Map(); // "kind:tournament" -> batch still taking rows
   for (const r of rows) {
-    const mergeable = (r.kind === 'ready' && r.data?.a) || (r.kind === 'result' && r.data?.line);
+    // Discord: one message per match (each match has its own thread and result card).
+    const mergeable = platform !== 'discord' && ((r.kind === 'ready' && r.data?.a) || (r.kind === 'result' && r.data?.line));
     const key = `${r.kind}:${r.tournament_id}`;
     const batch = mergeable ? open.get(key) : null;
     if (batch && batch.rows.length < MERGE_MAX && batch.mentions.length + (r.mentions?.length || 0) <= MAX_MENTIONS) {
