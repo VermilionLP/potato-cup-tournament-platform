@@ -89,6 +89,9 @@ DISCORD_TOKEN=
 # Channel for match notices: right-click it -> Copy Channel ID (turn on
 # Developer Mode in Discord's settings first). Empty: commands only.
 DISCORD_NOTICE_CHANNEL=
+# Optional: channel ID for the bot's log (commands, clicks, notices, warnings)
+# and admin alerts. Empty: console log only.
+DISCORD_LOG_CHANNEL=
 EOF
 }
 

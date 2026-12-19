@@ -20,6 +20,7 @@ import { registerDiscord } from './discord/commands.js';
 import { noticePayload } from './discord/text.js';
 import { sendToChannel } from './discord/rest.js';
 import { duelPayload } from './discord/duel.js';
+import { createChannelLog } from './discord/log.js';
 
 // Koishi's ESM build fails to load on Node 22 (@koishijs/loader), and the
 // adapters require() the CommonJS build: load everything through require so
@@ -93,6 +94,7 @@ if (config.qq || config.onebot) {
     });
 }
 
+let discordLog = null;
 if (config.botToken) {
   const site = createSite({ siteUrl: config.siteUrl, botToken: config.botToken });
   // Picture cards (the official bot's replies, the community bot's results
@@ -109,25 +111,34 @@ if (config.botToken) {
   if (config.qq) registerCommands(app, site, console, pictures);
   // The site's public address for links in the Discord embeds.
   const publicUrl = `https://${config.siteHost}`;
-  if (config.discord) registerDiscord(app, { site, siteUrl: config.siteUrl, publicUrl, render: pictures?.cards.render || null });
+  const discordBot = () => app.bots.find((b) => b.platform === 'discord' && b.status === Universal.Status.ONLINE) || null;
+  // The log channel (DISCORD_LOG_CHANNEL): commands, clicks, notices and warnings; the console alone without one.
+  discordLog = config.discord ? createChannelLog({ getBot: discordBot, channel: config.discord.logChannel }) : null;
+  if (config.discord) {
+    registerDiscord(app, { site, siteUrl: config.siteUrl, publicUrl, render: pictures?.cards.render || null, logger: discordLog });
+  }
   if (config.onebot) {
     // The online OneBot bot, or null while NapCat is down or logging in.
     const getBot = () => app.bots.find((b) => b.platform === 'onebot' && b.status === Universal.Status.ONLINE) || null;
     startNoticeLoop({ site, getBot, groupId: config.onebot.noticeGroup, h, cards: pictures?.cards || null });
   }
   if (config.discord?.noticeChannel) {
-    const getBot = () => app.bots.find((b) => b.platform === 'discord' && b.status === Universal.Status.ONLINE) || null;
+    const getBot = discordBot;
     const channel = config.discord.noticeChannel;
     startNoticeLoop({
-      site, getBot, groupId: channel, h, platform: 'discord', pauseFor: () => 1000,
+      site, getBot, groupId: channel, h, platform: 'discord', pauseFor: () => 1000, logger: discordLog,
       // Results as duel cards (discord/duel.js) when they can be drawn, else the ordinary card.
+      // Admin alerts go to the log channel when there is one (not for the players' channel).
       post: async (notice) => {
         const bot = getBot();
         const base = noticePayload(notice, publicUrl);
         const duel = notice.kind === 'result'
           ? await duelPayload(notice, base, { site, render: pictures?.cards.render || null, bot, publicUrl })
           : null;
-        return sendToChannel(bot, channel, duel || base);
+        const to = notice.kind === 'admin' && config.discord.logChannel ? config.discord.logChannel : channel;
+        const sent = await sendToChannel(bot, to, duel || base);
+        discordLog.info(`Notice #${(notice.ids || [notice.id]).filter(Boolean).join(',')} (${notice.kind}) posted in <#${to}>`);
+        return sent;
       },
     });
   }
@@ -141,3 +152,5 @@ console.log(`[bot] started: ${[
   config.onebot && `community bot (notices to ${config.onebot.noticeGroup})`,
   config.discord && `Discord bot (${config.discord.noticeChannel ? `notices to channel ${config.discord.noticeChannel}` : 'no notice channel'})`,
 ].filter(Boolean).join(', ')}`);
+// The log channel says the bot (re)started: a restart in the middle of a match shows there.
+discordLog?.info(`Bot started (${config.discord.noticeChannel ? `notices to <#${config.discord.noticeChannel}>` : 'no notice channel'}).`);

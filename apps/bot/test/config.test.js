@@ -70,6 +70,9 @@ test('Discord bot: token required, channel must be an id, no privileged intents'
   assert.equal(c.discord.slash, true);
   assert.equal(c.siteUrl, 'https://potatocup-warthunder.com');
   assert.equal(readConfig({ DISCORD_TOKEN: 't' }).discord.noticeChannel, null);
+  assert.equal(readConfig({ DISCORD_TOKEN: 't' }).discord.logChannel, null);
+  assert.equal(readConfig({ DISCORD_TOKEN: 't', DISCORD_LOG_CHANNEL: ' 1114132570955849749 ' }).discord.logChannel, '1114132570955849749');
+  assert.equal(readConfig({ DISCORD_TOKEN: 't', DISCORD_LOG_CHANNEL: '#log' }).problems.length, 1);
 });
 
 test('Discord bot answers slash commands, private messages and messages that @ it', () => {
