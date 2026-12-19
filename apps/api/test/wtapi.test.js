@@ -72,7 +72,7 @@ test('lobby rules: who can get a lobby and the create command', () => {
   assert.equal(req.session_settings.spawn_limit, -2);
   assert.equal(req.session_settings.reuse_vehicle_slots, true);
   assert.equal(req.session_settings.personal_spawn_points, false);
-  assert.equal(req.session_settings.custom_rules, undefined); // no vehicle: the mission's own rules
+  assert.equal(req.session_settings.keep_dead, true);
   assert.equal(req.session_settings.vehicle_cooldown_enabled, false);
   assert.equal(req.lobby_settings.name, 'PC · Weekly #30');
   assert.equal(commandJson(req.team_a), '[11]');
@@ -281,14 +281,16 @@ test('the drawn vehicle goes to both players through the slotbar', async () => {
   const done = (vehicle) => ({ banpick: { state: { phase: 'done', group: 'Bf 109', vehicle } } });
   const v = drawnVehicle(done('Bf 109 F-4'), setup, { names: {} });
   assert.deepEqual(v, { name: 'Bf 109 F-4', unit: 'bf-109f-4', nation: 'Germany', br: null });
-  assert.deepEqual(slotbarFor(v), { country_germany: [{ unit: 'bf-109f-4', crew: 100, qualification: 2, all_mods: true, all_weapons: true }] });
+  // Several slots of the same vehicle: a shot-down slot greys out.
+  const bar = slotbarFor(v).country_germany;
+  assert.equal(bar.length, 8);
+  assert.ok(bar.every((s) => s.unit === 'bf-109f-4' && s.crew === 100 && s.qualification === 2 && s.all_mods && s.all_weapons));
   assert.equal(drawnVehicle({ banpick: { state: { phase: 'drawVehicle', vehicle: 'Bf 109 F-4' } } }, setup), null);
   assert.equal(drawnVehicle(done('Spitfire'), setup, { names: {} }), null); // no unit id
   assert.equal(drawnVehicle({}, setup), null);
   const req = createRequest({ event: {}, p1: { wt_uid: '1' }, p2: { wt_uid: '2' }, mission: { mission_name: 'm' }, slotbar: slotbarFor(v) });
   assert.equal(req.session_settings.slotbar.country_germany[0].unit, 'bf-109f-4');
-  // The drawn vehicle can deploy without limit, whatever the mission's sharedPool lists.
-  assert.deepEqual(req.session_settings.custom_rules, { mode: 'team_reserves', team_a: { uncapped_vehicles: ['bf-109f-4'] }, team_b: { uncapped_vehicles: ['bf-109f-4'] } });
+  assert.equal(req.session_settings.custom_rules, undefined);
 });
 
 // ---- replays and spectators
