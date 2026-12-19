@@ -1,7 +1,7 @@
 // WTApi (migration 067): players' War Thunder accounts, the codes sent to
 // bind them, and the in-game lobbies opened for matches.
 
-const LOBBY_COLUMNS = 'id, tournament_id, match_id, lobby_id, status, mission_id, vehicle, roster, members, invites, session, error, created_by, created_at, updated_at, closed_at';
+const LOBBY_COLUMNS = 'id, tournament_id, match_id, lobby_id, status, mission_id, vehicle, roster, members, invites, session, results, error, created_by, created_at, updated_at, closed_at';
 const json = (v) => (v === undefined ? undefined : JSON.stringify(v));
 
 export function WtApiRepo(db) {
@@ -80,6 +80,17 @@ export function WtApiRepo(db) {
       return r.rows[0] || null;
     },
 
+    /** The lobby a battle (WTApi session id) was played in. */
+    async lobbyBySession(sessionId) {
+      const r = await db.query(
+        `SELECT ${LOBBY_COLUMNS} FROM axsuck.match_lobbies
+         WHERE session->>'session_id' = $1 OR results @> $2::jsonb
+         ORDER BY id DESC LIMIT 1`,
+        [String(sessionId), JSON.stringify([{ session_id: String(sessionId) }])],
+      );
+      return r.rows[0] || null;
+    },
+
     /** The match's newest lobby. */
     async lobbyOfMatch(matchId) {
       const r = await db.query(`SELECT ${LOBBY_COLUMNS} FROM axsuck.match_lobbies WHERE match_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1`, [matchId]);
@@ -104,7 +115,7 @@ export function WtApiRepo(db) {
       return r.rows[0];
     },
 
-    /** Writes the given fields ({ lobby_id, status, members, invites, session, vehicle, error, closed }). */
+    /** Writes the given fields ({ lobby_id, status, roster, members, invites, session, results, vehicle, error, closed }). */
     async updateLobby(id, patch) {
       const sets = [];
       const params = [id];
@@ -117,6 +128,8 @@ export function WtApiRepo(db) {
       if (patch.members !== undefined) set('members', json(patch.members));
       if (patch.invites !== undefined) set('invites', json(patch.invites));
       if (patch.session !== undefined) set('session', json(patch.session));
+      if (patch.results !== undefined) set('results', json(patch.results));
+      if (patch.roster !== undefined) set('roster', json(patch.roster));
       if (patch.vehicle !== undefined) set('vehicle', json(patch.vehicle));
       if (patch.error !== undefined) set('error', patch.error);
       if (patch.closed) sets.push('closed_at = COALESCE(closed_at, NOW())');

@@ -1,18 +1,22 @@
 <script>
   // One match's in-game lobby on the match-day console (WTApi): open it
   // (the WTApi bot invites player 1 to team A and player 2 to team B), see
-  // who is in and ready, invite again, start, chat, close. Updates come live
-  // from the lobby's events (the console reloads the lobbies).
+  // who is in and ready, invite again or invite someone to watch, start,
+  // chat, close, and each battle's result read from its replay. Updates
+  // come live from the lobby's events (the console reloads the lobbies).
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { LOBBY_STATUS, lobbyOpen, lobbySides } from "#lib/event/match-lobby.js";
+  import { LOBBY_STATUS, battleLength, lobbyBattles, lobbyOpen, lobbySides, lobbySpectators } from "#lib/event/match-lobby.js";
   import { banPickView } from "#lib/event/my-match.js";
 
   let { tid, match, lobby = null, mission = null, spectate = false, connected = false, unbound = [], playerName, onchanged } = $props();
 
   let busy = $state(false);
   let chat = $state("");
+  let watcher = $state("");
+  let spectators = $derived(lobby ? lobbySpectators(lobby) : []);
+  let battles = $derived(lobby ? lobbyBattles(lobby, match) : []);
   let open = $derived(lobbyOpen(lobby));
   let sides = $derived(lobby ? lobbySides(lobby, match) : []);
   // The Ban / Pick's drawn vehicle: the lobby gives it to both players.
@@ -43,12 +47,57 @@
     run(() => API.openLobby(tid, match.id, { ...mission, spectate }), "房间已开好，邀请已发到游戏里");
   };
   const act = (action, done, body) => run(() => API.lobbyAction(tid, lobby.id, action, body), done);
+  const inviteWatcher = (me) => {
+    const text = watcher.trim();
+    if (!me && !text) return;
+    const body = me ? { me: true } : /^[0-9]+$/.test(text) ? { uid: text } : { nick: text };
+    act("spectator", "观战邀请已发出", body).then((ok) => ok && !me && (watcher = ""));
+  };
+  const lineName = (p) => (p.playerId ? playerName(p.playerId) : p.name || p.uid);
   const sendChat = () => {
     const text = chat.trim();
     if (!text) return;
     act("chat", "已发到房间聊天", { text }).then((ok) => ok && (chat = ""));
   };
 </script>
+
+{#snippet battleList()}
+{#if battles.length}
+  <div class="space-y-1">
+    {#each battles as b (b.sessionId)}
+      <div class="rounded border border-border bg-background/60 px-2 py-1">
+        <div class="flex flex-wrap items-center gap-x-2">
+          <span class="font-semibold">第 {b.n} 局</span>
+          {#if b.running}
+            <span class="text-muted-foreground">进行中</span>
+          {:else if !b.result}
+            <span class="text-muted-foreground">已结束，等待录像结算（通常几分钟）</span>
+          {:else if b.draw}
+            <span>平局</span>
+          {:else if b.winnerId}
+            <span class="text-win font-semibold">{playerName(b.winnerId)} 胜</span>
+          {:else if b.winnerTeam}
+            <span>{b.winnerTeam === 1 ? "A 队" : "B 队"}胜</span>
+          {/if}
+          {#if b.duration}<span class="text-muted-foreground num">{battleLength(b.duration)}</span>{/if}
+        </div>
+        {#if b.lines.length}
+          <div class="text-muted-foreground">
+            {#each b.lines as p, i (p.uid || i)}
+              <span class="mr-3">{lineName(p)}（{p.team === 1 ? "A" : p.team === 2 ? "B" : "?"}）击落 <span class="num">{p.air_kills + p.ground_kills}</span> · 阵亡 <span class="num">{p.deaths}</span>{#if p.units?.length} · {p.units.join("、")}{/if}</span>
+            {/each}
+          </div>
+        {/if}
+        <details class="text-muted-foreground">
+          <summary class="cursor-pointer select-none">原始数据</summary>
+          <pre class="max-h-60 overflow-auto whitespace-pre-wrap break-all text-label">{JSON.stringify(b.raw, null, 2)}</pre>
+        </details>
+      </div>
+    {/each}
+    <div class="text-muted-foreground">胜负来自 WTApi 的录像结算，仅供核对；比分仍需照常填报。</div>
+  </div>
+{/if}
+{/snippet}
 
 <div class="px-3 text-small space-y-1">
   {#if !open}
@@ -71,6 +120,7 @@
         </Button>
       {/if}
     </div>
+    {#if lobby}{@render battleList()}{/if}
   {:else}
     <div class="rounded-md border border-primary/30 bg-primary/5 p-2 space-y-1.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -108,12 +158,24 @@
           <Button size="sm" variant="outline" class="h-7 text-xs" disabled={busy} onclick={() => act("vehicle", `已换成 ${drawn}`)}>换成这辆</Button>
         </div>
       {/if}
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-muted-foreground">观战：</span>
+        {#each spectators as w (w.uid)}
+          <span class={w.invite ? "text-loss" : w.member ? "text-win" : "text-muted-foreground"} title={w.invite || (w.member ? "已进房" : "已邀请，还没进房")}>
+            {w.playerId ? playerName(w.playerId) : w.name || w.uid}{w.invite ? "（邀请失败）" : w.member ? "（已进房）" : ""}
+          </span>
+        {/each}
+        <input bind:value={watcher} maxlength="40" placeholder="游戏昵称或 UID" class="field-compact w-36" onkeydown={(e) => e.key === "Enter" && inviteWatcher(false)} />
+        <Button size="sm" variant="outline" class="h-7 text-xs" disabled={busy || !watcher.trim()} onclick={() => inviteWatcher(false)}>邀请观战</Button>
+        <Button size="sm" variant="ghost" class="h-7 text-xs" disabled={busy} title="用你绑定的游戏账号" onclick={() => inviteWatcher(true)}>邀请我</Button>
+      </div>
       {#if lobby.session?.started_at && !lobby.session?.ended_at}
         <div class="text-muted-foreground">对局进行中，打完后请照常填报比分。</div>
       {:else if lobby.session?.ended_at}
         <div class="text-muted-foreground">上一局已结束，请填报比分；同一房间可以继续下一局。</div>
       {/if}
       {#if lobby.error}<div class="text-loss">{lobby.error}</div>{/if}
+      {@render battleList()}
       {#if lobby.status === "waiting"}
         <div class="flex gap-1.5">
           <input bind:value={chat} maxlength="120" placeholder="发到房间聊天" class="field-compact flex-1" onkeydown={(e) => e.key === "Enter" && sendChat()} />

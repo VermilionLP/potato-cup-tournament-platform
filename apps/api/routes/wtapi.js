@@ -10,6 +10,7 @@
 //   GET    /tournaments/:id/lobbies                   the event's lobbies (newest first), meta: bot status, players without an account
 //   POST   /tournaments/:id/matches/:matchId/lobby    admins: open one {mission_id | mission_url | mission_name, spectate, vehicle: false to skip the drawn vehicle}
 //   POST   /tournaments/:id/lobbies/:lobbyId/:action  admins: invite | start | close | refresh | chat {text} | vehicle (the Ban / Pick result now)
+//                                                      | spectator {nick | uid | me: true} (invite someone to watch)
 //
 // The code is kept hashed for CODE_TTL_MS, MAX_ATTEMPTS tries; a new code
 // for the same player at most every CODE_COOLDOWN_MS.
@@ -206,12 +207,34 @@ export default async function wtapiRoutes(fastify, opts = {}) {
     return { data: row };
   });
 
+  /** Who to invite to watch: the admin's own account, a UID or a nick (WTApi search). */
+  async function spectatorOf(req, row) {
+    const body = req.body || {};
+    let account;
+    if (body.me) {
+      const me = getRequesterId(req);
+      const mine = me ? await repo.account(me) : null;
+      if (!uidOf(mine)) throw fastify.httpErrors.badRequest('你还没有绑定游戏账号（个人资料 → 关联账号），或者填写昵称 / UID 邀请');
+      account = { uid: uidOf(mine), nick: mine.wt_nick || null, playerId: mine.id };
+    } else if (String(body.uid ?? '').trim()) {
+      const uid = String(body.uid).trim();
+      if (!/^[0-9]{1,20}$/.test(uid)) throw fastify.httpErrors.badRequest('UID 应为数字');
+      account = { uid, nick: null };
+    } else {
+      account = await accountOfNick(body.nick);
+    }
+    const inRoster = row.roster?.[account.uid];
+    if (inRoster && !inRoster.spectator) throw fastify.httpErrors.conflict('这是本场的选手，不能邀请为观战者');
+    const playerId = account.playerId || (await repo.playerByUid(account.uid));
+    return { uid: account.uid, playerId: playerId || null, name: account.nick || null };
+  }
+
   fastify.post('/tournaments/:id/lobbies/:lobbyId/:action', async (req) => {
     requireAdmin(fastify, req);
     const row = await repo.lobby(parseInt(req.params.lobbyId));
     if (!row || row.tournament_id !== req.params.id) throw fastify.httpErrors.notFound('没有这个房间');
     const action = req.params.action;
-    if (!['invite', 'start', 'close', 'refresh', 'chat', 'vehicle'].includes(action)) throw fastify.httpErrors.notFound();
+    if (!['invite', 'start', 'close', 'refresh', 'chat', 'vehicle', 'spectator'].includes(action)) throw fastify.httpErrors.notFound();
     if (action !== 'close' && !isOpen(row)) throw fastify.httpErrors.conflict('这个房间已经关闭了');
     try {
       if (action === 'vehicle') {
@@ -223,6 +246,7 @@ export default async function wtapiRoutes(fastify, opts = {}) {
         if (row.status !== 'waiting') throw fastify.httpErrors.conflict('只能在等待进房时换载具，等这一局打完再换');
         return { data: await bot.setVehicle(row, vehicle, slotbar) };
       }
+      if (action === 'spectator') return { data: await bot.inviteSpectator(row, await spectatorOf(req, row)) };
       if (action === 'chat') {
         const text = String(req.body?.text ?? '').replace(/\s+/g, ' ').trim();
         if (!text || Buffer.byteLength(text) > CHAT_MAX_BYTES) throw fastify.httpErrors.badRequest('消息不能为空，最多约 120 个汉字');

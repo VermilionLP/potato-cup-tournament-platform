@@ -127,23 +127,42 @@ export function applyLobbyEvent(row, msg) {
     }
     case 'lobby_destroyed':
       return { status: 'closed', closed: true };
-    case 'session_started':
-      return { session: { session_id: String(data.session_id ?? ''), started_at: data.started_at ?? null, ended_at: null } };
-    case 'session_finished':
-      return {
-        session: {
-          session_id: String(data.session_id ?? ''),
-          started_at: data.started_at ?? null,
-          ended_at: data.ended_at ?? null,
-          end_reason: data.end_reason ?? null,
-        },
+    case 'session_started': {
+      const session = { session_id: String(data.session_id ?? ''), started_at: data.started_at ?? null, ended_at: null };
+      return { session, ...(session.session_id ? { results: withBattle(row?.results, session.session_id, session) } : {}) };
+    }
+    case 'session_finished': {
+      const session = {
+        session_id: String(data.session_id ?? ''),
+        started_at: data.started_at ?? null,
+        ended_at: data.ended_at ?? null,
+        end_reason: data.end_reason ?? null,
       };
+      return { session, ...(session.session_id ? { results: withBattle(row?.results, session.session_id, session) } : {}) };
+    }
     case 'auto_start_failed':
     case 'lobby_error':
       return { error: String(data.error || msg.event).slice(0, 300) };
     default:
       return null;
   }
+}
+
+/** Battles kept per lobby (the oldest are dropped). */
+export const MAX_BATTLES = 30;
+
+/**
+ * The lobby's battles with one battle's fields merged in (added at the end
+ * when new): [{ session_id, started_at, ended_at, end_reason, result }].
+ */
+export function withBattle(results, sessionId, patch) {
+  const list = Array.isArray(results) ? results : [];
+  const id = String(sessionId);
+  const i = list.findIndex((b) => String(b.session_id) === id);
+  const next = i < 0
+    ? [...list, { session_id: id, started_at: null, ended_at: null, end_reason: null, result: null, ...patch }]
+    : list.map((b, j) => (j === i ? { ...b, ...patch } : b));
+  return next.slice(-MAX_BATTLES);
 }
 
 /** The fields of a `state` reply we keep. */

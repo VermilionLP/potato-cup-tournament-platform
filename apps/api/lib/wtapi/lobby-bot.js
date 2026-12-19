@@ -2,7 +2,10 @@
 // WTApi (lib/wtapi/lobby-socket.js), invites the two players into team A
 // and team B, and keeps axsuck.match_lobbies up to date from the lobby's
 // events (who joined, ready, the battle started / ended) so the match-day
-// console shows it live. Results are still reported on the site.
+// console shows it live. After each battle WTApi sends its replay as a
+// binary frame: the bot reads who won and the scoreboard from it
+// (replay-frame.js) into the lobby's `results`. Scores are still reported
+// on the site.
 //
 // Settings (apps/api/.env):
 //   WTAPI_KEY      the key, with the ws_custom permission (secret: only in .env)
@@ -12,7 +15,8 @@
 // per key, so the deploy's try-out copy must not take it from production.
 
 import { LobbySocket, Uid } from './lobby-socket.js';
-import { applyLobbyEvent, fromState, isOpen, RESPAWN } from './lobby-rules.js';
+import { applyLobbyEvent, fromState, isOpen, RESPAWN, withBattle } from './lobby-rules.js';
+import { battleResult, decodeReplayFrame } from './replay-frame.js';
 import { wtapiConfig } from './http.js';
 import { WtApiRepo } from '../../repositories/wtapi-repo.js';
 
@@ -30,7 +34,7 @@ export function lobbyBotConfig(env = process.env) {
 /**
  * @param {{ db: any, repo?: any, log?: any, emit?: (tournamentId: string, matchId: number) => void, socket?: any, config?: any }} opts
  */
-export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit = () => {}, socket = null, config = lobbyBotConfig() }) {
+export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit = () => {}, socket = null, config = lobbyBotConfig(), decode = decodeReplayFrame }) {
   const ws = socket || (config.enabled ? new LobbySocket({ url: config.url, key: config.key, log }) : null);
 
   async function write(row, patch) {
@@ -47,6 +51,23 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
     await write(row, applyLobbyEvent(row, msg));
   }
 
+  // A battle's replay: its header says who won. The frame names the battle
+  // (session id), not the lobby.
+  async function onReplay(data) {
+    const frame = decode(data);
+    if (!frame.light) {
+      log.warn?.({ schema: frame.schema }, 'WTApi replay of an unknown schema version, not read');
+      return null;
+    }
+    const sessionId = frame.light.session_id;
+    const row = sessionId ? await repo.lobbyBySession(sessionId) : null;
+    if (!row) {
+      log.info?.({ session: sessionId }, 'WTApi replay of a battle not in our lobbies');
+      return null;
+    }
+    return write(row, { results: withBattle(row.results, sessionId, { result: battleResult(frame.light) }) });
+  }
+
   // After (re)connecting: missed events aren't resent, so read each open lobby again.
   async function resync() {
     for (const row of await repo.openLobbies()) {
@@ -61,6 +82,7 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
 
   if (ws) {
     ws.on('event', (msg) => onEvent(msg).catch((err) => log.error?.({ err }, 'lobby event failed')));
+    ws.on('replay', (data) => onReplay(data).catch((err) => log.error?.({ err }, 'reading a WTApi replay failed')));
     ws.on('open', () => {
       log.info?.('WTApi lobby socket connected');
       resync().catch((err) => log.error?.({ err }, 'lobby resync failed'));
@@ -90,6 +112,7 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
     },
 
     onEvent,
+    onReplay,
 
     /**
      * Opens the lobby: `request` from lobby-rules createRequest, `roster`
@@ -133,6 +156,24 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
         }
       }
       return write(row, { invites });
+    },
+
+    /**
+     * Invites someone to watch ({ uid, playerId, name }); kept in the
+     * roster so 重新邀请 invites them again.
+     */
+    async inviteSpectator(row, { uid, playerId = null, name = null }) {
+      const id = String(uid);
+      let invite = { uid: id, ok: true, error: null };
+      try {
+        await requireSocket().send('invite', { lobbyId: row.lobby_id, data: { uid: new Uid(id), team: 0, spectator: true } });
+      } catch (err) {
+        if (!err.remote) throw err;
+        invite = { uid: id, ok: false, error: String(err.message).slice(0, 200) };
+      }
+      const roster = { ...(row.roster || {}), [id]: { player_id: playerId, team: 0, spectator: true, ...(name ? { name } : {}) } };
+      const invites = [...(row.invites || []).filter((x) => String(x.uid) !== id), invite];
+      return write(row, { roster, invites });
     },
 
     /** Gives both players another vehicle (between battles): `slotbar` from match-vehicle.js. */

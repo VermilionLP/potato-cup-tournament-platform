@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EventEmitter } from 'node:events';
+import zlib from 'node:zlib';
 import { createWtApi, exactAccount, WtApiError } from '../lib/wtapi/http.js';
 import { LobbySocket, Uid, commandJson } from '../lib/wtapi/lobby-socket.js';
 import { applyLobbyEvent, createRequest, fromState, isOpen, lobbyName, lobbyProblem, missionOf, rosterOf } from '../lib/wtapi/lobby-rules.js';
@@ -284,4 +285,102 @@ test('the drawn vehicle goes to both players through the slotbar', async () => {
   assert.equal(drawnVehicle({}, setup), null);
   const req = createRequest({ event: {}, p1: { wt_uid: '1' }, p2: { wt_uid: '2' }, mission: { mission_name: 'm' }, slotbar: slotbarFor(v) });
   assert.equal(req.session_settings.slotbar.country_germany[0].unit, 'bf-109f-4');
+});
+
+// ---- replays and spectators
+
+/** A tiny protobuf writer for test frames: fields [[number, value]], value a number (varint), string, bytes or nested fields. */
+function pb(fields) {
+  const parts = [];
+  const varint = (n) => {
+    const out = [];
+    let v = BigInt(n);
+    do {
+      let byte = Number(v & 0x7fn);
+      v >>= 7n;
+      if (v) byte |= 0x80;
+      out.push(byte);
+    } while (v);
+    return out;
+  };
+  for (const [n, v] of fields) {
+    if (typeof v === 'number' || typeof v === 'boolean') parts.push(...varint((n << 3) | 0), ...varint(Number(v)));
+    else {
+      const bytes = typeof v === 'string' ? [...Buffer.from(v)] : Array.isArray(v) ? [...pb(v)] : [...v];
+      parts.push(...varint((n << 3) | 2), ...varint(bytes.length), ...bytes);
+    }
+  }
+  return Uint8Array.from(parts);
+}
+
+const player = (uid, name, team, kills, deaths, unit) => [[1, 0], [2, uid], [3, name], [5, team], [7, kills], [10, deaths], [12, kills * 100],
+  [16, [[1, true], [2, unit], [3, unit.toUpperCase()]]], [16, [[1, false], [2, 'spare']]]];
+const light = (id) => [[1, id], [4, 'Joust'], [7, 312], [13, 2], [14, 1], [18, 'completed'],
+  [23, player('11', 'Ace', 1, 1, 3, 'bf-109f-4')], [23, player('22', 'Bob', 2, 3, 1, 'bf-109f-4')]];
+const frame = (body, kind = 'full', schema = 3) => zlib.zstdCompressSync(pb([[1, schema], [2, kind], [3, body]]));
+
+test('replay frames: the header of a full or light replay, other schemas left alone', async () => {
+  const { decodeReplayFrame, battleResult } = await import('../lib/wtapi/replay-frame.js');
+  const full = decodeReplayFrame(frame(pb([[1, light('77')], [2, 100], [6, [[1, '11']]]])));
+  assert.equal(full.light.session_id, '77');
+  assert.equal(full.light.winner_team, 2);
+  const r = battleResult(full.light);
+  assert.equal(r.winner_team, 2);
+  assert.equal(r.mission, 'Joust');
+  assert.deepEqual(r.players.map((p) => [p.uid, p.team, p.air_kills, p.deaths, p.units]), [['11', 1, 1, 3, ['BF-109F-4']], ['22', 2, 3, 1, ['BF-109F-4']]]);
+  assert.equal(decodeReplayFrame(frame(pb(light('78')), 'light')).light.session_id, '78');
+  assert.equal(decodeReplayFrame(frame(pb(light('79')), 'light', 4)).light, null);
+  assert.throws(() => decodeReplayFrame(Buffer.from('nope')));
+  const draw = battleResult(decodeReplayFrame(frame(pb([[1, '80'], [12, true]]), 'light')).light);
+  assert.equal(draw.winner_team, 0);
+  assert.equal(draw.draw, true);
+});
+
+test('lobby bot: battles are kept and the replay fills in who won', async () => {
+  const repo = memoryRepo();
+  repo.lobbyBySession = async (sid) => repo.lobbies.find((l) => l.session?.session_id === sid || (l.results || []).some((b) => b.session_id === sid)) || null;
+  const socket = fakeSocket({ create: { lobby_id: '858', invites: [] } });
+  const bot = createLobbyBot({ repo, socket, log: {} });
+  await bot.create({ tournamentId: 't1', matchId: 3, request: {}, roster: {} });
+  await bot.onEvent({ event: 'session_started', lobby_id: '858', data: { session_id: '77', started_at: 's' } });
+  await bot.onEvent({ event: 'session_finished', lobby_id: '858', data: { session_id: '77', started_at: 's', ended_at: 'e', end_reason: 'session_finished' } });
+  socket.emit('replay', frame(pb([[1, light('77')]])));
+  await new Promise((r) => setTimeout(r, 10));
+  const [battle] = repo.lobbies[0].results;
+  assert.equal(battle.ended_at, 'e');
+  assert.equal(battle.result.winner_team, 2);
+  // A second battle in the same lobby is added after it.
+  await bot.onEvent({ event: 'session_started', lobby_id: '858', data: { session_id: '78', started_at: 's2' } });
+  assert.deepEqual(repo.lobbies[0].results.map((b) => b.session_id), ['77', '78']);
+  // Someone else's battle: ignored.
+  assert.equal(await bot.onReplay(frame(pb(light('99')), 'light')), null);
+});
+
+test('routes: inviting a spectator by nick, UID or the admin own account', async () => {
+  const repo = memoryRepo();
+  const wtapi = { enabled: true, async search() { return { 55: 'Caster' }; } };
+  const socket = fakeSocket({ create: { lobby_id: '900', invites: [] }, invite: (o) => (o.data.uid.digits === '66' ? Promise.reject(Object.assign(new Error('offline'), { remote: true })) : { ok: true }) });
+  const lobbyBot = createLobbyBot({ repo, socket, log: {} });
+  await lobbyBot.create({ tournamentId: 't1', matchId: 3, request: {}, roster: { 11: { player_id: 'A', team: 1 }, 22: { player_id: 'B', team: 2 } } });
+  const { inject } = await buildRoutes([(f) => wtapiRoutes(f, { repo, wtapi, lobbyBot })], { query: async () => ({ rows: [] }) });
+  const url = '/tournaments/t1/lobbies/1/spectator';
+  assert.equal((await inject({ method: 'POST', url, headers: { 'x-player-id': 'C' }, body: { nick: 'Caster' } })).statusCode, 401);
+  const byNick = await inject({ method: 'POST', url, headers: ADMIN, body: { nick: 'Caster' } });
+  assert.equal(byNick.statusCode, 200, byNick.error?.message);
+  assert.deepEqual(byNick.payload.data.roster['55'], { player_id: null, team: 0, spectator: true, name: 'Caster' });
+  const sent = socket.sent.find((s) => s.action === 'invite');
+  assert.equal(sent.data.spectator, true);
+  assert.equal(sent.data.team, 0);
+  // A player of the match can't be made a spectator.
+  assert.equal((await inject({ method: 'POST', url, headers: ADMIN, body: { uid: '11' } })).statusCode, 409);
+  assert.equal((await inject({ method: 'POST', url, headers: ADMIN, body: { uid: 'abc' } })).statusCode, 400);
+  // A refused invite is shown, not an error.
+  const failed = await inject({ method: 'POST', url, headers: ADMIN, body: { uid: '66' } });
+  assert.equal(failed.statusCode, 200);
+  assert.deepEqual(failed.payload.data.invites.at(-1), { uid: '66', ok: false, error: 'offline' });
+  // The admin's own account (player C has none yet).
+  assert.equal((await inject({ method: 'POST', url, headers: { ...ADMIN, 'x-player-id': 'C' }, body: { me: true } })).statusCode, 400);
+  repo.players.C.wt_uid = '33';
+  const mine = await inject({ method: 'POST', url, headers: { ...ADMIN, 'x-player-id': 'C' }, body: { me: true } });
+  assert.equal(mine.payload.data.roster['33'].player_id, 'C');
 });

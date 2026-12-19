@@ -44,3 +44,53 @@ export function missionChoice(choice, custom) {
   if (!text) return null;
   return /^https?:\/\//i.test(text) ? { mission_url: text } : { mission_name: text };
 }
+
+/** The people invited to watch: [{ uid, playerId, name, member, invite }]. */
+export function lobbySpectators(lobby) {
+  const members = lobby?.members || [];
+  return Object.entries(lobby?.roster || {})
+    .filter(([, r]) => r.spectator)
+    .map(([uid, r]) => {
+      const member = members.find((m) => String(m.uid) === uid) || null;
+      const failed = (lobby?.invites || []).find((x) => String(x.uid) === uid && !x.ok);
+      return { uid, playerId: r.player_id || null, name: r.name || member?.name || null, member, invite: failed ? failed.error || "邀请失败" : null };
+    });
+}
+
+/**
+ * The lobby's battles, oldest first, as the console shows them:
+ * [{ n, sessionId, running, result, winnerTeam, draw, winnerId, lines }],
+ * `result` false while the replay hasn't come, `winnerId` our player who
+ * won (by UID, so a player who changed team still counts), `lines` each
+ * player of the scoreboard with our player id when we know the UID.
+ */
+export function lobbyBattles(lobby, match) {
+  const roster = lobby?.roster || {};
+  const ours = (uid) => {
+    const r = roster[String(uid)];
+    if (r && !r.spectator && r.player_id) return r.player_id;
+    return null;
+  };
+  return (lobby?.results || []).map((b, i) => {
+    const r = b.result || null;
+    const lines = (r?.players || []).map((p) => ({ ...p, playerId: ours(p.uid) }));
+    const winners = r && r.winner_team ? lines.filter((p) => p.team === r.winner_team && p.playerId) : [];
+    const winnerId = winners.length === 1 && [match?.player1_id, match?.player2_id].includes(winners[0].playerId) ? winners[0].playerId : null;
+    return {
+      n: i + 1,
+      sessionId: b.session_id,
+      running: Boolean(b.started_at && !b.ended_at),
+      endReason: b.end_reason || null,
+      result: Boolean(r),
+      draw: Boolean(r?.draw),
+      winnerTeam: r?.winner_team || null,
+      winnerId,
+      duration: r?.duration ?? null,
+      lines,
+      raw: b,
+    };
+  });
+}
+
+/** "3:12" from seconds. */
+export const battleLength = (s) => (s == null ? "" : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`);
