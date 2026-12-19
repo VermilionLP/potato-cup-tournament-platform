@@ -128,13 +128,18 @@ if (config.botToken) {
     const getBot = discordBot;
     const { noticeChannel: channel, logChannel, resultChannel, ladderChannel } = config.discord;
     const render = pictures?.cards.render || null;
-    const threads = config.discord.matchThreads ? createThreads({ site, channel, publicUrl, render, logger: discordLog }) : null;
+    const matchThreads = (where) => (config.discord.matchThreads ? createThreads({ site, channel: where, publicUrl, render, logger: discordLog }) : null);
+    const eventThreads = matchThreads(channel);
+    // Ranked ladder matches get their threads (and results) in the ladder channel when there is one.
+    const ladderThreads = ladderChannel ? matchThreads(ladderChannel) : eventThreads;
+    const isLadder = (notice) => String(notice.tournament_id || '').startsWith('ladder-') || String(notice.kind).startsWith('ladder_');
     // Where a notice goes: admin alerts to the log channel, results and final
     // standings to the result channel, a match's notices to its thread.
-    const channelOf = (kind) => {
+    const channelOf = (notice) => {
+      const { kind } = notice;
       if (kind === 'admin' && logChannel) return logChannel;
+      if (isLadder(notice) && ladderChannel) return ladderChannel;
       if ((kind === 'result' || kind === 'final') && resultChannel) return resultChannel;
-      if (kind === 'ladder_day' && ladderChannel) return ladderChannel;
       return channel;
     };
     startNoticeLoop({
@@ -142,6 +147,7 @@ if (config.botToken) {
       post: async (notice) => {
         const bot = getBot();
         const ids = (notice.ids || [notice.id]).filter(Boolean).join(',');
+        const threads = isLadder(notice) ? ladderThreads : eventThreads;
         if (threads) {
           try {
             const thread = await threads.post(bot, notice);
@@ -156,7 +162,7 @@ if (config.botToken) {
         // A ranked challenge posted in the QQ group: the same card as /queue, Accept works here too.
         if (notice.kind === 'ladder_challenge' && notice.items?.[0]) {
           const c = notice.items[0];
-          const to = ladderChannel || channel;
+          const to = channelOf(notice);
           const sent = await sendToChannel(bot, to, challengeCard(c, publicUrl));
           expireCardLater({ site, bot, channelId: sent?.channel_id || to, messageId: sent?.id, challenge: c, publicUrl, logger: discordLog });
           discordLog.info(`Notice #${ids} (QQ challenge #${c.id}) posted in <#${to}>`);
@@ -167,7 +173,7 @@ if (config.botToken) {
           : noticePayload(notice, publicUrl);
         // Results as duel cards (discord/duel.js) when they can be drawn, else the ordinary card.
         const duel = notice.kind === 'result' ? await duelPayload(notice, base, { site, render, bot, publicUrl }) : null;
-        const to = channelOf(notice.kind);
+        const to = channelOf(notice);
         const sent = await sendToChannel(bot, to, duel || base);
         discordLog.info(`Notice #${ids} (${notice.kind}) posted in <#${to}>`);
         // The match is over: close its thread.
