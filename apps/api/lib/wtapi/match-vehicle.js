@@ -1,0 +1,45 @@
+// The vehicle a match's Ban / Pick drew, given to both players in the
+// in-game lobby (WTApi session_settings.slotbar): the same aircraft with all
+// modifications and weapons and an ace crew at 100 %, so nobody needs to own
+// or have spaded it.
+
+import { resolveTemplate } from '@potato-cup/shared/vehicle-pools.js';
+import { unitIdOf } from '../../../web/src/lib/vehicles/wt-units.js';
+import { unitIndex } from '../wt-unit-index.js';
+
+const COUNTRIES = {
+  usa: 'usa', 'united states': 'usa', us: 'usa',
+  germany: 'germany', ussr: 'ussr', russia: 'ussr',
+  britain: 'britain', 'great britain': 'britain', uk: 'britain',
+  japan: 'japan', china: 'china', italy: 'italy', france: 'france', sweden: 'sweden', israel: 'israel',
+};
+
+/** The slotbar key of a pool vehicle's nation ("Germany" → country_germany), or null. */
+export function countryOf(nation) {
+  const key = COUNTRIES[String(nation || '').trim().toLowerCase()];
+  return key ? `country_${key}` : null;
+}
+
+/** session_settings.slotbar for one vehicle ({ unit, nation }), or null. */
+export function slotbarFor(vehicle) {
+  const country = countryOf(vehicle?.nation);
+  if (!vehicle?.unit || !country) return null;
+  return { [country]: [{ unit: vehicle.unit, crew: 100, qualification: 2, all_mods: true, all_weapons: true }] };
+}
+
+/**
+ * The drawn vehicle of a confirmed Ban / Pick: { name, unit, nation }, or
+ * null (no Ban / Pick, not confirmed yet, or the vehicle isn't in the pool).
+ * `templates` and `event` as MatchRepo.banpickSetup gives them.
+ */
+export function drawnVehicle(match, { event, templates }, index = unitIndex()) {
+  const state = match?.banpick?.state;
+  if (!state || state.phase !== 'done' || !state.vehicle) return null;
+  const pool = resolveTemplate(templates || [], event || {});
+  const vehicles = pool?.vehicles || [];
+  const found = vehicles.find((v) => v.name === state.vehicle && (!state.group || v.group === state.group))
+    || vehicles.find((v) => v.name === state.vehicle);
+  if (!found) return null;
+  const unit = unitIdOf(found, index);
+  return unit ? { name: found.name, unit, nation: found.nation || null } : null;
+}

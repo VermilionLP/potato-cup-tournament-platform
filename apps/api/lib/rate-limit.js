@@ -21,6 +21,8 @@ export const RATE_LIMITS = [
   // Gaijin's CDN; attaching one parses it.
   { bucket: 'replay-server', reads: true, test: (path) => path.startsWith('/api/replays/server/'), limit: 10, windowMs: 60_000 },
   { bucket: 'replay-attach', test: (path) => /^\/api\/tournaments\/[^/]+\/matches\/[^/]+\/replays$/.test(path), limit: 10, windowMs: 60_000 },
+  // WTApi codes go to the game chat: a few a minute.
+  { bucket: 'wt-code', test: (path) => /^\/api\/players\/[^/]+\/wt-account\/(code|verify)$/.test(path), limit: 6, windowMs: 60_000 },
   // Everything else that writes: registration, votes, profiles, results.
   { bucket: 'write', test: () => true, limit: 60, windowMs: 60_000 },
 ];

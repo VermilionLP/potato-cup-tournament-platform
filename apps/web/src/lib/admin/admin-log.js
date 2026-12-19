@@ -104,6 +104,7 @@ export function describeEntry(entry) {
     case "match.report_clear": return `撤回 ${vs(m)} 的待确认报分`;
     case "match.replay_add": return `给 ${vs(m)} 附上录像`;
     case "match.replay_delete": return `移除 ${vs(m)} 的录像`;
+    case "match.lobby_open": return `给 ${vs(m)} 在游戏里开房`;
     case "vote.cast": return "代为投票";
     case "vote.withdraw": return "撤回投票";
     case "vote.clear_past": return "清空过期的投票";
@@ -113,6 +114,8 @@ export function describeEntry(entry) {
     case "player.merge": return `把选手 ${target} 合并到 ${d.targetId}`;
     case "player.key_reset": return `重置 ${target} 的设备密钥`;
     case "player.qq_unbind": return `解除 ${target} 的 QQ 绑定`;
+    case "player.wt_bind": return `给 ${target} 绑定游戏账号${d.nick || d.uid ? ` ${d.nick || d.uid}` : ""}`;
+    case "player.wt_unbind": return `解除 ${target} 的游戏账号绑定`;
     case "player.not_duplicate": return `标记 ${d.a} 和 ${d.b} 不是同一人`;
     case "points.season_end": return `结束 ${d.season} 赛季积分`;
     case "points.season_reopen": return `重新开放 ${d.season} 赛季积分`;

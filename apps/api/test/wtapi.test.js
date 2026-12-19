@@ -1,0 +1,283 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { EventEmitter } from 'node:events';
+import { createWtApi, exactAccount, WtApiError } from '../lib/wtapi/http.js';
+import { LobbySocket, Uid, commandJson } from '../lib/wtapi/lobby-socket.js';
+import { applyLobbyEvent, createRequest, fromState, isOpen, lobbyName, lobbyProblem, missionOf, rosterOf } from '../lib/wtapi/lobby-rules.js';
+import { createLobbyBot } from '../lib/wtapi/lobby-bot.js';
+import wtapiRoutes, { hashCode } from '../routes/wtapi.js';
+import { buildRoutes } from './helpers/route-harness.js';
+
+const ADMIN = { 'x-admin-token': 'test-admin-token' };
+process.env.ADMIN_TOKEN = ADMIN['x-admin-token'];
+
+test('exactAccount: the nick as typed, else the only case-insensitive match', () => {
+  const found = { 1: 'Potato', 2: 'potato', 3: 'Potato_2' };
+  assert.deepEqual(exactAccount(found, 'Potato'), { uid: '1', nick: 'Potato' });
+  assert.equal(exactAccount(found, 'POTATO'), null); // two match without case
+  assert.deepEqual(exactAccount(found, 'potato_2'), { uid: '3', nick: 'Potato_2' });
+  assert.equal(exactAccount(found, 'Pot'), null);
+});
+
+test('WTApi HTTP: key in the header, nick searched, codes and errors', async () => {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith('/v1/game/search')) return { ok: true, status: 200, json: async () => ({ 42: 'Vermilion' }) };
+    const body = JSON.parse(init.body);
+    if (body.uid === '7') return { ok: true, status: 200, json: async () => ({ error: 'Player offline' }) };
+    return { ok: true, status: 200, json: async () => ({ code: '123456', uid: body.uid, nick: 'Vermilion' }) };
+  };
+  const api = createWtApi({ fetch, config: { key: 'k', base: 'https://wtapi.test', enabled: true } });
+  assert.deepEqual(await api.search('Verm'), { 42: 'Vermilion' });
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer k');
+  assert.equal(calls[0].init.headers.nick, 'Verm');
+  assert.deepEqual(await api.sendCode('42'), { code: '123456', uid: '42', nick: 'Vermilion' });
+  await assert.rejects(api.sendCode('7'), (e) => e instanceof WtApiError && e.code === 'NOT_DELIVERED');
+  await assert.rejects(api.search('V'), (e) => e.code === 'BAD_NICK');
+
+  const limited = createWtApi({ fetch: async () => ({ ok: false, status: 429, json: async () => ({}) }), config: { key: 'k', base: 'x', enabled: true } });
+  await assert.rejects(limited.search('Verm'), (e) => e.code === 'RATE_LIMITED');
+  const none = createWtApi({ fetch, config: { key: '', base: 'x', enabled: false } });
+  await assert.rejects(none.search('Verm'), (e) => e.code === 'NOT_CONFIGURED');
+});
+
+test('commands write UIDs as JSON integers, even past 2^53', () => {
+  assert.equal(commandJson({ id: 1, data: { team_a: [new Uid('9007199254740993')], name: 'a' } }), '{"id":1,"data":{"team_a":[9007199254740993],"name":"a"}}');
+});
+
+test('lobby rules: who can get a lobby and the create command', () => {
+  const match = { status: 'pending', player1_id: 'A', player2_id: 'B' };
+  const p1 = { id: 'A', wt_uid: '11' };
+  const p2 = { id: 'B', wt_uid: '22' };
+  assert.equal(lobbyProblem({ match, p1, p2, open: false }), null);
+  assert.match(lobbyProblem({ match, p1, p2: { id: 'B' }, open: false }), /B 还没有绑定/);
+  assert.match(lobbyProblem({ match, p1, p2, open: true }), /已经有一个房间/);
+  assert.match(lobbyProblem({ match: { ...match, status: 'completed' }, p1, p2 }), /不能开房/);
+  assert.match(lobbyProblem({ match, p1, p2: { id: 'B', wt_uid: '11' } }), /同一个/);
+  // No account bound: the Statshark ID is the game UID.
+  assert.equal(lobbyProblem({ match, p1, p2: { id: 'B', statshark_id: '44' }, open: false }), null);
+  assert.equal(commandJson(createRequest({ event: {}, p1, p2: { id: 'B', statshark_id: '44' }, mission: { mission_name: 'm' } }).team_b), '[44]');
+
+  assert.deepEqual(missionOf({ missionId: 'joust', host: 'site.test' }), { mission_url: 'http://site.test/api/missions/joust.blk' });
+  assert.deepEqual(missionOf({ missionUrl: 'https://x.test/m.blk' }), { mission_url: 'https://x.test/m.blk' });
+  assert.deepEqual(missionOf({ missionName: 'avg_stalingrad' }), { mission_name: 'avg_stalingrad' });
+  assert.equal(missionOf({ missionUrl: 'ftp://x' }), null);
+  assert.equal(missionOf({}), null);
+
+  const req = createRequest({ event: { name: 'Weekly #30', game_mode: 'ab' }, p1, p2, mission: { mission_name: 'm' }, spectators: ['33', '11'] });
+  assert.equal(req.session_settings.difficulty, 'arcade');
+  assert.equal(req.lobby_settings.name, 'PC · Weekly #30');
+  assert.equal(commandJson(req.team_a), '[11]');
+  assert.equal(commandJson(req.spectators), '[33]');
+  assert.equal([...lobbyName({ name: 'x'.repeat(100) })].length, 40);
+  assert.deepEqual(rosterOf(p1, p2, [['33', 'Admin']]), { 33: { player_id: 'Admin', team: 0, spectator: true }, 11: { player_id: 'A', team: 1 }, 22: { player_id: 'B', team: 2 } });
+});
+
+test('lobby events update members, status and the battle', () => {
+  let row = { status: 'waiting', members: [], session: null };
+  const apply = (msg) => (row = { ...row, ...applyLobbyEvent(row, msg) });
+  apply({ event: 'member_joined', data: { uid: 11, name: 'A', team: 1, ready: false } });
+  apply({ event: 'member_joined', data: { uid: 22, name: 'B', team: 2, ready: false } });
+  apply({ event: 'member_updated', data: { uid: 11, ready: true } });
+  assert.deepEqual(row.members.map((m) => [m.uid, m.ready]), [['11', true], ['22', false]]);
+  apply({ event: 'member_left', data: { uid: 22 } });
+  assert.deepEqual(row.members.map((m) => m.uid), ['11']);
+  apply({ event: 'session_started', data: { session_id: '9', started_at: 't' } });
+  assert.equal(row.session.ended_at, null);
+  assert.equal(applyLobbyEvent(row, { event: 'lobby_status', data: { status: 'closed' } }).closed, true);
+  assert.deepEqual(applyLobbyEvent(row, { event: 'lobby_error', data: { error: 'nope' } }), { error: 'nope' });
+  assert.equal(applyLobbyEvent(row, { event: 'something_new', data: {} }), null);
+  assert.deepEqual(fromState({ status: 'in_match', members: [{ uid: 5, name: 'x' }], session: { session_id: '1' } }).members, [{ uid: '5', name: 'x' }]);
+  assert.equal(isOpen({ status: 'waiting' }), true);
+  assert.equal(isOpen({ status: 'closed' }), false);
+});
+
+class FakeWs extends EventEmitter {
+  static last = null;
+  constructor(url, opts) {
+    super();
+    this.url = url;
+    this.opts = opts;
+    this.sent = [];
+    FakeWs.last = this;
+  }
+  addEventListener(name, fn) {
+    this.on(name, fn);
+  }
+  send(text) {
+    this.sent.push(JSON.parse(text));
+  }
+  close() {
+    this.emit('close', { code: 1000 });
+  }
+}
+
+test('lobby socket: replies by id, events, and pending commands fail on disconnect', async () => {
+  const sock = new LobbySocket({ url: 'wss://x', key: 'k', WebSocketImpl: FakeWs, log: { warn() {} } });
+  const events = [];
+  sock.on('event', (e) => events.push(e));
+  await assert.rejects(sock.send('lobbies'), /还没有连上/);
+  sock.start();
+  const ws = FakeWs.last;
+  assert.equal(ws.opts.headers.Authorization, 'Bearer k');
+  ws.emit('open');
+  const reply = sock.send('state', { lobbyId: '5' });
+  assert.deepEqual(ws.sent[0], { id: 1, action: 'state', data: {}, lobby_id: '5' });
+  ws.emit('message', { data: JSON.stringify({ event: 'member_joined', lobby_id: '5', data: { uid: 1 } }) });
+  ws.emit('message', { data: JSON.stringify({ id: 1, data: { status: 'waiting' } }) });
+  assert.deepEqual(await reply, { status: 'waiting' });
+  assert.equal(events.length, 1);
+  const failing = sock.send('start', { lobbyId: '5' });
+  ws.emit('message', { data: JSON.stringify({ id: 2, error: 'Lobby not found' }) });
+  await assert.rejects(failing, (e) => e.remote && e.message === 'Lobby not found');
+  const lost = sock.send('start', { lobbyId: '5' });
+  ws.emit('close', { code: 1006 });
+  await assert.rejects(lost, /断开/);
+  sock.stop();
+});
+
+function memoryRepo() {
+  const players = { A: { id: 'A', wt_uid: '11' }, B: { id: 'B', wt_uid: '22' }, C: { id: 'C', wt_uid: null } };
+  const lobbies = [];
+  let codes = {};
+  return {
+    players, lobbies,
+    async account(id) { return players[id] ? { ...players[id] } : null; },
+    async playerByUid(uid) { return Object.values(players).find((p) => p.wt_uid === String(uid))?.id || null; },
+    async bind(id, uid, nick) { players[id] = { ...players[id], wt_uid: uid, wt_nick: nick }; delete codes[id]; return players[id]; },
+    async unbind(id) { players[id].wt_uid = null; },
+    async saveCode(id, c) { codes[id] = { ...c, code_hash: c.codeHash, attempts: 0, created_at: new Date() }; },
+    async code(id) { return codes[id] || null; },
+    async codeAttempt(id) { codes[id].attempts += 1; },
+    async lobbiesOf() { return lobbies; },
+    async unboundPlayers() { return Object.values(players).filter((p) => !p.wt_uid).map((p) => p.id); },
+    async lobby(id) { return lobbies.find((l) => l.id === id) || null; },
+    async lobbyByLobbyId(lid) { return lobbies.find((l) => l.lobby_id === lid) || null; },
+    async lobbyOfMatch(mid) { return lobbies.filter((l) => l.match_id === mid).at(-1) || null; },
+    async openLobbies() { return lobbies.filter((l) => l.lobby_id && isOpen(l)); },
+    async insertLobby({ tournamentId, matchId, missionId, roster }) {
+      const row = { id: lobbies.length + 1, tournament_id: tournamentId, match_id: matchId, mission_id: missionId, roster, lobby_id: null, status: 'creating', members: [], invites: [], session: null, error: null };
+      lobbies.push(row);
+      return { ...row };
+    },
+    async updateLobby(id, patch) {
+      const row = lobbies.find((l) => l.id === id);
+      const { closed, ...rest } = patch;
+      Object.assign(row, rest, closed ? { closed_at: 'now' } : {});
+      return { ...row };
+    },
+    reset() { codes = {}; },
+  };
+}
+
+function fakeSocket(replies) {
+  const s = new EventEmitter();
+  s.connected = true;
+  s.sent = [];
+  s.start = () => {};
+  s.stop = () => {};
+  s.send = async (action, opts = {}) => {
+    s.sent.push({ action, ...opts });
+    const r = replies[action];
+    if (r instanceof Error) throw r;
+    return typeof r === 'function' ? r(opts) : r ?? { ok: true };
+  };
+  return s;
+}
+
+test('lobby bot: create, events from the socket, close', async () => {
+  const repo = memoryRepo();
+  const emitted = [];
+  const socket = fakeSocket({ create: { lobby_id: '858', invites: [{ uid: 11, ok: true }, { uid: 22, error: 'offline' }] } });
+  const bot = createLobbyBot({ repo, socket, emit: (t, m) => emitted.push([t, m]), log: {} });
+  const row = await bot.create({ tournamentId: 't1', matchId: 3, request: { x: 1 }, roster: {} });
+  assert.equal(row.lobby_id, '858');
+  assert.equal(row.status, 'waiting');
+  assert.deepEqual(row.invites, [{ uid: '11', ok: true, error: null }, { uid: '22', ok: false, error: 'offline' }]);
+  await bot.onEvent({ event: 'member_joined', lobby_id: '858', data: { uid: 11, name: 'A', team: 1 } });
+  assert.equal(repo.lobbies[0].members.length, 1);
+  await bot.close(repo.lobbies[0]);
+  assert.equal(repo.lobbies[0].status, 'closed');
+  assert.equal(socket.sent.at(-1).action, 'close');
+  assert.ok(emitted.every(([t, m]) => t === 't1' && m === 3));
+
+  const refused = createLobbyBot({ repo, socket: fakeSocket({ create: Object.assign(new Error('bad mission'), { remote: true }) }), log: {} });
+  const failed = await refused.create({ tournamentId: 't1', matchId: 4, request: {}, roster: {} });
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.error, 'bad mission');
+});
+
+test('routes: binding by code and opening a lobby', async () => {
+  const repo = memoryRepo();
+  const sentCodes = [];
+  const wtapi = {
+    enabled: true,
+    async search() { return { 77: 'NewGuy', 11: 'Ace' }; },
+    async sendCode(uid) { sentCodes.push(uid); return { code: '654321', uid, nick: 'NewGuy' }; },
+  };
+  const socket = fakeSocket({ create: (o) => ({ lobby_id: '900', invites: o.data.team_a.map((u) => ({ uid: u.digits, ok: true })) }) });
+  const lobbyBot = createLobbyBot({ repo, socket, log: {} });
+  const db = {
+    query: async (sql) => {
+      if (/FROM axsuck\.matches/.test(sql)) return { rows: [{ id: 3, tournament_id: 't1', status: 'pending', player1_id: 'A', player2_id: 'B' }] };
+      if (/FROM axsuck\.tournaments/.test(sql)) return { rows: [{ id: 't1', name: 'Cup', game_mode: 'rb' }] };
+      if (/FROM axsuck\.missions/.test(sql)) return { rows: [{ id: 'joust' }] };
+      return { rows: [] };
+    },
+  };
+  const { inject } = await buildRoutes([(f) => wtapiRoutes(f, { repo, wtapi, lobbyBot })], db);
+  const me = { 'x-player-id': 'C' };
+
+  // Someone else's account: refused.
+  assert.equal((await inject({ method: 'POST', url: '/players/C/wt-account/code', headers: me, body: { nick: 'Ace' } })).statusCode, 409);
+  const sent = await inject({ method: 'POST', url: '/players/C/wt-account/code', headers: me, body: { nick: 'NewGuy' } });
+  assert.equal(sent.payload.data.uid, '77');
+  assert.equal(sentCodes.length, 1);
+  // A second code within a minute is refused.
+  assert.notEqual((await inject({ method: 'POST', url: '/players/C/wt-account/code', headers: me, body: { nick: 'NewGuy' } })).statusCode, 200);
+  assert.equal((await inject({ method: 'POST', url: '/players/C/wt-account/verify', headers: me, body: { code: '000000' } })).statusCode, 400);
+  const ok = await inject({ method: 'POST', url: '/players/C/wt-account/verify', headers: me, body: { code: '654321' } });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(repo.players.C.wt_uid, '77');
+  assert.equal(hashCode('C', ' 1 '), hashCode('C', '1'));
+
+  // Opening a lobby: admins only, with a map.
+  const url = '/tournaments/t1/matches/3/lobby';
+  assert.equal((await inject({ method: 'POST', url, headers: me, body: { mission_id: 'joust' } })).statusCode, 401);
+  assert.equal((await inject({ method: 'POST', url, headers: ADMIN, body: {} })).statusCode, 400);
+  const opened = await inject({ method: 'POST', url, headers: { ...ADMIN, host: 'site.test' }, body: { mission_id: 'joust' } });
+  assert.equal(opened.statusCode, 200, opened.error?.message);
+  assert.equal(opened.payload.data.lobby_id, '900');
+  const create = socket.sent.find((s) => s.action === 'create');
+  assert.equal(create.data.session_settings.mission_url, 'http://site.test/api/missions/joust.blk');
+  assert.equal(create.data.session_settings.difficulty, 'realistic');
+  // One open lobby per match.
+  assert.equal((await inject({ method: 'POST', url, headers: ADMIN, body: { mission_id: 'joust' } })).statusCode, 409);
+  const started = await inject({ method: 'POST', url: '/tournaments/t1/lobbies/1/start', headers: ADMIN });
+  assert.equal(started.statusCode, 200);
+  assert.equal((await inject({ method: 'POST', url: '/tournaments/t1/lobbies/1/chat', headers: ADMIN, body: { text: ' ' } })).statusCode, 400);
+});
+
+test('the drawn vehicle goes to both players through the slotbar', async () => {
+  const { countryOf, drawnVehicle, slotbarFor } = await import('../lib/wtapi/match-vehicle.js');
+  assert.equal(countryOf('Germany'), 'country_germany');
+  assert.equal(countryOf('Great Britain'), 'country_britain');
+  assert.equal(countryOf('Atlantis'), null);
+  const setup = {
+    event: { vehicle_pool: 'prop', game_mode: 'rb', vehicle_template: 'p1' },
+    templates: [{ id: 'p1', event_type: 'prop', vehicles: [
+      { name: 'Bf 109 F-4', group: 'Bf 109', nation: 'Germany', wiki: 'bf-109f-4' },
+      { name: 'Spitfire', group: 'Spit', nation: 'Britain' },
+    ] }],
+  };
+  const done = (vehicle) => ({ banpick: { state: { phase: 'done', group: 'Bf 109', vehicle } } });
+  const v = drawnVehicle(done('Bf 109 F-4'), setup, { names: {} });
+  assert.deepEqual(v, { name: 'Bf 109 F-4', unit: 'bf-109f-4', nation: 'Germany' });
+  assert.deepEqual(slotbarFor(v), { country_germany: [{ unit: 'bf-109f-4', crew: 100, qualification: 2, all_mods: true, all_weapons: true }] });
+  assert.equal(drawnVehicle({ banpick: { state: { phase: 'drawVehicle', vehicle: 'Bf 109 F-4' } } }, setup), null);
+  assert.equal(drawnVehicle(done('Spitfire'), setup, { names: {} }), null); // no unit id
+  assert.equal(drawnVehicle({}, setup), null);
+  const req = createRequest({ event: {}, p1: { wt_uid: '1' }, p2: { wt_uid: '2' }, mission: { mission_name: 'm' }, slotbar: slotbarFor(v) });
+  assert.equal(req.session_settings.slotbar.country_germany[0].unit, 'bf-109f-4');
+});

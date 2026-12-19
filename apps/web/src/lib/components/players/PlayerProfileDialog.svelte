@@ -26,6 +26,7 @@
 
   const loadAdminTools = lazy(() => import("./PlayerAdminTools.svelte"));
   const loadSpadedPanel = lazy(() => import("./PlayerSpadedPanel.svelte"));
+  const loadWtAccount = lazy(() => import("./WtAccountCard.svelte"));
 
   let { players = [], isAdmin = false, onchanged } = $props();
 
@@ -278,6 +279,9 @@
           <p class="text-small text-muted-foreground/60">statshark.net 个人页面链接里 /player/ 后面的数字。改了 ID 要先保存，再读取。</p>
         </div>
         {#if !isCreating && isAdmin && editingId}
+          {#await loadWtAccount() then m}
+            <m.default playerId={editingId} admin />
+          {/await}
           {#await loadSpadedPanel() then m}
             <m.default playerId={editingId} savedId={savedStatshark} />
           {/await}

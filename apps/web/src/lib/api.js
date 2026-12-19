@@ -267,6 +267,20 @@ export const API = {
     request(`/tournaments/${enc(tournamentId)}/votes/past`, { method: 'DELETE', body: JSON.stringify({}) }),
 
   // Liquipedia export: { wikiScript, warnings, meta, saved }
+  // WTApi (routes/wtapi.js): a player's War Thunder account and the
+  // in-game lobbies of an event's matches.
+  getWtApiStatus: () => request('/wtapi/status'),
+  searchWtAccounts: (nick) => request(`/wtapi/search?nick=${enc(nick)}`),
+  sendWtCode: (playerId, nick) => request(`/players/${enc(playerId)}/wt-account/code`, { method: 'POST', body: JSON.stringify({ nick }) }),
+  verifyWtCode: (playerId, code) => request(`/players/${enc(playerId)}/wt-account/verify`, { method: 'POST', body: JSON.stringify({ code }) }),
+  setWtAccount: (playerId, body) => request(`/players/${enc(playerId)}/wt-account`, { method: 'PUT', body: JSON.stringify(body) }),
+  removeWtAccount: (playerId) => request(`/players/${enc(playerId)}/wt-account`, { method: 'DELETE' }),
+  getLobbies: (tournamentId) => request(`/tournaments/${enc(tournamentId)}/lobbies`),
+  openLobby: (tournamentId, matchId, body) =>
+    request(`/tournaments/${enc(tournamentId)}/matches/${enc(matchId)}/lobby`, { method: 'POST', body: JSON.stringify(body) }),
+  lobbyAction: (tournamentId, lobbyId, action, body = {}) =>
+    request(`/tournaments/${enc(tournamentId)}/lobbies/${enc(lobbyId)}/${action}`, { method: 'POST', body: JSON.stringify(body) }),
+
   // War Thunder replays (routes/replays.js): server replay previews and
   // replays attached to matches (`body`: { parts, file_name } or { server }).
   getServerReplay: (id) => request(`/replays/server/${enc(id)}`),

@@ -113,6 +113,13 @@ export const CACHE_NEUTRAL_ROUTES = new Set([
   // Replays attached to matches (routes/replays.js): a preview, not the result.
   'POST /tournaments/:id/matches/:matchId/replays',
   'DELETE /tournaments/:id/matches/:matchId/replays/:replayId',
+  // WTApi (routes/wtapi.js): game accounts and in-game lobbies, no results.
+  'POST /players/:id/wt-account/code',
+  'POST /players/:id/wt-account/verify',
+  'PUT /players/:id/wt-account',
+  'DELETE /players/:id/wt-account',
+  'POST /tournaments/:id/matches/:matchId/lobby',
+  'POST /tournaments/:id/lobbies/:lobbyId/:action',
   // 「管理小组」 hand-placed groups: groups and unplayed matches only.
   'PUT /tournaments/:id/groups',
   'POST /players/:id/touch',

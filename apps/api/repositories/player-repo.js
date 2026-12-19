@@ -55,7 +55,8 @@ export async function mergePlayerInto(client, oldId, targetId) {
   await client.query('UPDATE axsuck.matches SET winner_id = $2 WHERE winner_id = $1', [oldId, targetId]);
 
   // 6. Profile: every field the target is missing (flag, team, Liquipedia
-  // link, QQ / Discord contact, Statshark id with its spaded vehicles) is
+  // link, QQ / Discord contact, Statshark id with its spaded vehicles, War
+  // Thunder account) is
   // taken from the merged player.
   // last_seen_at keeps the later of the two.
   const parse = (v, fallback) => {
@@ -95,6 +96,16 @@ export async function mergePlayerInto(client, oldId, targetId) {
     await client.query(
       'UPDATE axsuck.players SET statshark_id = $2, spaded_units = $3, spaded_fetched_at = $4, spaded_error = $5 WHERE id = $1',
       [targetId, oldPlayer.statshark_id, oldPlayer.spaded_units ?? null, oldPlayer.spaded_fetched_at ?? null, oldPlayer.spaded_error ?? null],
+    );
+  }
+
+  // The War Thunder account (WTApi, migration 067): the UID is unique, so it
+  // leaves the old record first.
+  if (!targetPlayer.wt_uid && oldPlayer.wt_uid) {
+    await client.query('UPDATE axsuck.players SET wt_uid = NULL WHERE id = $1', [oldId]);
+    await client.query(
+      'UPDATE axsuck.players SET wt_uid = $2, wt_nick = $3, wt_bound_at = $4 WHERE id = $1',
+      [targetId, oldPlayer.wt_uid, oldPlayer.wt_nick ?? null, oldPlayer.wt_bound_at ?? null],
     );
   }
 
