@@ -97,8 +97,8 @@ if (config.botToken) {
   // Picture cards (the official bot's replies, the community bot's results
   // post); text if the renderer cannot start.
   let pictures = null;
-  // (The Discord bot answers with embeds: no renderer there.)
-  if (config.qq || config.onebot) {
+  // (The Discord bot draws its own English cards, src/discord/cards.js, with the same renderer.)
+  if (config.qq || config.onebot || config.discord) {
     try {
       pictures = { cards: createRenderer({ siteHost: config.siteHost }), h };
     } catch (err) {
@@ -108,7 +108,7 @@ if (config.botToken) {
   if (config.qq) registerCommands(app, site, console, pictures);
   // The site's public address for links in the Discord embeds.
   const publicUrl = `https://${config.siteHost}`;
-  if (config.discord) registerDiscord(app, { site, siteUrl: config.siteUrl, publicUrl });
+  if (config.discord) registerDiscord(app, { site, siteUrl: config.siteUrl, publicUrl, render: pictures?.cards.render || null });
   if (config.onebot) {
     // The online OneBot bot, or null while NapCat is down or logging in.
     const getBot = () => app.bots.find((b) => b.platform === 'onebot' && b.status === Universal.Status.ONLINE) || null;

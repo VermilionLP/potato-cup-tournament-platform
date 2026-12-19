@@ -167,3 +167,43 @@ test('a click on an old board redraws it', async () => {
   assert.equal(calls[0][0], 'patch');
   assert.match(JSON.stringify(calls[0][2].components), /bp:7:5:pass/);
 });
+
+import { embedCard, pictured, runs, timeText } from '../src/discord/cards.js';
+
+test('picture cards: markdown runs and times in Beijing time', () => {
+  assert.deepEqual(runs('**Alpha** banned ~~Jets~~, use `/banpick` or [the site](https://x)'), [
+    { text: 'Alpha', kind: 'bold' }, { text: ' banned ', kind: 'plain' }, { text: 'Jets', kind: 'strike' },
+    { text: ', use ', kind: 'plain' }, { text: '/banpick', kind: 'code' }, { text: ' or ', kind: 'plain' }, { text: 'the site', kind: 'link' },
+  ]);
+  const unix = Date.UTC(2026, 11, 20, 12, 0) / 1000;
+  assert.equal(timeText(unix, 'f'), 'Sun Dec 20, 20:00 (UTC+8)');
+  assert.equal(timeText(unix, 'R', new Date(Date.UTC(2026, 11, 20, 10, 0))), 'in 2 h');
+  assert.deepEqual(runs(`Starts <t:${unix}:t>`)[1], { text: '20:00 (UTC+8)', kind: 'bold' });
+  // The card is a tree with the title in it.
+  assert.match(JSON.stringify(embedCard({ title: 'Match ready', description: '**A** vs **B**', color: 0xf97316 })).slice(-4000), /"Match".*"ready"/);
+});
+
+test('picture cards: a titled embed goes out as card.png with the same buttons, a link and the local time', async () => {
+  const unix = Date.UTC(2026, 11, 20, 12, 0) / 1000;
+  const payload = {
+    content: '<@123456789012345678>',
+    embeds: [{ title: 'Soon', url: 'https://cup.example/tournament/w', description: `Starts <t:${unix}:t>` }],
+    components: [{ type: 1, components: [{ type: 2, style: 1, custom_id: 'bp:1:open', label: 'Open' }] }],
+  };
+  const out = await pictured(payload, async () => Buffer.from('png'));
+  assert.equal(out.embeds.length, 0);
+  assert.deepEqual(out.files, [{ name: 'card.png', data: Buffer.from('png') }]);
+  assert.equal(out.content, `<@123456789012345678>\n🕒 <t:${unix}:F> (<t:${unix}:R>)`);
+  assert.deepEqual(out.components[1].components[0], { type: 2, style: 5, label: 'Open on the site', url: 'https://cup.example/tournament/w' });
+
+  // Short notes stay text; a failed picture sends the embed.
+  const note = { embeds: [{ description: 'Nope' }] };
+  assert.equal(await pictured(note, async () => Buffer.from('x')), note);
+  assert.equal(await pictured(payload, async () => { throw new Error('no fonts'); }, { logger: { warn() {} } }), payload);
+});
+
+test('picture cards render with the real fonts', async () => {
+  const { createRenderer } = await import('../src/cards.js');
+  const png = await createRenderer().render(embedCard({ title: 'Result', color: 0x16a34a, description: '**Alpha** 2 : 1 **Bravo** · Alpha wins', fields: [{ name: 'Groups', value: '~~**Jets**~~ · banned by Alpha\n▶ **Props** · 8 vehicles' }] }));
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+});

@@ -8,6 +8,13 @@
 
 const EPHEMERAL = 1 << 6;
 
+// Turns a payload into a picture card before it goes out (cards.js
+// pictured, set by registerDiscord when the renderer starts); none in tests.
+let picture = async (payload) => payload;
+export function usePictures(fn) {
+  picture = fn || (async (payload) => payload);
+}
+
 /** Multipart when the payload has files, JSON otherwise. */
 export function body(payload) {
   const { files, ...json } = payload;
@@ -26,8 +33,8 @@ export function interactionOf(session) {
 }
 
 /** Posts a message in a channel. */
-export function sendToChannel(bot, channelId, payload) {
-  return bot.http.post(`/channels/${channelId}/messages`, body(payload));
+export async function sendToChannel(bot, channelId, payload) {
+  return bot.http.post(`/channels/${channelId}/messages`, body(await picture(payload)));
 }
 
 /**
@@ -37,7 +44,11 @@ export function sendToChannel(bot, channelId, payload) {
  */
 export async function reply(session, payload) {
   const d = interactionOf(session);
-  if (d) return session.bot.http.patch(`/webhooks/${d.application_id}/${d.token}/messages/@original`, body(payload));
+  if (d) {
+    // Replacing a card: without new files the old picture goes (attachments: []).
+    const out = await picture(payload);
+    return session.bot.http.patch(`/webhooks/${d.application_id}/${d.token}/messages/@original`, body(out.files?.length ? out : { attachments: [], ...out }));
+  }
   return sendToChannel(session.bot, session.channelId, {
     ...payload,
     message_reference: session.messageId ? { message_id: session.messageId, fail_if_not_exists: false } : undefined,
@@ -52,7 +63,7 @@ export async function followUp(session, payload, { ephemeral = false } = {}) {
   const d = interactionOf(session);
   if (d) {
     const flags = ephemeral ? (payload.flags || 0) | EPHEMERAL : payload.flags;
-    return session.bot.http.post(`/webhooks/${d.application_id}/${d.token}`, body({ ...payload, flags }));
+    return session.bot.http.post(`/webhooks/${d.application_id}/${d.token}`, body({ ...(await picture(payload)), flags }));
   }
   return sendToChannel(session.bot, session.channelId, payload);
 }

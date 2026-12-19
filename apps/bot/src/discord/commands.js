@@ -2,14 +2,17 @@
 // the same words after an @ of the bot. Every reply is an embed (text.js);
 // Ban / Pick is a board with buttons (banpick.js). Who is asking is the
 // Discord user, bound to a player as "discord-<user id>" with the site's
-// binding code. Only registered when the process runs the Discord bot
-// alone (the QQ bots' commands use some of the same English words).
+// binding code. With a renderer, every titled embed is sent as a picture
+// card (cards.js) with the same buttons. Only registered when the process
+// runs the Discord bot alone (the QQ bots' commands use some of the same
+// English words).
 
 import { attemptLimiter } from '../commands.js';
 import { findPlayer, parseScore, pickEvent } from '../format.js';
 import { pingSite } from '../site.js';
 import { boardPayload, inputOf, parseButton } from './banpick.js';
-import { followUp, interactionOf, reply } from './rest.js';
+import { pictured } from './cards.js';
+import { followUp, interactionOf, reply, usePictures } from './rest.js';
 import {
   COLORS, NOT_BOUND, answeredText, badgesEmbed, checkedInText, en, failed, headToHeadEmbed, helpEmbed, ladderEmbed, openEventsEmbed,
   pointsEmbed, recapEmbed, registeredText, reportedText, resolveLookup, scheduleEmbed, statsEmbed, topEmbed,
@@ -26,8 +29,10 @@ const oops = (text) => note(text, COLORS.loss);
  * `site` from createSite, `siteUrl` the site's API address (for /status),
  * `publicUrl` the address printed in links.
  */
-export function registerDiscord(ctx, { site, siteUrl, publicUrl, logger = console }) {
+export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, logger = console }) {
   const dc = ctx.platform('discord');
+  // Titled embeds go out as picture cards when the renderer runs (cards.js).
+  usePictures(render ? (payload) => pictured(payload, render, { logger }) : null);
   const mayBind = attemptLimiter();
 
   // Runs a command: its reply (a payload) goes out as the answer; errors become a red line.

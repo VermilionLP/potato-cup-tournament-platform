@@ -180,10 +180,10 @@ pm2 restart potato-bot
 **功能**
 
 - **全英文**：Discord 机器人说的所有话都是英文（`src/discord/`，和 QQ 的中文指令、图片卡片分开）。网站接口返回的中文提示用网页的英文词典（`apps/web/src/lib/i18n/en.js`）加 `src/discord/text.js` 的 `BOT_EN` 翻译；赛事名、选手名原样显示。
-- **指令**：斜杠指令 `/help`、`/status`、`/bind`、`/unbind`、`/schedule`、`/stats`、`/register`、`/withdraw`、`/checkin`、`/report`、`/confirm`、`/dispute`、`/banpick`、`/ladder`、`/points`、`/top20`、`/badges`、`/recap`、`/vs`（也可以 @机器人 发 `help` 等）。回复是 Discord Embed 卡片，不是 QQ 的 PNG 卡片。没有 @ 它的频道消息一律不理。
+- **指令**：斜杠指令 `/help`、`/status`、`/bind`、`/unbind`、`/schedule`、`/stats`、`/register`、`/withdraw`、`/checkin`、`/report`、`/confirm`、`/dispute`、`/banpick`、`/ladder`、`/points`、`/top20`、`/badges`、`/recap`、`/vs`（也可以 @机器人 发 `help` 等）。回复是 Discord 专用的英文图片卡片（深色，`src/discord/cards.js`；和 QQ 的浅色中文卡片用同一个 Satori + resvg 渲染器）：每个带标题的 Embed 画成 `card.png` 发出，按钮照旧在下面，Embed 的链接变成「Open on the site」按钮，卡片里的时间是北京时间，第一个时间另在消息文字里用 Discord 时间标签按看的人所在时区显示。没有标题的短提示（错误、确认）仍是文字；画图失败时发原来的 Embed。没有 @ 它的频道消息一律不理。
 - **Ban / Pick 按钮**：`/banpick` 打开自己当前比赛的 Ban/Pick 面板（`GET /api/bot/banpick`）：每个还能禁的大组一个 Ban 按钮，以及 Skip my ban、Undo、Draw group、Use group、Reroll group、Draw vehicle、Confirm vehicle、Reroll vehicle、Back to groups、↻ 刷新、网站链接。按钮是谁点就以谁的绑定身份操作（`POST /api/bot/banpick`，和网页同一套规则 `lib/banpick-action.js`，网页实时同步）；不是你的回合等错误只回给点按钮的人（ephemeral）。按钮带面板版本号（`rev`），面板过期时点击会先刷新。「轮到禁用」通知带 Open Ban / Pick 按钮。
 - **绑定**：用网站铃铛里同一个绑定码，在 Discord 里发 `/bind 123456`。网站把 Discord 用户记成 `discord-<用户 ID>`（存在 `qq_bindings`，和 QQ 的 openid 放在一起），一个码 10 分钟内能用 3 次（QQ 群、QQ 私聊、Discord）。
-- **通知**（英文 Embed 卡片，数据来自 `bot_notices.data`，时间用 Discord 时间标签按看的人所在时区显示）：和 QQ 群同样的通知（比赛就绪、确认比分、轮到禁用、赛果、开放报名、开赛提醒、最终排名图、Top20 揭晓、管理员提醒），外加控制台「游戏里开房」成功后的**开房通知**，发到 `DISCORD_NOTICE_CHANNEL`，@ 的是选手绑定过的 Discord 账号（没绑定的只写名字）。两个机器人各自标记已发送（迁移 068 `bot_notices.discord_sent_at`、`mention_players`；`GET /bot/notices?platform=discord`），互不影响。消息间隔 1 秒。
+- **通知**（英文图片卡片，数据来自 `bot_notices.data`，时间用 Discord 时间标签按看的人所在时区显示）：和 QQ 群同样的通知（比赛就绪、确认比分、轮到禁用、赛果、开放报名、开赛提醒、最终排名图、Top20 揭晓、管理员提醒），外加控制台「游戏里开房」成功后的**开房通知**，发到 `DISCORD_NOTICE_CHANNEL`，@ 的是选手绑定过的 Discord 账号（没绑定的只写名字）。两个机器人各自标记已发送（迁移 068 `bot_notices.discord_sent_at`、`mention_players`；`GET /bot/notices?platform=discord`），互不影响。消息间隔 1 秒。
 - 不需要在 Developer Portal 打开任何特权 Intent（只用 GUILDS、GUILD_MESSAGES、DIRECT_MESSAGES：Discord 对 @ 机器人的消息和私聊仍然给出内容）。
 
 **上线步骤**
