@@ -15,7 +15,8 @@ import { pictured } from './cards.js';
 import { boardPicture } from './bpcard.js';
 import { commandLine, who } from './log.js';
 import { followUp, interactionOf, reply, usePictures } from './rest.js';
-import { acceptedPing, challengeCard, expireCardLater, parseLadderButton, seasonEmbed } from './ladder.js';
+import { acceptedPing, challengeCard, expireCardLater, parseLadderButton, seasonPayload } from './ladder.js';
+import { ladderPictured } from './ladder-card.js';
 import {
   COLORS, NOT_BOUND, answeredText, badgesEmbed, checkedInText, en, failed, headToHeadEmbed, helpEmbed, ladderEmbed, openEventsEmbed,
   pointsEmbed, recapEmbed, registeredText, reportedText, resolveLookup, scheduleEmbed, statsEmbed, topEmbed,
@@ -42,7 +43,9 @@ const oops = (text) => note(text, COLORS.loss);
 export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, logger = console }) {
   const dc = ctx.platform('discord');
   // Titled embeds go out as picture cards when the renderer runs (cards.js).
-  usePictures(render ? (payload) => pictured(payload, render, { logger }) : null);
+  // Ladder cards are their own pictures (vehicle images, ladder-card.js); other titled embeds as before.
+  const discordBot = () => ctx.bots.find((b) => b.platform === 'discord') || null;
+  usePictures(render ? async (payload) => (await ladderPictured(payload, { render, publicUrl, bot: discordBot(), logger })) || pictured(payload, render, { logger }) : null);
   // The Ban / Pick board: a picture with vehicle previews (bpcard.js), the embed without a renderer.
   const board = (v) => boardPicture(v, { publicUrl, render, logger });
   const mayBind = attemptLimiter();
@@ -234,7 +237,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
   dc.command('queue', 'Post a ranked ladder challenge (BO5, vehicle of the day): the first to accept plays you').action(challenge('ranked'));
   dc.command('practice', 'Open an unrated practice lobby (unlimited respawns) for anyone to join').action(challenge('practice'));
   dc.command('ranked', 'The ranked ladder period: today\'s vehicle, the next days, rewards').action(run('ranked', async () => (
-    { embeds: [seasonEmbed(await site.ladderSeason(), publicUrl)] }
+    seasonPayload(await site.ladderSeason(), publicUrl)
   )));
 
   // An @ of the bot with words that are not a command.

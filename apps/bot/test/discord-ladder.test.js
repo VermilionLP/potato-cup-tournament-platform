@@ -61,3 +61,35 @@ test('/ranked and the vehicle of the day', () => {
   assert.match(day.description, /starts today/);
   assert.match(day.description, /Tomorrow: \*\*Yak-3\*\*/);
 });
+
+test('ladder cards go out as their own pictures with the vehicle image', async () => {
+  const { challengeCard, seasonPayload, dayPayload } = await import('../src/discord/ladder.js');
+  const { ladderPictured } = await import('../src/discord/ladder-card.js');
+  const c = {
+    id: 5, kind: 'ranked', status: 'open', challenger: 'Alice', best_of: 5, expires_at: '2026-12-20T12:15:00Z', from: 'qq',
+    vehicle: { name: 'P-51D-5', br: 4, unit: 'p-51d-5' }, period: { name: 'S1', game_mode: 'rb', vehicle_pool: 'prop' },
+  };
+  const fetched = [];
+  const fetcher = async (url) => {
+    fetched.push(url);
+    return { ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
+  };
+  let drawn = null;
+  const render = async (tree) => { drawn = tree; return Buffer.from('png'); };
+  const out = await ladderPictured(challengeCard(c, 'https://site'), { render, publicUrl: 'https://site', fetcher });
+  assert.equal(out.files[0].name, 'ladder.png');
+  assert.deepEqual(out.embeds, []);
+  assert.equal(out.components[0].components[0].custom_id, 'lq:5:accept');
+  assert.match(out.content, /Alice.*closes <t:\d+:R>/s);
+  assert.match(out.content, /QQ group/);
+  assert.ok(fetched.some((u) => u === 'https://site/api/vehicle-images/images/p-51d-5.png'));
+  assert.match(JSON.stringify(drawn), /OPEN CHALLENGE/);
+  // Not a ladder payload: left to the ordinary picture hook.
+  assert.equal(await ladderPictured({ embeds: [{ title: 'x' }] }, { render, publicUrl: 'https://site', fetcher }), null);
+  // /ranked without a period stays an embed; with one, a picture.
+  assert.equal(await ladderPictured(seasonPayload({ period: null }, 'https://site'), { render, publicUrl: 'https://site', fetcher }), null);
+  const day = await ladderPictured(dayPayload({ period: 'S1', vehicle: { name: 'Yak-3', unit: 'yak-3' }, date: '2026-12-20' }, 'https://site'), { render, publicUrl: 'https://site', fetcher });
+  assert.equal(day.files[0].name, 'ladder.png');
+  // Drawing fails: null, so the embed goes out.
+  assert.equal(await ladderPictured(challengeCard(c, 'https://site'), { render: async () => { throw new Error('x'); }, publicUrl: 'https://site', fetcher, logger: {} }), null);
+});

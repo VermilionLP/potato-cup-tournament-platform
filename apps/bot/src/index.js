@@ -22,7 +22,7 @@ import { sendToChannel } from './discord/rest.js';
 import { duelPayload } from './discord/duel.js';
 import { createChannelLog } from './discord/log.js';
 import { createThreads, matchOf } from './discord/threads.js';
-import { challengeCard, expireCardLater, ladderDayEmbed } from './discord/ladder.js';
+import { challengeCard, dayPayload, expireCardLater } from './discord/ladder.js';
 
 // Koishi's ESM build fails to load on Node 22 (@koishijs/loader), and the
 // adapters require() the CommonJS build: load everything through require so
@@ -169,7 +169,7 @@ if (config.botToken) {
           return sent;
         }
         const base = notice.kind === 'ladder_day' && notice.items?.[0]
-          ? { embeds: [ladderDayEmbed(notice.items[0], publicUrl)] }
+          ? dayPayload(notice.items[0], publicUrl)
           : noticePayload(notice, publicUrl);
         // Results as duel cards (discord/duel.js) when they can be drawn, else the ordinary card.
         const duel = notice.kind === 'result' ? await duelPayload(notice, base, { site, render, bot, publicUrl }) : null;

@@ -10,6 +10,7 @@
 
 import { COLORS, POOL_NAMES, button, en, footer, row, whenIso } from './text.js';
 import { editMessage } from './rest.js';
+import { LADDER_PICTURE } from './ladder-card.js';
 
 const MODES = { ab: 'AB', rb: 'RB', sb: 'SB' };
 
@@ -98,7 +99,23 @@ export function challengeCard(c, site) {
         : `Nobody accepted **${c.challenger}**'s ${ranked ? 'ranked challenge' : 'practice lobby'} in time. Post a new one with \`/${ranked ? 'queue' : 'practice'}\`.`,
     };
   }
-  return { embeds: [embed], components, allowed_mentions: { parse: [] } };
+  return { embeds: [embed], components, allowed_mentions: { parse: [] }, [LADDER_PICTURE]: { kind: 'challenge', data: c, content: challengeLine(c) } };
+}
+
+/** The one line under a challenge picture: when it closes, where it came from, the lobby. */
+export function challengeLine(c) {
+  const ranked = c.kind === 'ranked';
+  if (c.status === 'open') {
+    return [
+      `**${c.challenger}** ${ranked ? 'wants a ranked match' : 'opened a practice lobby'} · closes ${whenIso(c.expires_at, 'R')}`,
+      c.from === 'qq' ? '_Posted from the QQ group: QQ players can accept it there too._' : null,
+    ].filter(Boolean).join('\n');
+  }
+  if (c.status === 'accepted') {
+    const lobby = c.lobby_error ? `⚠️ ${c.lobby_error}` : 'Lobby open: accept the invite in War Thunder.';
+    return ranked ? `${lobby} Report in the match thread with \`/report 3:1\` (your score first).` : lobby;
+  }
+  return c.status === 'expired' ? `Post a new one with \`/${ranked ? 'queue' : 'practice'}\`.` : '';
 }
 
 /** "@a @b, your ranked match is on": both players, once someone accepted. */
@@ -151,6 +168,23 @@ export function seasonEmbed(s, site) {
     ],
     footer: footer(site),
   };
+}
+
+/** /ranked as a message: the picture card when a period runs (ladder-card.js), else the embed. */
+export function seasonPayload(s, site) {
+  const embed = seasonEmbed(s, site);
+  if (!s?.period) return { embeds: [embed] };
+  const p = s.period;
+  const lines = [
+    `Next vehicle ${whenIso(s.next_rotation, 'R')} · \`/queue\` ranked · \`/practice\` practice · \`/report 3:1\` after the match`,
+    p.rewards ? `**Rewards:** ${String(p.rewards).replace(/\s*\n\s*/g, ' · ').slice(0, 300)}` : null,
+  ];
+  return { embeds: [embed], [LADDER_PICTURE]: { kind: 'season', data: s, content: lines.filter(Boolean).join('\n') } };
+}
+
+/** The `ladder_day` notice as a message: the picture card, else the embed. */
+export function dayPayload(d, site) {
+  return { embeds: [ladderDayEmbed(d, site)], [LADDER_PICTURE]: { kind: 'day', data: d, content: 'Post a ranked challenge with `/queue`, or warm up with `/practice`.' } };
 }
 
 /** The `ladder_day` notice: the vehicle of the day. */
