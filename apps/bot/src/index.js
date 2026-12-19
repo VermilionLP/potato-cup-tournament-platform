@@ -175,7 +175,7 @@ if (config.botToken) {
           return sent;
         }
         const base = notice.kind === 'ladder_day' && notice.items?.[0]
-          ? dayPayload(notice.items[0], publicUrl)
+          ? dayPayload(notice.items[0], publicUrl, config.discord.ladderRole)
           : noticePayload(notice, publicUrl);
         // Results as duel cards (discord/duel.js) when they can be drawn, else the ordinary card.
         const duel = notice.kind === 'result' ? await duelPayload(notice, base, { site, render, bot, publicUrl }) : null;

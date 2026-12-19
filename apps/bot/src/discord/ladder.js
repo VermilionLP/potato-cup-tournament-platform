@@ -186,21 +186,25 @@ export function seasonEmbed(s, site) {
   };
 }
 
-/** /ranked as a message: the picture card when a period runs (ladder-card.js), else the embed. */
-export function seasonPayload(s, site) {
+/** The button id that gives or takes back DISCORD_LADDER_ROLE for whoever clicks it. */
+export const PING_BUTTON = 'lq:ping';
+const pingRow = (role) => (role ? [row([button(PING_BUTTON, '🔔 Ranked pings on / off', 2)])] : []);
+
+/** /ranked as a message: the picture card when a period runs (ladder-card.js), else the embed. With the ladder role: the pings button. */
+export function seasonPayload(s, site, role = null) {
   const embed = seasonEmbed(s, site);
-  if (!s?.period) return { embeds: [embed] };
+  if (!s?.period) return { embeds: [embed], components: pingRow(role) };
   const p = s.period;
   const lines = [
     `Next vehicle ${whenIso(s.next_rotation, 'R')} · \`/queue\` ranked · \`/practice\` practice · \`/report 3:1\` after the match`,
     p.rewards ? `**Rewards:** ${String(p.rewards).replace(/\s*\n\s*/g, ' · ').slice(0, 300)}` : null,
   ];
-  return { embeds: [embed], [LADDER_PICTURE]: { kind: 'season', data: s, content: lines.filter(Boolean).join('\n') } };
+  return { embeds: [embed], components: pingRow(role), [LADDER_PICTURE]: { kind: 'season', data: s, content: lines.filter(Boolean).join('\n') } };
 }
 
 /** The `ladder_day` notice as a message: the picture card, else the embed. */
-export function dayPayload(d, site) {
-  return { embeds: [ladderDayEmbed(d, site)], [LADDER_PICTURE]: { kind: 'day', data: d, content: 'Post a ranked challenge with `/queue`, or warm up with `/practice`.' } };
+export function dayPayload(d, site, role = null) {
+  return { embeds: [ladderDayEmbed(d, site)], components: pingRow(role), [LADDER_PICTURE]: { kind: 'day', data: d, content: 'Post a ranked challenge with `/queue`, or warm up with `/practice`.' } };
 }
 
 /** The `ladder_day` notice: the vehicle of the day. */
@@ -237,4 +241,20 @@ export function expireCardLater({ site, bot, channelId, messageId, challenge, pu
       logger.warn?.(`[discord] expiring challenge #${challenge.id}: ${err?.message || err}`);
     }
   }, wait).unref?.();
+}
+
+/**
+ * The pings button: gives the clicker DISCORD_LADDER_ROLE, or takes it back
+ * when they have it (their roles come with the click). Returns 'on', 'off'
+ * or null (no role set up, not in a server).
+ */
+export async function togglePingRole(bot, interaction, role) {
+  const guild = interaction?.guild_id;
+  const user = interaction?.member?.user?.id;
+  if (!role || !guild || !user) return null;
+  const has = (interaction.member.roles || []).map(String).includes(String(role));
+  const path = `/guilds/${guild}/members/${user}/roles/${role}`;
+  if (has) await bot.http.delete(path);
+  else await bot.http.put(path);
+  return has ? 'off' : 'on';
 }

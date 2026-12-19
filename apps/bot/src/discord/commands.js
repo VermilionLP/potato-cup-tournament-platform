@@ -15,7 +15,7 @@ import { pictured } from './cards.js';
 import { boardPicture } from './bpcard.js';
 import { commandLine, who } from './log.js';
 import { followUp, interactionOf, reply, usePictures } from './rest.js';
-import { acceptedPing, challengeCard, expireCardLater, parseLadderButton, seasonPayload, withRolePing } from './ladder.js';
+import { PING_BUTTON, acceptedPing, challengeCard, expireCardLater, parseLadderButton, seasonPayload, togglePingRole, withRolePing } from './ladder.js';
 import { ladderPictured } from './ladder-card.js';
 import {
   COLORS, NOT_BOUND, answeredText, badgesEmbed, checkedInText, en, failed, headToHeadEmbed, helpEmbed, ladderEmbed, openEventsEmbed,
@@ -237,7 +237,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
   dc.command('queue', 'Post a ranked ladder challenge (BO5, vehicle of the day): the first to accept plays you').action(challenge('ranked'));
   dc.command('practice', 'Open an unrated practice lobby (unlimited respawns) for anyone to join').action(challenge('practice'));
   dc.command('ranked', 'The ranked ladder period: today\'s vehicle, the next days, rewards').action(run('ranked', async () => (
-    seasonPayload(await site.ladderSeason(), publicUrl)
+    seasonPayload(await site.ladderSeason(), publicUrl, ladderRole)
   )));
 
   // An @ of the bot with words that are not a command.
@@ -253,6 +253,19 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
     if (session.platform !== 'discord') return;
     const key = discordKey(session);
     const privately = (text) => followUp(session, oops(text), { ephemeral: true }).catch(() => {});
+    if (session.event?.button?.id === PING_BUTTON) {
+      try {
+        const now = await togglePingRole(session.bot, interactionOf(session), ladderRole);
+        await followUp(session, note(now === 'on'
+          ? `🔔 You'll be pinged when someone posts a ranked challenge (<@&${ladderRole}>). Press again to stop.`
+          : now === 'off' ? '🔕 Ranked pings are off. Press again to turn them back on.' : 'Ranked pings are not set up on this server.'), { ephemeral: true });
+        logger.info?.(`${who(session)} turned ranked pings ${now || '(not set up)'}`);
+      } catch (err) {
+        logger.warn?.(`[discord] ${who(session)} ranked pings: ${err?.message || err}`);
+        await privately('Could not change your role: the bot needs Manage Roles, and its role must be above the ladder role.');
+      }
+      return;
+    }
     const ladder = parseLadderButton(session.event?.button?.id);
     if (ladder) {
       try {
