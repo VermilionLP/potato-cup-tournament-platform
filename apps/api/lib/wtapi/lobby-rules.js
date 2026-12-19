@@ -20,7 +20,30 @@ export const RESPAWN = {
   vehicle_cooldown_enabled: false,
   paid_respawns: false,
   reset_crew_skills_on_respawn: false,
+  // A respawn costs spawn points in realistic battles; in a duel nobody
+  // earns enough for a second plane, so deploying is free.
+  personal_spawn_points: false,
+  shared_spawn_points: false,
 };
+
+/**
+ * Battle rules that let the slotbar's vehicles deploy without limit: a
+ * mission's own customRules (e.g. a sharedPool with unlimitedUnits) give
+ * any vehicle it doesn't list a single deployment, and the Ban / Pick
+ * vehicle is usually not on that list.
+ */
+export function unlimitedRules(slotbar) {
+  const units = [...new Set(Object.values(slotbar || {}).flat().map((s) => s?.unit).filter(Boolean))];
+  if (!units.length) return null;
+  const team = { uncapped_vehicles: units };
+  return { mode: 'team_reserves', team_a: team, team_b: team };
+}
+
+/** The respawn rules plus, with a slotbar, the slotbar and its unlimited rules. */
+export function spawnSettings(slotbar = null) {
+  const rules = unlimitedRules(slotbar);
+  return { ...RESPAWN, ...(slotbar ? { slotbar } : {}), ...(rules ? { custom_rules: rules } : {}) };
+}
 // Lobby statuses after which the lobby is gone.
 export const ENDED = new Set(['closing', 'closed', 'failed']);
 
@@ -73,7 +96,7 @@ export function createRequest({ event, p1, p2, mission, slotbar = null, spectato
       empty_timeout_seconds: EMPTY_TIMEOUT_S,
       readiness_timeout_seconds: READINESS_TIMEOUT_S,
     },
-    session_settings: { ...mission, difficulty, ...RESPAWN, ...(slotbar ? { slotbar } : {}) },
+    session_settings: { ...mission, difficulty, ...spawnSettings(slotbar) },
     team_a: [new Uid(uidOf(p1))],
     team_b: [new Uid(uidOf(p2))],
     spectators: spectators.filter((uid) => uid && uid !== uidOf(p1) && uid !== uidOf(p2)).map((uid) => new Uid(uid)),
@@ -127,23 +150,42 @@ export function applyLobbyEvent(row, msg) {
     }
     case 'lobby_destroyed':
       return { status: 'closed', closed: true };
-    case 'session_started':
-      return { session: { session_id: String(data.session_id ?? ''), started_at: data.started_at ?? null, ended_at: null } };
-    case 'session_finished':
-      return {
-        session: {
-          session_id: String(data.session_id ?? ''),
-          started_at: data.started_at ?? null,
-          ended_at: data.ended_at ?? null,
-          end_reason: data.end_reason ?? null,
-        },
+    case 'session_started': {
+      const session = { session_id: String(data.session_id ?? ''), started_at: data.started_at ?? null, ended_at: null };
+      return { session, ...(session.session_id ? { results: withBattle(row?.results, session.session_id, session) } : {}) };
+    }
+    case 'session_finished': {
+      const session = {
+        session_id: String(data.session_id ?? ''),
+        started_at: data.started_at ?? null,
+        ended_at: data.ended_at ?? null,
+        end_reason: data.end_reason ?? null,
       };
+      return { session, ...(session.session_id ? { results: withBattle(row?.results, session.session_id, session) } : {}) };
+    }
     case 'auto_start_failed':
     case 'lobby_error':
       return { error: String(data.error || msg.event).slice(0, 300) };
     default:
       return null;
   }
+}
+
+/** Battles kept per lobby (the oldest are dropped). */
+export const MAX_BATTLES = 30;
+
+/**
+ * The lobby's battles with one battle's fields merged in (added at the end
+ * when new): [{ session_id, started_at, ended_at, end_reason, result }].
+ */
+export function withBattle(results, sessionId, patch) {
+  const list = Array.isArray(results) ? results : [];
+  const id = String(sessionId);
+  const i = list.findIndex((b) => String(b.session_id) === id);
+  const next = i < 0
+    ? [...list, { session_id: id, started_at: null, ended_at: null, end_reason: null, result: null, ...patch }]
+    : list.map((b, j) => (j === i ? { ...b, ...patch } : b));
+  return next.slice(-MAX_BATTLES);
 }
 
 /** The fields of a `state` reply we keep. */
