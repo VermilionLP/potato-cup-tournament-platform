@@ -7,6 +7,8 @@ import { reminderWindow } from './push.js';
 import { parseScheduledDateTime } from './calendar.js';
 import { botNoticesEnabled, clockOf, noticeText, queueBotNotice } from './bot-notices.js';
 import { normalizeRanking, revealsToAnnounce } from './season-top.js';
+import { beijingDate, currentPeriod, dateOfDay, dayNumber, vehicleOfDay } from '@potato-cup/shared/ladder-season.js';
+import { LadderSeasonRepo } from '../repositories/ladder-season-repo.js';
 
 export const QQ_REMINDER_KIND = 'qq-1h';
 
@@ -69,6 +71,35 @@ export async function queueTopReveals(db, now = Date.now(), log = console, descr
   return queued;
 }
 
+/**
+ * The Discord ranked ladder's vehicle of the day: once a day (after Beijing
+ * midnight), a `ladder_day` notice with today's and tomorrow's vehicles
+ * (Discord only, lib/bot-notices.js). Returns the queued row id or null.
+ */
+export async function queueLadderDay(db, now = Date.now(), log = console, repo = LadderSeasonRepo(db)) {
+  if (!botNoticesEnabled()) return null;
+  const today = beijingDate(new Date(now));
+  const period = currentPeriod(await repo.periods(), today);
+  const vehicle = period && vehicleOfDay(period, today);
+  if (!vehicle || !(await repo.claimAnnouncement(period.id, today))) return null;
+  const tomorrow = vehicleOfDay(period, dateOfDay(dayNumber(today) + 1));
+  return queueBotNotice(db, {
+    kind: 'ladder_day',
+    tournamentId: period.tournament_id || null,
+    text: noticeText.ladderDay({ period: period.name, vehicle, tomorrow, first: today === period.starts_on }),
+    data: {
+      period: period.name,
+      game_mode: period.game_mode,
+      vehicle_pool: period.vehicle_pool,
+      date: today,
+      vehicle,
+      tomorrow: tomorrow || null,
+      ends_on: period.ends_on,
+      first: today === period.starts_on,
+    },
+  }, log);
+}
+
 export function startBotScheduler(fastify, { describeTop } = {}) {
   let running = false;
   const tick = async () => {
@@ -77,6 +108,7 @@ export function startBotScheduler(fastify, { describeTop } = {}) {
     try {
       await queueEventReminders(fastify.db, Date.now(), fastify.log);
       await queueTopReveals(fastify.db, Date.now(), fastify.log, describeTop);
+      await queueLadderDay(fastify.db, Date.now(), fastify.log);
     } catch (err) {
       fastify.log.error({ err }, 'bot reminder tick failed');
     } finally {

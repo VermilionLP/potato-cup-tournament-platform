@@ -121,7 +121,9 @@ export function noticePayload(notice, site = DEFAULT_SITE) {
         description: [
           ...items.map((x) => `**${x.a}** vs **${x.b}**`),
           '',
-          'Get ready: the referee will set up the room. After the match, report the score with `/report 2:1` (your score first) or on the site.',
+          d.ladder
+            ? 'Ranked ladder match, **BO5**. No in-game lobby could be opened by the bot: one of you opens a custom battle room and invites the other. After the match, report the score with `/report 3:1` (your score first).'
+            : 'Get ready: the referee will set up the room. After the match, report the score with `/report 2:1` (your score first) or on the site.',
         ].join('\n'),
       };
       break;
@@ -206,8 +208,10 @@ export function noticePayload(notice, site = DEFAULT_SITE) {
       embed = {
         ...base,
         author,
-        title: 'Lobby ready',
-        description: `**${d.a}** vs **${d.b}**\nThe room **${d.room}** is open in War Thunder and both of you have been invited: accept the invite in game to join.${d.vehicle ? `\nVehicle: **${d.vehicle}** (given to you in the room).` : ''}\nNo invite? Ask the referee.`,
+        title: d.ladder ? 'Ranked match: lobby ready' : 'Lobby ready',
+        description: d.ladder
+          ? `**${d.a}** vs **${d.b}** · **BO${d.best_of || 5}**\nThe room **${d.room}** is open in War Thunder and both of you have been invited: accept the invite in game to join.${d.vehicle ? `\nVehicle of the day: **${d.vehicle}** (given to you in the room).` : ''}\nWhen the battle ends the lobby bot reports the score for you to \`/confirm\`; or report it yourself with \`/report 3:1\` (your score first).`
+          : `**${d.a}** vs **${d.b}**\nThe room **${d.room}** is open in War Thunder and both of you have been invited: accept the invite in game to join.${d.vehicle ? `\nVehicle: **${d.vehicle}** (given to you in the room).` : ''}\nNo invite? Ask the referee.`,
       };
       break;
     default:
@@ -241,6 +245,7 @@ export function helpEmbed(site = DEFAULT_SITE) {
     ['Account', '`/bind 123456` link your player (code from the bell on the site) · `/unbind`'],
     ['Events', '`/register` open events · `/register 1` sign up · `/withdraw 1` · `/checkin`'],
     ['Matches', '`/schedule` your events and what to do now · `/banpick` your Ban / Pick · `/report 2:1` (your score first) · `/confirm` · `/dispute`'],
+    ['Ranked ladder', '`/queue` post a ranked challenge (BO5, vehicle of the day): the first to press Accept plays you · `/practice` an unrated practice lobby · `/ranked` this period and its vehicles'],
     ['Stats', '`/stats [player]` · `/vs player` or `/vs A B` · `/ladder` · `/points` · `/top20` · `/badges [player]` · `/recap [player]`'],
     ['Other', '`/status` is the bot online · `/help`'],
   ];

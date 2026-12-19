@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  beijingDate, challengeOpen, cleanPeriod, currentPeriod, dayNumber, nextRotation, periodProblem, rotationFrom, vehicleOfDay,
+} from '@potato-cup/shared/ladder-season.js';
+import { acceptChallenge, cancelChallenge, postChallenge } from '../lib/ladder-queue.js';
+import { drawnVehicle } from '../lib/wtapi/match-vehicle.js';
+import { noticeText } from '../lib/bot-notices.js';
+
+// Notices are queued only with the bots on.
+process.env.BOT_TOKEN = process.env.BOT_TOKEN || 'test-bot-token';
+
+const V = (name) => ({ name, nation: 'USA', br: 4, unit: name.toLowerCase(), premium: false });
+const period = {
+  id: 1, name: 'S1', tournament_id: 'ladder-1', game_mode: 'rb', vehicle_pool: 'prop',
+  starts_on: '2026-12-20', ends_on: '2026-12-31', vehicles: [V('A'), V('B'), V('C')], mission_id: 'm1', practice_mission_id: null,
+};
+
+test('the day in Beijing turns at 16:00 UTC', () => {
+  assert.equal(beijingDate(new Date('2026-12-19T15:59:59Z')), '2026-12-19');
+  assert.equal(beijingDate(new Date('2026-12-19T16:00:00Z')), '2026-12-20');
+  assert.equal(nextRotation(new Date('2026-12-19T17:00:00Z')).toISOString(), '2026-12-20T16:00:00.000Z');
+  assert.equal(dayNumber('2026-02-30'), null);
+});
+
+test('one vehicle a day, looping through the cycle inside the period', () => {
+  assert.equal(vehicleOfDay(period, '2026-12-19'), null);
+  assert.equal(vehicleOfDay(period, '2026-12-20').name, 'A');
+  assert.equal(vehicleOfDay(period, '2026-12-22').name, 'C');
+  assert.equal(vehicleOfDay(period, '2026-12-23').name, 'A');
+  assert.equal(vehicleOfDay(period, '2026-12-31').name, 'C');
+  assert.equal(vehicleOfDay(period, '2027-01-01'), null);
+  assert.deepEqual(rotationFrom(period, '2026-12-29', 7).map((r) => [r.date, r.vehicle.name]), [
+    ['2026-12-29', 'A'], ['2026-12-30', 'B'], ['2026-12-31', 'C'],
+  ]);
+});
+
+test('the running period is the latest that started', () => {
+  const later = { ...period, id: 2, starts_on: '2026-12-25' };
+  assert.equal(currentPeriod([period, later], '2026-12-24').id, 1);
+  assert.equal(currentPeriod([period, later], '2026-12-26').id, 2);
+  assert.equal(currentPeriod([period], '2027-02-01'), null);
+});
+
+test('period form checks', () => {
+  const ok = cleanPeriod({ ...period, name: '  S1  ' });
+  assert.equal(ok.name, 'S1');
+  assert.equal(periodProblem(ok), null);
+  assert.match(periodProblem(cleanPeriod({ ...period, vehicles: [] })), /载具/);
+  assert.match(periodProblem(cleanPeriod({ ...period, ends_on: '2026-12-01' })), /结束日期/);
+  assert.match(periodProblem(cleanPeriod({ ...period, vehicle_pool: 'x' })), /比赛类型/);
+  assert.equal(challengeOpen({ status: 'open', expires_at: '2026-12-20T00:15:00Z' }, new Date('2026-12-20T00:10:00Z')), true);
+  assert.equal(challengeOpen({ status: 'open', expires_at: '2026-12-20T00:15:00Z' }, new Date('2026-12-20T00:16:00Z')), false);
+});
+
+test('a match fixed vehicle is the lobby vehicle', () => {
+  const v = drawnVehicle({ vehicle: { name: 'P-51D-5', nation: 'USA', unit: 'p-51d-5' } }, {}, { names: {}, premium: [] });
+  assert.deepEqual(v, { name: 'P-51D-5', unit: 'p-51d-5', nation: 'USA', br: null, premium: false });
+});
+
+// ---- The flow, with an in-memory repository ----
+
+function harness({ uids = { alice: '111', bob: '222', carol: '333' }, lobbyOk = true } = {}) {
+  const challenges = [];
+  const matches = [];
+  const queries = [];
+  const notices = [];
+  const now = new Date('2026-12-21T04:00:00Z'); // 12:00 Beijing, day 2 of the period: vehicle B
+  const repo = {
+    periods: async () => [period],
+    period: async () => period,
+    expireChallenges: async () => {},
+    openChallengeOf: async (id) => challenges.find((c) => c.challenger_id === id && c.status === 'open') || null,
+    openLadderMatch: async (id) => matches.find((m) => m.status === 'pending' && (m.player1_id === id || m.player2_id === id)) || null,
+    insertChallenge: async ({ periodId, kind, challengerId, vehicle, minutes }) => {
+      const c = { id: challenges.length + 1, period_id: periodId, kind, challenger_id: challengerId, opponent_id: null, status: 'open', vehicle, match_id: null, lobby_id: null, lobby_error: null, expires_at: new Date(now.getTime() + minutes * 60000).toISOString() };
+      challenges.push(c);
+      return c;
+    },
+    challenge: async (id) => challenges.find((c) => c.id === Number(id)) || null,
+    takeChallenge: async (id, playerId) => {
+      const c = challenges.find((x) => x.id === id && x.status === 'open' && x.challenger_id !== playerId);
+      if (!c) return null;
+      Object.assign(c, { status: 'accepted', opponent_id: playerId });
+      return { ...c };
+    },
+    reopenChallenge: async () => {},
+    ensureEvent: async () => 'ladder-1',
+    createMatch: async (tid, p1, p2, vehicle) => {
+      const m = { id: 100 + matches.length, tournament_id: tid, player1_id: p1, player2_id: p2, vehicle, status: 'pending' };
+      matches.push(m);
+      return m;
+    },
+    setOutcome: async (id, { matchId, lobbyId, lobbyError, vehicle }) => {
+      const c = challenges.find((x) => x.id === id);
+      Object.assign(c, { match_id: matchId ?? c.match_id, lobby_id: lobbyId ?? c.lobby_id, lobby_error: lobbyError, vehicle: vehicle || c.vehicle });
+      return { ...c };
+    },
+    cancelChallenge: async (id, playerId) => {
+      const c = challenges.find((x) => x.id === id && x.challenger_id === playerId && x.status === 'open');
+      if (!c) return null;
+      c.status = 'cancelled';
+      return { ...c };
+    },
+  };
+  const wt = { account: async (id) => ({ id, wt_uid: uids[id] || null, statshark_id: null }) };
+  const created = [];
+  const bot = {
+    enabled: true,
+    create: async (args) => {
+      created.push(args);
+      return lobbyOk ? { id: 7, status: 'waiting' } : { id: 7, status: 'failed', error: 'refused' };
+    },
+  };
+  const db = {
+    query: async (sql, params = []) => {
+      queries.push(sql);
+      if (/INSERT INTO axsuck.bot_notices/.test(sql)) {
+        notices.push({ kind: params[0], match: params[4], data: JSON.parse(params[5] || 'null') });
+        return { rows: [{ id: notices.length }] };
+      }
+      if (/push_match_notices/.test(sql)) return { rows: [{ match_id: params[0] }], rowCount: 1 };
+      if (/FROM axsuck.players WHERE id = \$1/.test(sql)) return { rows: [{ id: params[0] }] };
+      if (/qq_bindings|battle_tags FROM axsuck.players WHERE id = ANY/.test(sql)) return { rows: [] };
+      return { rows: [] };
+    },
+  };
+  const fastify = { db, lobbyBot: bot, log: { warn() {}, error() {} } };
+  return { fastify, opts: { repo, wt, bot, now }, challenges, matches, created, notices, queries };
+}
+
+test('/queue needs a game UID and a running period; one open challenge at a time', async () => {
+  const h = harness({ uids: { alice: null } });
+  await assert.rejects(postChallenge(h.fastify, { playerId: 'alice', kind: 'ranked' }, h.opts), (e) => e.code === 'NO_UID' && e.statusCode === 403);
+  const g = harness();
+  const c = await postChallenge(g.fastify, { playerId: 'alice', kind: 'ranked' }, g.opts);
+  assert.equal(c.status, 'open');
+  assert.equal(c.best_of, 5);
+  assert.equal(c.vehicle.name, 'B');
+  await assert.rejects(postChallenge(g.fastify, { playerId: 'alice', kind: 'practice' }, g.opts), (e) => e.code === 'ALREADY_OPEN');
+  const late = harness();
+  late.opts.now = new Date('2027-03-01T00:00:00Z');
+  await assert.rejects(postChallenge(late.fastify, { playerId: 'alice', kind: 'ranked' }, late.opts), (e) => e.code === 'NO_PERIOD');
+});
+
+test('the first other player to accept gets a BO5 match with the vehicle of the day and a lobby', async () => {
+  const h = harness();
+  const c = await postChallenge(h.fastify, { playerId: 'alice', kind: 'ranked' }, h.opts);
+  await assert.rejects(acceptChallenge(h.fastify, { playerId: 'alice', challengeId: c.id }, h.opts), (e) => e.code === 'OWN');
+  const done = await acceptChallenge(h.fastify, { playerId: 'bob', challengeId: c.id }, h.opts);
+  assert.equal(done.status, 'accepted');
+  assert.equal(done.opponent_id, 'bob');
+  assert.equal(done.match_id, 100);
+  assert.equal(h.matches[0].player1_id, 'alice');
+  assert.equal(h.matches[0].vehicle.name, 'B');
+  // The lobby: the period's map, the vehicle handed to both, a lobby notice marked as a ladder match.
+  assert.equal(h.created.length, 1);
+  assert.equal(h.created[0].missionId, 'm1');
+  assert.ok(h.created[0].request.session_settings.slotbar.country_usa);
+  assert.deepEqual(h.notices.map((n) => [n.kind, n.data.ladder]), [['ladder_challenge', undefined], ['lobby', true]]);
+  // Too late for carol; and bob can't start another while his match is open.
+  await assert.rejects(acceptChallenge(h.fastify, { playerId: 'carol', challengeId: c.id }, h.opts), (e) => e.code === 'CLOSED' && e.view.status === 'accepted');
+  await assert.rejects(postChallenge(h.fastify, { playerId: 'bob', kind: 'ranked' }, h.opts), (e) => e.code === 'IN_MATCH');
+});
+
+test('a lobby that fails leaves the match and sends the ready notice instead', async () => {
+  const h = harness({ lobbyOk: false });
+  const c = await postChallenge(h.fastify, { playerId: 'alice', kind: 'ranked' }, h.opts);
+  const done = await acceptChallenge(h.fastify, { playerId: 'bob', challengeId: c.id }, h.opts);
+  assert.equal(done.match_id, 100);
+  assert.match(done.lobby_error, /could not be opened/);
+  assert.deepEqual(h.notices.map((n) => n.kind), ['ladder_challenge', 'ready']);
+});
+
+test('practice: a lobby on the practice map, no match; only the challenger cancels', async () => {
+  const h = harness();
+  const c = await postChallenge(h.fastify, { playerId: 'alice', kind: 'practice' }, h.opts);
+  assert.equal(c.best_of, null);
+  await assert.rejects(cancelChallenge(h.fastify, { playerId: 'bob', challengeId: c.id }, h.opts), (e) => e.code === 'NOT_YOURS');
+  const done = await acceptChallenge(h.fastify, { playerId: 'bob', challengeId: c.id }, h.opts);
+  assert.equal(done.match_id, null);
+  assert.equal(h.matches.length, 0);
+  assert.equal(h.created[0].matchId, null);
+  assert.equal(h.created[0].missionId, 'm1', 'no practice map: the ranked map');
+  assert.deepEqual(h.notices.map((n) => n.kind), ['ladder_challenge']);
+  const again = await postChallenge(h.fastify, { playerId: 'carol', kind: 'practice' }, h.opts);
+  const gone = await cancelChallenge(h.fastify, { playerId: 'carol', challengeId: again.id }, h.opts);
+  assert.equal(gone.status, 'cancelled');
+});
+
+test('QQ: Chinese messages, a challenge announced on Discord only, cancel without an id', async () => {
+  const h = harness({ uids: { alice: null } });
+  await assert.rejects(postChallenge(h.fastify, { playerId: 'alice', kind: 'ranked', from: 'qq' }, { ...h.opts, lang: 'zh' }), (e) => e.code === 'NO_UID' && /绑定游戏账号/.test(e.message));
+  const g = harness();
+  const c = await postChallenge(g.fastify, { playerId: 'alice', kind: 'ranked', from: 'qq' }, { ...g.opts, lang: 'zh' });
+  // Announced for the other platform: the QQ copy is marked sent, the text tells QQ how to accept.
+  assert.equal(g.notices[0].kind, 'ladder_challenge');
+  assert.equal(g.notices[0].data.from, 'qq');
+  assert.equal(g.notices[0].data.id, c.id);
+  assert.ok(g.queries.some((q) => /UPDATE axsuck.bot_notices SET sent_at = NOW\(\)/.test(q)));
+  assert.match(noticeText.ladderChallenge({ ...c, from: 'discord' }), new RegExp(`接受 ${c.id}.*来自 Discord`, 's'));
+  await assert.rejects(acceptChallenge(g.fastify, { playerId: 'alice', challengeId: c.id }, { ...g.opts, lang: 'zh' }), (e) => e.code === 'OWN' && /自己发起/.test(e.message));
+  await assert.rejects(cancelChallenge(g.fastify, { playerId: 'bob' }, { ...g.opts, lang: 'zh' }), (e) => e.statusCode === 404 && /没有等待应战/.test(e.message));
+  const gone = await cancelChallenge(g.fastify, { playerId: 'alice' }, { ...g.opts, lang: 'zh' });
+  assert.equal(gone.status, 'cancelled');
+  // From Discord: the Discord copy is the one marked sent.
+  const d = harness();
+  await postChallenge(d.fastify, { playerId: 'alice', kind: 'practice' }, d.opts);
+  assert.ok(d.queries.some((q) => /SET discord_sent_at = NOW\(\)/.test(q)));
+});

@@ -75,6 +75,9 @@ export const ACTIONS = {
   'PUT /admin/alert-players': 'admin.alert_players',
   'PUT /seasons/:season/top': 'season.top',
   'POST /admin/backups/run': 'admin.backup',
+  'POST /ladder/seasons': 'ladder.season_create',
+  'PUT /ladder/seasons/:id': 'ladder.season_update',
+  'DELETE /ladder/seasons/:id': 'ladder.season_delete',
 };
 
 const SECRET = /token|secret|password|passwd|key$|^key|private|auth/i;

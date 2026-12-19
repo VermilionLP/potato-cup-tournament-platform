@@ -67,3 +67,9 @@ export async function followUp(session, payload, { ephemeral = false } = {}) {
   }
   return sendToChannel(session.bot, session.channelId, payload);
 }
+
+/** Replaces a message the bot posted (e.g. a challenge card that ran out): without new files the old picture goes. */
+export async function editMessage(bot, channelId, messageId, payload) {
+  const out = await picture(payload);
+  return bot.http.patch(`/channels/${channelId}/messages/${messageId}`, body(out.files?.length ? out : { attachments: [], ...out }));
+}

@@ -67,6 +67,9 @@ export function readConfig(env) {
     const channel = (env.DISCORD_NOTICE_CHANNEL || '').trim();
     const logChannel = (env.DISCORD_LOG_CHANNEL || '').trim();
     const resultChannel = (env.DISCORD_RESULT_CHANNEL || '').trim();
+    const ladderChannel = (env.DISCORD_LADDER_CHANNEL || '').trim();
+    const ladderRole = (env.DISCORD_LADDER_ROLE || '').trim();
+    const eventRoles = parseEventRoles(env.DISCORD_EVENT_ROLES);
     if (!env.DISCORD_TOKEN?.trim()) {
       problems.push('DISCORD_TOKEN is required (Developer Portal -> your application -> Bot -> Reset Token).');
     } else if (channel && !SNOWFLAKE.test(channel)) {
@@ -75,6 +78,12 @@ export function readConfig(env) {
       problems.push('DISCORD_LOG_CHANNEL must be a channel ID (a long number: right-click the channel -> Copy Channel ID).');
     } else if (resultChannel && !SNOWFLAKE.test(resultChannel)) {
       problems.push('DISCORD_RESULT_CHANNEL must be a channel ID (a long number: right-click the channel -> Copy Channel ID).');
+    } else if (ladderChannel && !SNOWFLAKE.test(ladderChannel)) {
+      problems.push('DISCORD_LADDER_CHANNEL must be a channel ID (a long number: right-click the channel -> Copy Channel ID).');
+    } else if (ladderRole && !SNOWFLAKE.test(ladderRole)) {
+      problems.push('DISCORD_LADDER_ROLE must be a role ID (Server Settings -> Roles -> right-click the role -> Copy Role ID).');
+    } else if (eventRoles.problem) {
+      problems.push(eventRoles.problem);
     } else {
       discord = {
         token: env.DISCORD_TOKEN.trim(),
@@ -84,6 +93,12 @@ export function readConfig(env) {
         logChannel: logChannel || null,
         // Empty: results and final standings go to the notice channel.
         resultChannel: resultChannel || null,
+        // Empty: the ranked ladder's vehicle of the day goes to the notice channel.
+        ladderChannel: ladderChannel || null,
+        // Empty: ranked challenges ping nobody. Else this role is @-ed on each new one.
+        ladderRole: ladderRole || null,
+        // Event type -> role ID: given to a player who registers for an event of that type.
+        eventRoles: eventRoles.roles,
         // A thread per match under the notice channel (discord/threads.js) unless DISCORD_MATCH_THREADS=false.
         matchThreads: env.DISCORD_MATCH_THREADS !== 'false',
         intents: Number(env.DISCORD_INTENTS) || DISCORD_INTENTS,
@@ -113,4 +128,18 @@ export function readConfig(env) {
     .trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
 
   return { qq, onebot, discord, botToken, siteUrl: (env.SITE_API_URL || 'http://127.0.0.1:3100').replace(/\/+$/, ''), siteHost, problems };
+}
+
+/**
+ * DISCORD_EVENT_ROLES: "prop=<role id>,legacy-jet=<role id>,proleague=<role id>"
+ * -> { roles: { prop: '…', … } } or { problem }.
+ */
+export function parseEventRoles(value) {
+  const roles = {};
+  for (const part of String(value || '').split(/[,;\s]+/).filter(Boolean)) {
+    const m = /^([a-z][a-z-]*)[=:](\d{17,20})$/.exec(part.trim());
+    if (!m) return { roles: {}, problem: `DISCORD_EVENT_ROLES: "${part}" should look like prop=123456789012345678 (event type = role ID).` };
+    roles[m[1]] = m[2];
+  }
+  return { roles };
 }

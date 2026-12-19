@@ -23,8 +23,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { getRequesterId, requireAdmin, requireSelfOrAdmin } from '../lib/admin.js';
 import { cleanNick, createWtApi, exactAccount, ONLINE_BATCH, WtApiError } from '../lib/wtapi/http.js';
 import { createLobbyBot } from '../lib/wtapi/lobby-bot.js';
-import { cleanPreset, createRequest, isOpen, PRESET_SPECTATORS_MAX, lobbyName, lobbyProblem, missionOf, rosterOf, uidOf } from '../lib/wtapi/lobby-rules.js';
-import { noticeText, queueBotNotice } from '../lib/bot-notices.js';
+import { cleanPreset, isOpen, PRESET_SPECTATORS_MAX, lobbyProblem, uidOf } from '../lib/wtapi/lobby-rules.js';
+import { openLobby, siteHost } from '../lib/wtapi/open-lobby.js';
 import { drawnVehicle, slotbarFor } from '../lib/wtapi/match-vehicle.js';
 import { WtApiRepo } from '../repositories/wtapi-repo.js';
 import { MatchRepo } from '../repositories/match-repo.js';
@@ -249,9 +249,6 @@ export default async function wtapiRoutes(fastify, opts = {}) {
     const body = req.body || {};
     const missionId = body.mission_id ? String(body.mission_id) : null;
     if (missionId && !(await missions.byIds([missionId], { withHidden: true })).length) throw fastify.httpErrors.badRequest('没有这个地图');
-    const host = process.env.SITE_HOST || req.headers['x-forwarded-host'] || req.headers.host || '';
-    const mission = missionOf({ missionId, missionUrl: body.mission_url, missionName: body.mission_name, host });
-    if (!mission) throw fastify.httpErrors.badRequest('请选择比赛地图，或填写任务链接 / 内置任务名');
 
     // An admin who bound a game account can be invited to watch.
     const spectators = [];
@@ -266,22 +263,17 @@ export default async function wtapiRoutes(fastify, opts = {}) {
     }
     // The vehicle the match's Ban / Pick drew, for both players (unless vehicle: false).
     const vehicle = body.vehicle === false ? null : drawnVehicle(match, await matches.banpickSetup(match.tournament_id));
-    const slotbar = vehicle ? slotbarFor(vehicle) : null;
-    const request = createRequest({ event, p1, p2, mission, slotbar, spectators: spectators.map(([uid]) => uid) });
-    const row = await bot.create({
-      tournamentId: match.tournament_id, matchId: match.id, missionId, vehicle: slotbar ? vehicle : null, request,
-      roster: rosterOf(p1, p2, spectators), createdBy: me || null,
-    });
+    let row;
+    try {
+      row = await openLobby(fastify, {
+        bot, event, match, p1, p2, missionId, missionUrl: body.mission_url, missionName: body.mission_name, host: siteHost(req),
+        vehicle, spectators, createdBy: me || null,
+      });
+    } catch (err) {
+      if (err.code === 'NO_MISSION') throw fastify.httpErrors.badRequest(err.message);
+      throw err;
+    }
     if (row.status === 'failed') throw Object.assign(fastify.httpErrors.badGateway(`开房失败：${row.error}`), { code: 'LOBBY_FAILED' });
-    // Tell both players in the QQ group / Discord channel (with an @).
-    await queueBotNotice(fastify.db, {
-      kind: 'lobby',
-      tournamentId: match.tournament_id,
-      matchId: match.id,
-      text: noticeText.lobby(event?.name, match.player1_id, match.player2_id, lobbyName(event), slotbar ? vehicle.name : null),
-      mention: [match.player1_id, match.player2_id],
-      data: { event: event?.name || null, a: match.player1_id, b: match.player2_id, room: lobbyName(event), vehicle: slotbar ? vehicle.name : null },
-    }, fastify.log);
     return { data: row };
   });
 

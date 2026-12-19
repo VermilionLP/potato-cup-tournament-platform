@@ -21,6 +21,9 @@ export function TournamentRepo(db) {
          WHERE tv.tournament_id = t.id) AS voter_count
       FROM axsuck.tournaments t
       LEFT JOIN axsuck.tournament_players tp ON tp.tournament_id = t.id
+      -- The Discord ranked ladder's events (one per period) are not events
+      -- people browse: the ladder page shows them.
+      WHERE t.event_kind IS DISTINCT FROM 'ladder'
       GROUP BY t.id
       ORDER BY COALESCE(t.played_at, t.created_at) DESC, t.id ASC
     `);

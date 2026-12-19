@@ -84,6 +84,16 @@ export const noticeText = {
   adminWalkover: (event, a, b, by) => `${tag(event)}需要管理员确认：${by} 在 ${a} vs ${b} 申报对手弃权\n请管理员到网站的比赛日控制台处理。`,
   // The console opened an in-game lobby for a match (routes/wtapi.js).
   lobby: (event, a, b, room, vehicle) => `${tag(event)}游戏里的房间已开好：${a} vs ${b}\n房间名「${room}」，邀请已发到双方的游戏里，请上线接受邀请进房${vehicle ? `（本场载具 ${vehicle}，进房后自动发放）` : ''}。没收到邀请请联系裁判。`,
+  // The ranked ladder (lib/ladder-queue.js): a new challenge, a ladder match without a lobby, the vehicle of the day.
+  ladderChallenge: (c) => {
+    const vehicle = c.vehicle?.name ? `，今日载具 ${c.vehicle.name}` : '';
+    const what = c.kind === 'practice'
+      ? `${c.challenger} 开了一个练习房（不计分，无限重生${vehicle}）\n想一起练的 @土豆杯机器人 发送「接受 ${c.id}」加入。`
+      : `${c.challenger} 发起排位挑战 #${c.id}（BO5${vehicle}${c.standing ? `，MMR ${c.standing.mmr}` : ''}）\n想打的 @土豆杯机器人 发送「接受 ${c.id}」应战，先到先得。`;
+    return `【天梯赛】${what}${c.from === 'discord' ? '（来自 Discord）' : ''}15 分钟内有效。`;
+  },
+  ladderReady: (event, a, b) => `${tag(event)}天梯比赛就绪：${a} vs ${b}（BO5）\n房间没能自动开好，请双方自己开自定义房间。打完后 @土豆杯机器人 发送「报分 3:1」（自己的比分在前）。`,
+  ladderDay: (d) => `【天梯赛】${d.first ? `${d.period} 开始了！` : ''}今日排位载具：${d.vehicle?.name || '未设置'}${d.tomorrow?.name ? `\n明天：${d.tomorrow.name}` : ''}\n@土豆杯机器人 发送「排位」发起挑战，「天梯赛」查看本期安排。`,
   soon: (event, time, checkin) => `${tag(event)}将在 ${time} 开始${checkin ? '，开赛前 30 分钟开放签到，请记得到网站签到' : ''}。`,
 };
 
@@ -120,6 +130,29 @@ export async function queueBotNotice(db, { kind, tournamentId = null, text, ment
   }
 }
 
+/**
+ * A Discord-only `discord_role` notice: the Discord bot gives the player's
+ * bound Discord accounts the role of the event type (its DISCORD_EVENT_ROLES),
+ * or (`remove`, after withdrawing) takes it back.
+ * Marked as sent for the QQ group at once. Nothing when no Discord is bound.
+ */
+export async function queueDiscordRole(db, { playerId, eventType, event, remove = false }, log = console) {
+  if (!botNoticesEnabled() || !playerId) return null;
+  try {
+    const bound = await discordIdsOf(db, [playerId]);
+    if (!bound.get(playerId)?.length) return null;
+    const { rows } = await db.query(
+      `INSERT INTO axsuck.bot_notices (kind, tournament_id, text, mentions, data, mention_players, sent_at)
+       VALUES ('discord_role', $1, $2, '{}'::text[], $3, $4::text[], NOW()) RETURNING id`,
+      [event?.id || null, `role ${eventType} ${remove ? 'removed from' : 'for'} ${playerId}`, JSON.stringify({ player_id: playerId, event_type: eventType, event: event?.name || null, remove }), [playerId]],
+    );
+    return rows[0]?.id ?? null;
+  } catch (err) {
+    log.error?.({ err, playerId }, 'queueing a Discord role failed');
+    return null;
+  }
+}
+
 /** "11月14日 20:00" from a scheduled time, or a word when there is none. */
 export function dateOf(scheduledTime) {
   const p = parseScheduledDateTime(scheduledTime);
@@ -152,7 +185,7 @@ export const RESULT_MESSAGES = {
 };
 
 // Which notices go first: someone is waiting on these.
-export const NOTICE_PRIORITY = { admin: 0, confirm: 1, ban: 1, lobby: 1, ready: 2, soon: 2, result: 3, final: 3, open: 4, top: 4 };
+export const NOTICE_PRIORITY = { admin: 0, confirm: 1, ban: 1, lobby: 1, ready: 2, soon: 2, result: 3, final: 3, open: 4, top: 4, ladder_day: 4, ladder_challenge: 1, discord_role: 4 };
 // Ready / result notices of one event merged into one message, at most this many.
 export const MERGE_MAX = 8;
 
@@ -167,7 +200,7 @@ export function noticeBatches(rows, platform = 'qq') {
   const open = new Map(); // "kind:tournament" -> batch still taking rows
   for (const r of rows) {
     // Discord: one message per match (each match has its own thread and result card).
-    const mergeable = platform !== 'discord' && ((r.kind === 'ready' && r.data?.a) || (r.kind === 'result' && r.data?.line));
+    const mergeable = platform !== 'discord' && ((r.kind === 'ready' && r.data?.a && !r.data?.ladder) || (r.kind === 'result' && r.data?.line));
     const key = `${r.kind}:${r.tournament_id}`;
     const batch = mergeable ? open.get(key) : null;
     if (batch && batch.rows.length < MERGE_MAX && batch.mentions.length + (r.mentions?.length || 0) <= MAX_MENTIONS) {
@@ -244,6 +277,15 @@ export async function pendingNotices(db, limit = 20, platform = 'qq') {
         OR EXISTS (SELECT 1 FROM axsuck.bot_notices later WHERE later.match_id = n.match_id AND later.kind = 'ban' AND later.id > n.id)
       ))
     )
+  `);
+  // A ranked ladder challenge that was taken, cancelled or ran out is not announced any more.
+  await db.query(`
+    DELETE FROM axsuck.bot_notices n
+    WHERE n.kind = 'ladder_challenge' AND (n.sent_at IS NULL OR n.discord_sent_at IS NULL)
+      AND NOT EXISTS (
+        SELECT 1 FROM axsuck.ladder_challenges c
+        WHERE c.id = (n.data->>'id')::int AND c.status = 'open' AND c.expires_at > NOW()
+      )
   `);
   const { rows } = await db.query(`
     SELECT id, kind, tournament_id, match_id, text, mentions, mention_players, data, created_at

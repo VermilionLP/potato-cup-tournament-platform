@@ -24,6 +24,7 @@ import registrationRoutes from './routes/registrations.js';
 import matchesRoutes from './routes/matches.js';
 import votesRoutes from './routes/votes.js';
 import ladderRoutes from './routes/ladder.js';
+import ladderSeasonRoutes from './routes/ladder-season.js';
 import wikiRoutes from './routes/wiki.js';
 import tssRoutes from './routes/tss.js';
 import replayRoutes from './routes/replays.js';
@@ -141,6 +142,8 @@ const lobbyBot = createLobbyBot({
 fastify.decorate('lobbyBot', lobbyBot);
 fastify.addHook('onClose', async () => lobbyBot.disconnect());
 await fastify.register(wtapiRoutes, { prefix: '/api', lobbyBot });
+// The Discord ranked ladder (/queue, /practice): opens lobbies through the same bot.
+await fastify.register(ladderSeasonRoutes, { prefix: '/api' });
 // Background jobs (push reminders, auto-confirming reports, the WTApi lobby socket). BACKGROUND_JOBS=off
 // for a second copy that only answers requests: the deploy preflight on a
 // spare port and the CI smoke test.

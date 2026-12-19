@@ -13,6 +13,7 @@
   import LadderSummary from "#lib/components/ladder/LadderSummary.svelte";
   import LadderBoard from "#lib/components/ladder/LadderBoard.svelte";
   import LadderPlayerDetail from "#lib/components/ladder/LadderPlayerDetail.svelte";
+  import LadderSeasonCard from "#lib/components/ladder/LadderSeasonCard.svelte";
   import { page } from "$app/state";
   import { replaceState } from "$app/navigation";
   import { GAME_MODES, VEHICLE_POOLS } from "#lib/event/tournament.js";
@@ -148,6 +149,9 @@
     <DivisionPicker mode={ladderMode} pool={ladderPool} onchange={setDivision} />
   </div>
 
+  <!-- The Discord ranked ladder's running period (天梯赛): today's vehicle, how to play. -->
+  <LadderSeasonCard ondivision={setDivision} />
+
   {#if loading}
     <PageSkeleton kind="table" label="正在计算天梯分..." rows={10} />
   {:else if errorMsg}
@@ -174,7 +178,7 @@
 
     <p class="text-small text-muted-foreground/70">
       Elo：初始 3000，前 10 场 K=200（同分对局 ±100），10–30 场 K=100，30 场以后 K=50；2-0 与 2-1 同权。
-      按赛事性质和等级加权：大型赛事 ×{LADDER_WEIGHTS.major}，周赛和预选赛 ×{LADDER_WEIGHTS.weekly}；再乘等级 S ×{TIER_WEIGHTS.S}、A ×{TIER_WEIGHTS.A}、B ×{TIER_WEIGHTS.B}、C ×{TIER_WEIGHTS.C}、D ×{TIER_WEIGHTS.D}（K 乘以权重，大赛和高等级赛事加减分更多）。
+      按赛事性质和等级加权：大型赛事 ×{LADDER_WEIGHTS.major}，周赛、预选赛和 Discord 天梯赛 ×{LADDER_WEIGHTS.weekly}；再乘等级 S ×{TIER_WEIGHTS.S}、A ×{TIER_WEIGHTS.A}、B ×{TIER_WEIGHTS.B}、C ×{TIER_WEIGHTS.C}、D ×{TIER_WEIGHTS.D}（K 乘以权重，大赛和高等级赛事加减分更多）。
       对手还在定级（不到 10 场）时，已定级选手这场的加减分打折（对手 0 场 ×0.25，逐场升到 ×1）；对手定级后，这场按对手定级后的分数重新计算。
       只有已完成的赛事对局计入，弃权/平局不计。活跃窗口 {data?.active_days || 365} 天；
       不活跃选手移出榜单，但分数保留，回归后继续使用。

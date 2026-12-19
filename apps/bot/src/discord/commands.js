@@ -15,6 +15,8 @@ import { pictured } from './cards.js';
 import { boardPicture } from './bpcard.js';
 import { commandLine, who } from './log.js';
 import { followUp, interactionOf, reply, usePictures } from './rest.js';
+import { acceptedPing, challengeCard, expireCardLater, parseLadderButton, seasonPayload, withRolePing } from './ladder.js';
+import { ladderPictured } from './ladder-card.js';
 import {
   COLORS, NOT_BOUND, answeredText, badgesEmbed, checkedInText, en, failed, headToHeadEmbed, helpEmbed, ladderEmbed, openEventsEmbed,
   pointsEmbed, recapEmbed, registeredText, reportedText, resolveLookup, scheduleEmbed, statsEmbed, topEmbed,
@@ -38,10 +40,12 @@ const oops = (text) => note(text, COLORS.loss);
  * `site` from createSite, `siteUrl` the site's API address (for /status),
  * `publicUrl` the address printed in links.
  */
-export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, logger = console }) {
+export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, logger = console, ladderRole = null }) {
   const dc = ctx.platform('discord');
   // Titled embeds go out as picture cards when the renderer runs (cards.js).
-  usePictures(render ? (payload) => pictured(payload, render, { logger }) : null);
+  // Ladder cards are their own pictures (vehicle images, ladder-card.js); other titled embeds as before.
+  const discordBot = () => ctx.bots.find((b) => b.platform === 'discord') || null;
+  usePictures(render ? async (payload) => (await ladderPictured(payload, { render, publicUrl, bot: discordBot(), logger })) || pictured(payload, render, { logger }) : null);
   // The Ban / Pick board: a picture with vehicle previews (bpcard.js), the embed without a renderer.
   const board = (v) => boardPicture(v, { publicUrl, render, logger });
   const mayBind = attemptLimiter();
@@ -211,6 +215,31 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
     return withNote([first.note, second.note].filter(Boolean).join(' '), { embeds: [headToHeadEmbed(h, publicUrl)] });
   }));
 
+  // ---- Ranked ladder (the site's lib/ladder-queue.js) ----
+
+  const expireLater = (bot, msg, c) => expireCardLater({
+    site, bot, channelId: msg?.channel_id, messageId: msg?.id, challenge: c, publicUrl, logger,
+  });
+
+  const challenge = (kind) => async ({ session }) => {
+    const what = kind === 'ranked' ? 'queue' : 'practice';
+    try {
+      const c = await site.ladderPost(discordKey(session), kind);
+      const msg = await reply(session, withRolePing(challengeCard(c, publicUrl), c, ladderRole));
+      expireLater(session.bot, msg, c);
+      logger.info?.(`${who(session)}${where(session)} /${what}: challenge #${c.id}`);
+    } catch (err) {
+      logger.warn?.(`[discord] ${who(session)}${where(session)} /${what} failed: ${err?.message || err}`);
+      await reply(session, oops(failed(err))).catch(() => {});
+    }
+  };
+
+  dc.command('queue', 'Post a ranked ladder challenge (BO5, vehicle of the day): the first to accept plays you').action(challenge('ranked'));
+  dc.command('practice', 'Open an unrated practice lobby (unlimited respawns) for anyone to join').action(challenge('practice'));
+  dc.command('ranked', 'The ranked ladder period: today\'s vehicle, the next days, rewards').action(run('ranked', async () => (
+    seasonPayload(await site.ladderSeason(), publicUrl)
+  )));
+
   // An @ of the bot with words that are not a command.
   dc.middleware((session, next) => next(() => {
     if (session.type !== 'message') return undefined;
@@ -222,10 +251,25 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
 
   ctx.on('interaction/button', async (session) => {
     if (session.platform !== 'discord') return;
-    const click = parseButton(session.event?.button?.id);
-    if (!click) return;
     const key = discordKey(session);
     const privately = (text) => followUp(session, oops(text), { ephemeral: true }).catch(() => {});
+    const ladder = parseLadderButton(session.event?.button?.id);
+    if (ladder) {
+      try {
+        const c = ladder.action === 'accept' ? await site.ladderAccept(key, ladder.id) : await site.ladderCancel(key, ladder.id);
+        await reply(session, challengeCard(c, publicUrl));
+        if (ladder.action === 'accept') await followUp(session, acceptedPing(c));
+        logger.info?.(`${who(session)} ${ladder.action === 'accept' ? 'accepted' : 'cancelled'} challenge #${ladder.id}${c.match_id ? ` (match #${c.match_id})` : ''}`);
+      } catch (err) {
+        // Taken, cancelled or run out: redraw the card as it is now.
+        if (err?.view) await reply(session, challengeCard(err.view, publicUrl)).catch(() => {});
+        logger.warn?.(`[discord] ${who(session)} ${ladder.action} challenge #${ladder.id} failed: ${err?.message || err}`);
+        await privately(failed(err));
+      }
+      return;
+    }
+    const click = parseButton(session.event?.button?.id);
+    if (!click) return;
     try {
       if (click.action === 'open') {
         // From a ban notice: the board as a new message.
