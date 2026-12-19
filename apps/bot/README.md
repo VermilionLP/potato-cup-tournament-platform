@@ -47,6 +47,11 @@
 | `Top20` / `年度` | 年度 Top20 已揭晓的名单和下一位的揭晓时间 |
 | `成就 [选手名]` / `badges` | 成就徽章和进度 |
 | `回顾 [选手名]` / `recap` | 赛季回顾图（和网站的回顾图内容一样） |
+| `天梯赛` | 本期天梯排位赛：模式、日期、今日载具、接下来几天、等待应战的挑战、奖励 |
+| `排位` | 发起排位挑战（BO5，今日载具），15 分钟内有效；群里和 Discord 都能看到，先接受的人打 |
+| `接受 12` | 应战挑战 #12（只有一个挑战在等时可以只发「接受」）；网站建比赛、开游戏房间邀请双方，打完照常「报分 3:1」「确认」 |
+| `练习` | 开一个练习房（练习图、无限重生、不计分），别人「接受 编号」加入 |
+| `取消排位` | 撤回自己发起的挑战 |
 | `解绑` / `unbind` | 解除这个 QQ 的绑定 |
 | `帮助` / `help` | 指令列表 |
 | `状态` / `status` | 检查机器人和网站是否在线（两个机器人都会回答） |
@@ -187,6 +192,7 @@ pm2 restart potato-bot
 - **通知**（英文图片卡片，数据来自 `bot_notices.data`，时间用 Discord 时间标签按看的人所在时区显示）：和 QQ 群同样的通知（比赛就绪、确认比分、轮到禁用、赛果、开放报名、开赛提醒、最终排名图、Top20 揭晓、管理员提醒），外加控制台「游戏里开房」成功后的**开房通知**，发到 `DISCORD_NOTICE_CHANNEL`，@ 的是选手绑定过的 Discord 账号（没绑定的只写名字）。两个机器人各自标记已发送（迁移 068 `bot_notices.discord_sent_at`、`mention_players`；`GET /bot/notices?platform=discord`），互不影响。消息间隔 1 秒。
 - **每场比赛一个子区**（`src/discord/threads.js`，默认开，`DISCORD_MATCH_THREADS=false` 关掉）：一场比赛的第一条通知到来时，机器人在通知频道发一行「⚔️ A vs B · 赛事」并从它开一个子区，名字是 `#<比赛 ID> · A vs B`。这场比赛的通知（比赛就绪、轮到禁用、确认比分、开房）都发在子区里并 @ 选手；「轮到禁用」直接发 Ban/Pick 面板图和按钮（`GET /api/bot/banpick?match_id=` 不带 openid，看到的是公共视角，按钮仍按点的人的绑定身份操作）。赛果出来后，子区里发一句「Match over」，然后归档并锁定（锁定需要「管理子区」权限，没有就只归档）。重启后按名字找回子区（活跃的和已归档的），不在磁盘上存状态。开子区失败时通知照旧发到频道里。比赛信息来自 `GET /api/bot/match?match_id=`（只返回还没打完的比赛）。Discord 上每条通知只对应一场比赛（不再把同一赛事的多场合并成一条）。
 - **赛果频道**（可选，`DISCORD_RESULT_CHANNEL`）：每场的赛果对阵图和赛事最终排名发到这个频道；不填就发到通知频道。
+- **天梯排位赛**（`src/discord/ladder.js`，网站 `lib/ladder-queue.js`）：`/queue` 发排位挑战卡片（BO5，今日载具，Accept / Cancel 按钮，15 分钟后自动标为过期），第一个点 Accept 的人和他打：网站在本期的隐藏天梯赛事里建一场比赛、开游戏房间（地图和载具由管理员在网站 /ladder「管理赛期」设置），之后的子区、报分、确认、赛果和锦标赛一样，MMR 共用。`/practice` 开练习房（练习图、无限重生、不计分），`/ranked` 看本期安排。没在网站绑定游戏 UID（或填 Statshark ID）的人不能发挑战。QQ 群里的「排位」「接受 12」「练习」用的是同一个挑战池：QQ 发的挑战作为卡片发到 Discord（可以直接点 Accept），Discord 发的挑战由社区机器人发到 QQ 群（`ladder_challenge` 通知，已被接受或过期的不再发）。每天北京时间 0 点「今日载具」通知（`ladder_day`）两边都发。可选的 `DISCORD_LADDER_CHANNEL` 收今日载具和来自 QQ 的挑战卡片，不填就发到通知频道。
 - **日志频道**（可选，`DISCORD_LOG_CHANNEL`，`src/discord/log.js`）：机器人做的事发到这个频道（一般是只有管理员能看的频道）：启动 / 重启、每条斜杠指令（谁、在哪个频道、什么参数、成功还是错误）、每次 Ban/Pick 点击（禁了哪个组、抽到什么）、每条发出去的通知、以及控制台日志里的警告（发送失败、画图失败等）。时间是北京时间，2 秒内的几行合成一条消息，用 `<@用户>` 显示名字但不会 @ 到人。设了日志频道时，**管理员提醒**（争议、弃权申报）发到日志频道而不是选手的通知频道。不填就只有 `pm2 logs`。
 - 不需要在 Developer Portal 打开任何特权 Intent（只用 GUILDS、GUILD_MESSAGES、DIRECT_MESSAGES：Discord 对 @ 机器人的消息和私聊仍然给出内容）。
 
@@ -205,6 +211,7 @@ pm2 restart potato-bot
 5. `nano /opt/potato-cup/apps/bot/.env` 填 `DISCORD_TOKEN`、`DISCORD_NOTICE_CHANNEL`，以及和网站服务器 `apps/api/.env` 相同的 `BOT_TOKEN`（网站上还没有的话先按上面「六」生成）。再运行一次 `bash setup.sh`，它检查网站能否连通、启动 `potato-bot` 并设为开机自启。
 6. （可选）日志频道：右键一个只有管理员能看的频道 → 复制频道 ID，填进 `.env` 的 `DISCORD_LOG_CHANNEL`（机器人在那个频道也要有发消息权限），`pm2 restart potato-bot`。
 7. （可选）赛果频道：同样复制频道 ID，填 `DISCORD_RESULT_CHANNEL`。
+8. （可选）天梯频道：同样复制频道 ID，填 `DISCORD_LADDER_CHANNEL`（今日载具、来自 QQ 的排位挑战）。
 8. 在 Discord 里输入 `/status`，应回复 “Potato Cup bot online. Site: reachable ✓”。
 
 **更新**：主站部署不会更新这台服务器。代码有改动后在这台服务器上运行 `sudo bash setup.sh --update`（拉取 main、安装依赖、重启）。斜杠指令在机器人启动时重新注册，Discord 客户端可能要几分钟或重开才显示新指令。

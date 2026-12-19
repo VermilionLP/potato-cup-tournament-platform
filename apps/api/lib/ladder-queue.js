@@ -1,0 +1,264 @@
+// The Discord ranked ladder's flow (routes/ladder-season.js bot routes):
+//
+//   /queue    a ranked challenge (BO5, the day's vehicle): open for
+//             CHALLENGE_TTL_MINUTES; the first other player to press Accept
+//             plays. That makes a match in the period's event (shared MMR
+//             with tournaments) and opens the in-game lobby on the period's
+//             map with the vehicle given to both; the `lobby` notice opens
+//             the match's Discord thread. The score is reported as for any
+//             match (/report, the lobby bot's auto score, confirm).
+//   /practice the same post, unrated: only a lobby on the practice map
+//             (unlimited respawns, as every lobby of ours), no match.
+//
+// Only players with a game UID on the site (a bound account, or the
+// Statshark ID: lobby-rules.js uidOf) may post or accept: the lobby invites
+// them by UID. The QQ official bot runs the same flow with text commands
+// (排位 / 练习 / 接受 12 / 取消排位): one pool of challenges for both, each
+// new one announced on the other platform (a `ladder_challenge` notice).
+// Messages are English (shown on Discord as they are), Chinese with
+// `lang: 'zh'` (the QQ bot).
+
+import { CHALLENGE_TTL_MINUTES, LADDER_BEST_OF, beijingDate, currentPeriod, nextRotation, rotationFrom, vehicleOfDay } from '@potato-cup/shared/ladder-season.js';
+import { LadderSeasonRepo, ladderEventName } from '../repositories/ladder-season-repo.js';
+import { LadderRepo } from '../repositories/ladder-repo.js';
+import { WtApiRepo } from '../repositories/wtapi-repo.js';
+import { getPlayerDisplayName } from '../repositories/player-repo.js';
+import { uidOf } from './wtapi/lobby-rules.js';
+import { openLobby } from './wtapi/open-lobby.js';
+import { claimNotice } from './push-sender.js';
+import { NOTICE_PLATFORMS, noticeText, queueBotNotice } from './bot-notices.js';
+
+export const NO_UID = 'Link your War Thunder account on the site first (profile → Linked accounts → War Thunder, or fill in your Statshark ID). Lobbies invite players by their game UID.';
+export const NO_PERIOD = 'No ranked ladder period is running right now.';
+export const NO_UID_ZH = '请先在网站绑定游戏账号（个人主页 → 关联账号 → War Thunder，或填写 Statshark ID）。房间是按游戏 UID 邀请的。';
+
+const fail = (status, message, code = null) => Object.assign(new Error(message), { statusCode: status, code });
+/** The English or (lang 'zh') Chinese wording. */
+const say = (lang, en, zh) => (lang === 'zh' ? zh : en);
+const reportHint = (lang) => say(lang, '`/report 3:1` (yours first)', '「报分 3:1」（自己的比分在前）');
+
+/** The period running today (Beijing), or null. */
+export async function runningPeriod(repo, now = new Date()) {
+  return currentPeriod(await repo.periods(), beijingDate(now));
+}
+
+async function nameOf(db, playerId) {
+  const row = (await db.query('SELECT id, battle_tags FROM axsuck.players WHERE id = $1', [playerId])).rows[0];
+  return getPlayerDisplayName(row) || playerId;
+}
+
+/** The player's standing in the period's MMR division: { mmr, games, tier } or null (no games there yet). */
+export async function standingOf(db, period, playerId) {
+  try {
+    const { players } = await LadderRepo(db).getRatings({ includeInactive: true, mode: period.game_mode, pool: period.vehicle_pool });
+    const p = (players || []).find((x) => x.id === playerId);
+    return p ? { mmr: Math.round(p.mmr ?? p.rating ?? 0), games: p.games ?? null, tier: p.tier?.name || null, tier_key: p.tier?.key || null } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a challenge card shows: the challenge, the period, names, the challenger's standing. */
+export async function challengeView(db, challenge, { period = null, repo = LadderSeasonRepo(db), now = new Date() } = {}) {
+  const p = period || (await repo.period(challenge.period_id));
+  const [challenger, opponent, standing] = await Promise.all([
+    nameOf(db, challenge.challenger_id),
+    challenge.opponent_id ? nameOf(db, challenge.opponent_id) : null,
+    challenge.kind === 'ranked' && p ? standingOf(db, p, challenge.challenger_id) : null,
+  ]);
+  const status = challenge.status === 'open' && new Date(challenge.expires_at) <= now ? 'expired' : challenge.status;
+  return {
+    id: challenge.id,
+    kind: challenge.kind,
+    status,
+    challenger_id: challenge.challenger_id,
+    challenger,
+    opponent_id: challenge.opponent_id,
+    opponent,
+    standing,
+    vehicle: challenge.vehicle || (p ? vehicleOfDay(p, beijingDate(now)) : null),
+    best_of: challenge.kind === 'ranked' ? LADDER_BEST_OF : null,
+    period: p ? { id: p.id, name: p.name, game_mode: p.game_mode, vehicle_pool: p.vehicle_pool, tournament_id: p.tournament_id } : null,
+    match_id: challenge.match_id,
+    lobby_id: challenge.lobby_id,
+    lobby_error: challenge.lobby_error,
+    expires_at: challenge.expires_at,
+  };
+}
+
+async function requireUid(wt, playerId, lang, mine = true) {
+  const account = await wt.account(playerId);
+  if (!uidOf(account)) {
+    throw fail(403, mine ? say(lang, NO_UID, NO_UID_ZH) : say(lang, 'The challenger has no game UID on the site yet.', '发起人还没有在网站绑定游戏 UID。'), 'NO_UID');
+  }
+  return account;
+}
+
+/** A /queue (kind 'ranked') or /practice (kind 'practice') post for `playerId`. */
+export async function postChallenge(fastify, { playerId, kind, from = 'discord' }, { repo = LadderSeasonRepo(fastify.db), wt = WtApiRepo(fastify.db), now = new Date(), lang = 'en' } = {}) {
+  if (kind !== 'ranked' && kind !== 'practice') throw fail(400, say(lang, 'Unknown challenge kind.', '未知的挑战类型。'));
+  await requireUid(wt, playerId, lang);
+  await repo.expireChallenges();
+  const period = await runningPeriod(repo, now);
+  if (!period) throw fail(409, say(lang, NO_PERIOD, '现在没有进行中的天梯赛期。'), 'NO_PERIOD');
+  const vehicle = vehicleOfDay(period, beijingDate(now));
+  if (kind === 'practice' && !period.practice_mission_id && !period.mission_id) {
+    throw fail(409, say(lang, 'No practice map is set for this ladder period yet. Ask an admin.', '这期天梯还没有设置练习图，请联系管理员。'));
+  }
+  const mine = await repo.openChallengeOf(playerId);
+  if (mine) {
+    throw fail(409, say(lang, 'You already have an open challenge. Cancel it first (the Cancel button on its card).', `你已经有一个等待应战的挑战（#${mine.id}），发送「取消排位」可以撤回。`), 'ALREADY_OPEN');
+  }
+  if (kind === 'ranked') {
+    const open = await repo.openLadderMatch(playerId);
+    if (open) throw fail(409, say(lang, `Finish your ladder match #${open.id} first: report its score with ${reportHint(lang)}.`, `请先打完你的天梯比赛 #${open.id}：发送${reportHint(lang)}报分。`), 'IN_MATCH');
+  }
+  const challenge = await repo.insertChallenge({ periodId: period.id, kind, challengerId: playerId, vehicle, minutes: CHALLENGE_TTL_MINUTES });
+  const view = await challengeView(fastify.db, challenge, { period, repo, now });
+  await announceChallenge(fastify.db, view, from, fastify.log);
+  return view;
+}
+
+/**
+ * Tells the other platform about a new challenge (a `ladder_challenge`
+ * notice): the QQ group gets a line to accept it with, Discord a card with
+ * the Accept button. The platform it was posted on already shows it.
+ */
+export async function announceChallenge(db, view, from, log = console) {
+  const id = await queueBotNotice(db, {
+    kind: 'ladder_challenge',
+    tournamentId: view.period?.tournament_id || null,
+    text: noticeText.ladderChallenge(view),
+    data: { ...view, from },
+  }, log);
+  if (!id) return null;
+  const column = NOTICE_PLATFORMS[from === 'qq' ? 'qq' : 'discord'];
+  await db.query(`UPDATE axsuck.bot_notices SET ${column} = NOW() WHERE id = $1`, [id]).catch((err) => log.warn?.({ err }, 'marking a challenge notice failed'));
+  return id;
+}
+
+/** Cancels the player's own open challenge (without an id: their open one). */
+export async function cancelChallenge(fastify, { playerId, challengeId = null }, { repo = LadderSeasonRepo(fastify.db), now = new Date(), lang = 'en' } = {}) {
+  const c = challengeId == null ? await repo.openChallengeOf(playerId) : await repo.challenge(challengeId);
+  if (!c) throw fail(404, challengeId == null ? say(lang, 'You have no open challenge.', '你没有等待应战的挑战。') : say(lang, 'This challenge no longer exists.', '这个挑战不存在了。'));
+  if (c.challenger_id !== playerId) throw fail(403, say(lang, 'Only the player who posted this challenge can cancel it.', '只有发起人可以撤回这个挑战。'), 'NOT_YOURS');
+  const done = await repo.cancelChallenge(c.id, playerId);
+  return challengeView(fastify.db, done || c, { repo, now });
+}
+
+/**
+ * The first player to accept takes the challenge. Ranked: a match in the
+ * period's event plus its lobby. Practice: a lobby only. A lobby that fails
+ * (WTApi off or refusing) leaves the match standing: the players open a room
+ * by hand; the card says why.
+ */
+export async function acceptChallenge(fastify, { playerId, challengeId }, { repo = LadderSeasonRepo(fastify.db), wt = WtApiRepo(fastify.db), bot = fastify.lobbyBot, now = new Date(), lang = 'en' } = {}) {
+  const c = await repo.challenge(challengeId);
+  if (!c) throw fail(404, say(lang, 'This challenge no longer exists.', `挑战 #${challengeId} 不存在。`));
+  if (c.challenger_id === playerId) throw fail(409, say(lang, 'This is your own challenge: wait for someone to accept it.', '这是你自己发起的挑战，请等别人应战。'), 'OWN');
+  const closed = (v, faster = false) => (v.status === 'accepted'
+    ? say(lang, faster ? `${v.opponent || 'Someone'} was faster: this challenge is taken.` : `${v.opponent || 'Someone'} already accepted this challenge.`, `${v.opponent || '别人'}已经接受了挑战 #${v.id}。`)
+    : say(lang, 'This challenge is closed.', `挑战 #${v.id} 已经关闭（撤回或超时）。`));
+  if (c.status !== 'open' || new Date(c.expires_at) <= now) {
+    const v = await challengeView(fastify.db, c, { repo, now });
+    throw Object.assign(fail(409, closed(v), 'CLOSED'), { view: v });
+  }
+  const opponentAccount = await requireUid(wt, playerId, lang);
+  const challengerAccount = await requireUid(wt, c.challenger_id, lang, false);
+  if (uidOf(opponentAccount) === uidOf(challengerAccount)) throw fail(409, say(lang, 'You both have the same game account.', '你们绑定的是同一个游戏账号。'));
+  const period = await repo.period(c.period_id);
+  if (!period) throw fail(409, say(lang, NO_PERIOD, '现在没有进行中的天梯赛期。'), 'NO_PERIOD');
+  if (c.kind === 'ranked') {
+    for (const id of [playerId, c.challenger_id]) {
+      const open = await repo.openLadderMatch(id);
+      if (open) {
+        throw fail(409, id === playerId
+          ? say(lang, `Finish your ladder match #${open.id} first: report its score with ${reportHint(lang)}.`, `请先打完你的天梯比赛 #${open.id}：发送${reportHint(lang)}报分。`)
+          : say(lang, 'The challenger is still in another ladder match.', '发起人还有一场天梯比赛没打完。'), 'IN_MATCH');
+      }
+    }
+  }
+  const taken = await repo.takeChallenge(c.id, playerId);
+  if (!taken) {
+    const fresh = await repo.challenge(c.id);
+    const v = await challengeView(fastify.db, fresh || c, { repo, now });
+    throw Object.assign(fail(409, closed(v, true), 'CLOSED'), { view: v });
+  }
+  // The vehicle of the day it is played (a challenge posted before midnight gets the new day's).
+  const vehicle = vehicleOfDay(period, beijingDate(now)) || c.vehicle || null;
+
+  let match = null;
+  let eventId;
+  try {
+    eventId = await repo.ensureEvent(period);
+    if (c.kind === 'ranked') {
+      match = await repo.createMatch(eventId, c.challenger_id, playerId, vehicle);
+      // The lobby notice opens the thread: no separate "ready" notice for this pairing, now or after a later result.
+      await claimNotice(fastify.db, match.id, `ready:${match.player1_id}:${match.player2_id}`);
+    }
+  } catch (err) {
+    await repo.reopenChallenge(c.id).catch(() => {});
+    throw err;
+  }
+
+  const event = { id: eventId, name: ladderEventName(period), game_mode: period.game_mode };
+  const missionId = c.kind === 'practice' ? period.practice_mission_id || period.mission_id : period.mission_id;
+  let lobby = null;
+  let lobbyError = null;
+  if (!bot?.enabled) lobbyError = 'The lobby bot is off on the site: open a custom battle room yourselves.';
+  else if (!missionId) lobbyError = 'No ladder map is set: open a custom battle room yourselves.';
+  else {
+    try {
+      const p1 = { ...challengerAccount, id: c.challenger_id };
+      const p2 = { ...opponentAccount, id: playerId };
+      lobby = await openLobby(fastify, {
+        bot, event: c.kind === 'practice' ? { ...event, name: `Practice · ${period.name}` } : event, match, p1, p2, missionId, vehicle,
+        noticeData: { ladder: true, best_of: c.kind === 'ranked' ? LADDER_BEST_OF : null },
+      });
+      if (lobby.status === 'failed') lobbyError = `The lobby could not be opened (${lobby.error}): open a room yourselves.`;
+    } catch (err) {
+      fastify.log?.warn?.({ err, challenge: c.id }, 'ladder lobby failed');
+      lobbyError = 'The lobby could not be opened: open a custom battle room yourselves.';
+    }
+  }
+  // No lobby for a ranked match: the "ready" notice opens its thread instead.
+  if (match && (!lobby || lobby.status === 'failed')) {
+    const [a, b] = await Promise.all([nameOf(fastify.db, match.player1_id), nameOf(fastify.db, match.player2_id)]);
+    await queueBotNotice(fastify.db, {
+      kind: 'ready',
+      tournamentId: eventId,
+      text: noticeText.ladderReady(event.name, a, b),
+      mention: [match.player1_id, match.player2_id],
+      matchId: match.id,
+      data: { event: event.name, a, b, ladder: true },
+    }, fastify.log);
+  }
+  const saved = await repo.setOutcome(c.id, { matchId: match?.id ?? null, lobbyId: lobby?.id ?? null, lobbyError, vehicle });
+  return challengeView(fastify.db, saved || taken, { period, repo, now });
+}
+
+/** The ladder page's view: the running period, today's and the coming days' vehicles, open challenges, recent matches. */
+export async function seasonView(db, { repo = LadderSeasonRepo(db), now = new Date(), admin = false } = {}) {
+  const periods = await repo.periods();
+  const today = beijingDate(now);
+  const period = currentPeriod(periods, today);
+  const upcoming = periods.filter((p) => p.starts_on > today).sort((a, b) => a.starts_on.localeCompare(b.starts_on))[0] || null;
+  const out = {
+    today,
+    next_rotation: nextRotation(now).toISOString(),
+    period: period || null,
+    upcoming,
+    vehicle: period ? vehicleOfDay(period, today) : null,
+    rotation: period ? rotationFrom(period, today, 7) : [],
+    challenges: [],
+    matches: [],
+    ...(admin ? { periods } : {}),
+  };
+  if (period) {
+    await repo.expireChallenges();
+    const [challenges, matches] = await Promise.all([repo.openChallenges(period.id), repo.recentMatches(period.tournament_id, 20)]);
+    out.challenges = challenges.map((c) => ({ id: c.id, kind: c.kind, challenger_id: c.challenger_id, expires_at: c.expires_at }));
+    out.matches = matches;
+  }
+  return out;
+}

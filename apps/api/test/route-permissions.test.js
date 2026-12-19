@@ -8,7 +8,7 @@ import { hashPlayerKey } from '../lib/player-key.js';
 const MODULE_FILES = [
   'tournaments', 'tournament-settings', 'tournament-bracket', 'tournament-import', 'groups', 'players',
   'player-keys', 'player-stats', 'registrations', 'matches', 'votes', 'ladder', 'wiki', 'tss', 'push', 'reminders',
-  'admin', 'vehicle-pools', 'points', 'client-errors', 'bot', 'missions', 'replays', 'wtapi',
+  'admin', 'vehicle-pools', 'points', 'client-errors', 'bot', 'missions', 'replays', 'wtapi', 'ladder-season',
 ];
 const modules = await Promise.all(MODULE_FILES.map(async (f) => (await import(`../routes/${f}.js`)).default));
 
@@ -40,6 +40,7 @@ const ADMIN_READS = [
   'GET /players/:id/key', 'GET /players/:id/spaded', 'GET /wtapi/search', 'GET /players/duplicates', 'GET /tournaments/:id/wiki', 'GET /client-errors',
   // The bot routes (the bot's token or an admin).
   'GET /bot/notices', 'GET /bot/whois/:openid', 'GET /bot/players/:id/schedule', 'GET /bot/open-events',
+  'GET /bot/ladder/season', 'GET /bot/ladder/challenges/:id',
 ];
 const body = { player_id: 'p1', id: 'p1', score1: 2, score2: 0, winner_id: 'p1', newId: 'p9', targetId: 'p2', name: 'X', battle_tags: { qq: '123456' } };
 

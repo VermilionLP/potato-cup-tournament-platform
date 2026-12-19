@@ -33,6 +33,9 @@ export function LadderRepo(db) {
   // the group stage first (Swiss round 1 up, group brackets from their first
   // round), then the elimination brackets from their first round (highest
   // number) to the final (round 1), grand final last.
+  // Ladder matches (bracket 'ld', the Discord ladder) each have their own
+  // time: when they were made (accepted), not the event's date.
+  const GAME_AT = `CASE WHEN m.bracket = 'ld' THEN m.created_at ELSE ${PLAYED_AT} END`;
   async function loadGames() {
     const res = await db.query(`
       SELECT
@@ -49,7 +52,7 @@ export function LadderRepo(db) {
         t.vehicle_pool,
         t.event_kind,
         t.tier,
-        ${PLAYED_AT} AS played_at
+        ${GAME_AT} AS played_at
       FROM axsuck.matches m
       JOIN axsuck.tournaments t ON t.id = m.tournament_id
       WHERE m.status = 'completed'
@@ -57,7 +60,7 @@ export function LadderRepo(db) {
         AND m.player2_id IS NOT NULL
         AND m.player1_id <> m.player2_id
         AND m.score1 <> m.score2
-      ORDER BY ${PLAYED_AT} ASC,
+      ORDER BY ${GAME_AT} ASC,
         t.created_at ASC,
         t.id ASC,
         CASE WHEN m.bracket IN ('sw', 'gse', 'gwb', 'glb') THEN 0 WHEN m.bracket = 'gf' THEN 2 ELSE 1 END,

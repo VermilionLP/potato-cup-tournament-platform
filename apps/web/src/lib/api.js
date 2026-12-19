@@ -162,6 +162,12 @@ export const API = {
     return request(`/ladder/players/${enc(id)}${qs ? `?${qs}` : ''}`);
   },
 
+  // The Discord ranked ladder (天梯赛): the running period, today's vehicle, recent matches; admins also get every period.
+  getLadderSeason: () => request('/ladder/season'),
+  createLadderSeason: (body) => request('/ladder/seasons', { method: 'POST', body: JSON.stringify(body) }),
+  updateLadderSeason: (id, body) => request(`/ladder/seasons/${enc(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteLadderSeason: (id) => request(`/ladder/seasons/${enc(id)}`, { method: 'DELETE' }),
+
   // Players / Registration
   listPlayers: () => request('/players'),
   // { exact, alias, similar }: is a typed name already a player (sign-in help)

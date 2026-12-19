@@ -94,6 +94,8 @@ DISCORD_NOTICE_CHANNEL=
 DISCORD_LOG_CHANNEL=
 # Optional: channel ID for results and final standings (empty: notice channel).
 DISCORD_RESULT_CHANNEL=
+# Optional: channel ID for the ranked ladder's vehicle of the day (empty: notice channel).
+DISCORD_LADDER_CHANNEL=
 EOF
 }
 

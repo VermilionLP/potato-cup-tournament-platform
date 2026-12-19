@@ -60,7 +60,7 @@ export function createThreads({ site, channel, publicUrl, render = null, logger 
       throw err;
     }
     const starter = await send(bot, channel, {
-      content: `⚔️ **${m.a}** vs **${m.b}** · ${m.event}\nBan / Pick and everything about this match: in the thread below.`,
+      content: `⚔️ **${m.a}** vs **${m.b}** · ${m.event}\n${m.banpick ? 'Ban / Pick and everything' : 'Everything'} about this match: in the thread below.`,
       allowed_mentions: { parse: [] },
     });
     const thread = await bot.http.post(`/channels/${channel}/messages/${starter.id}/threads`, {

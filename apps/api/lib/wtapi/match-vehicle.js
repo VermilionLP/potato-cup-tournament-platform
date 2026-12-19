@@ -37,11 +37,17 @@ export function slotbarFor(vehicle) {
 }
 
 /**
- * The drawn vehicle of a confirmed Ban / Pick: { name, unit, nation }, or
- * null (no Ban / Pick, not confirmed yet, or the vehicle isn't in the pool).
+ * The drawn vehicle of a confirmed Ban / Pick (or the match's fixed
+ * vehicle, matches.vehicle): { name, unit, nation }, or null (no Ban / Pick, not confirmed yet, or the vehicle isn't in the pool).
  * `templates` and `event` as MatchRepo.banpickSetup gives them.
  */
-export function drawnVehicle(match, { event, templates }, index = unitIndex()) {
+export function drawnVehicle(match, { event, templates } = {}, index = unitIndex()) {
+  // A vehicle fixed for the match (the Discord ladder's vehicle of the day, migration 071).
+  const fixed = match?.vehicle;
+  if (fixed?.name) {
+    const unit = fixed.unit || unitIdOf({ name: fixed.name, nation: fixed.nation }, index) || null;
+    return unit ? { name: fixed.name, unit, nation: fixed.nation || null, br: fixed.br ?? null, premium: isPremiumUnit(unit, index) } : null;
+  }
   const state = match?.banpick?.state;
   if (!state || state.phase !== 'done' || !state.vehicle) return null;
   const pool = resolveTemplate(templates || [], event || {});

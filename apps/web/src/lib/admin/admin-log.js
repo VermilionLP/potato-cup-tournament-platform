@@ -134,6 +134,9 @@ export function describeEntry(entry) {
     case "mission.image_delete": return `删除比赛地图 ${target} 的缩略图`;
     case "admin.alert_players": return (d.players || []).length ? `设置提醒的管理员：${d.players.join("、")}` : "清空提醒的管理员";
     case "admin.backup": return "手动备份数据库";
+    case "ladder.season_create": return `新建天梯赛期「${d.name || ""}」`;
+    case "ladder.season_update": return `修改天梯赛期「${d.name || target}」`;
+    case "ladder.season_delete": return `删除天梯赛期 ${target}`;
     default: return String(entry?.action || "");
   }
 }

@@ -10,6 +10,7 @@ export const LADDER_WEIGHTS = Object.freeze({
   major: 1.5, // 大型赛事
   qualifier: 1, // 预选赛：和周赛一样
   weekly: 1, // 周赛
+  ladder: 1, // Discord 天梯赛（/queue 对局，BO5）
 });
 export const TIER_WEIGHTS = Object.freeze({ S: 2, A: 1.5, B: 1.25, C: 1, D: 0.75 });
 // Events without a kind / tier (unset).

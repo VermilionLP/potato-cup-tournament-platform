@@ -2,10 +2,10 @@
 // Stored per event as tournaments.round_best_of, { [roundKey]: n }. Keys
 // are the bracket and the stored round ("main:1" is the single-elimination
 // final, "main:0" the third-place match, "wb:2", "lb:3", "gf:1", "sw:1",
-// group brackets "gse:2" / "gwb:1" / "glb:1"). Group brackets share one
-// setting per round across the groups.
+// group brackets "gse:2" / "gwb:1" / "glb:1", the Discord ladder's "ld:1").
+// Group brackets share one setting per round across the groups.
 
-export const BRACKET_CODES = ['main', 'wb', 'lb', 'gf', 'sw', 'gse', 'gwb', 'glb'];
+export const BRACKET_CODES = ['main', 'wb', 'lb', 'gf', 'sw', 'gse', 'gwb', 'glb', 'ld'];
 // The choices offered; any odd count from 1 to 9 is accepted.
 export const BEST_OF_CHOICES = [1, 3, 5, 7];
 export const MAX_BEST_OF = 9;

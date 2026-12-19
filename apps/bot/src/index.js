@@ -22,6 +22,7 @@ import { sendToChannel } from './discord/rest.js';
 import { duelPayload } from './discord/duel.js';
 import { createChannelLog } from './discord/log.js';
 import { createThreads, matchOf } from './discord/threads.js';
+import { challengeCard, expireCardLater, ladderDayEmbed } from './discord/ladder.js';
 
 // Koishi's ESM build fails to load on Node 22 (@koishijs/loader), and the
 // adapters require() the CommonJS build: load everything through require so
@@ -125,7 +126,7 @@ if (config.botToken) {
   }
   if (config.discord?.noticeChannel) {
     const getBot = discordBot;
-    const { noticeChannel: channel, logChannel, resultChannel } = config.discord;
+    const { noticeChannel: channel, logChannel, resultChannel, ladderChannel } = config.discord;
     const render = pictures?.cards.render || null;
     const threads = config.discord.matchThreads ? createThreads({ site, channel, publicUrl, render, logger: discordLog }) : null;
     // Where a notice goes: admin alerts to the log channel, results and final
@@ -133,6 +134,7 @@ if (config.botToken) {
     const channelOf = (kind) => {
       if (kind === 'admin' && logChannel) return logChannel;
       if ((kind === 'result' || kind === 'final') && resultChannel) return resultChannel;
+      if (kind === 'ladder_day' && ladderChannel) return ladderChannel;
       return channel;
     };
     startNoticeLoop({
@@ -151,7 +153,18 @@ if (config.botToken) {
             discordLog.warn(`[threads] notice #${ids} (${notice.kind}): ${err?.message || err}; posting in the channel`);
           }
         }
-        const base = noticePayload(notice, publicUrl);
+        // A ranked challenge posted in the QQ group: the same card as /queue, Accept works here too.
+        if (notice.kind === 'ladder_challenge' && notice.items?.[0]) {
+          const c = notice.items[0];
+          const to = ladderChannel || channel;
+          const sent = await sendToChannel(bot, to, challengeCard(c, publicUrl));
+          expireCardLater({ site, bot, channelId: sent?.channel_id || to, messageId: sent?.id, challenge: c, publicUrl, logger: discordLog });
+          discordLog.info(`Notice #${ids} (QQ challenge #${c.id}) posted in <#${to}>`);
+          return sent;
+        }
+        const base = notice.kind === 'ladder_day' && notice.items?.[0]
+          ? { embeds: [ladderDayEmbed(notice.items[0], publicUrl)] }
+          : noticePayload(notice, publicUrl);
         // Results as duel cards (discord/duel.js) when they can be drawn, else the ordinary card.
         const duel = notice.kind === 'result' ? await duelPayload(notice, base, { site, render, bot, publicUrl }) : null;
         const to = channelOf(notice.kind);

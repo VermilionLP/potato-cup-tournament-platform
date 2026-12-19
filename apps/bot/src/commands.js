@@ -8,6 +8,7 @@ import {
   formatPoints, formatRecap, formatRegistered, formatReported, formatSchedule, formatStats, formatTop, formatUnknown, parseScore, pickEvent,
   resolveLookup,
 } from './format.js';
+import { formatAccepted, formatPosted, formatSeason, pickChallenge } from './ladder-qq.js';
 
 /** At most `limit` tries per key in `windowMs` (binding codes are only 6 digits). */
 export function attemptLimiter(limit = 5, windowMs = 10 * 60_000, now = () => Date.now()) {
@@ -27,7 +28,7 @@ export function attemptLimiter(limit = 5, windowMs = 10 * 60_000, now = () => Da
 
 // "绑定123456", "报名1": a number typed straight after the command (no
 // space) is common on phones; Koishi only matches "绑定 123456".
-const GLUED = /^\/?(绑定|bind|报名|取消报名|签到|报分|report)(\d{1,6}|\d{1,2}\s*[:：\-－比]\s*\d{1,2})$/i;
+const GLUED = /^\/?(绑定|bind|报名|取消报名|签到|报分|report|接受)(\d{1,6}|\d{1,2}\s*[:：\-－比]\s*\d{1,2})$/i;
 
 /**
  * The command with the space put back (and no "/"), or null when the text
@@ -297,6 +298,55 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
       return withNote([first.note, second.note].filter(Boolean).join('\n'), await picture((cards) => cards.headToHead(h), () => formatHeadToHead(h)));
     } catch (err) {
       logger.warn?.(`[commands] vs failed: ${err?.message || err}`);
+      return failed(err);
+    }
+  });
+
+  // ---- The ranked ladder (one pool with Discord's /queue: src/ladder-qq.js) ----
+
+  const post = (kind) => async ({ session }) => {
+    try {
+      return formatPosted(await site.ladderPost(userKey(session), kind, 'zh'));
+    } catch (err) {
+      logger.warn?.(`[commands] ladder ${kind} failed: ${err?.message || err}`);
+      return failed(err);
+    }
+  };
+  qq.command('排位', '发起天梯排位挑战（BO5，今日载具）').action(post('ranked'));
+  qq.command('练习', '开一个不计分的练习房').action(post('practice'));
+
+  qq.command('接受 [id:string]', '接受天梯挑战').action(async ({ session }, arg) => {
+    try {
+      let id = String(arg || '').replace(/^#/, '').trim();
+      if (id && !/^\d{1,9}$/.test(id)) return '请发送「接受 12」，12 是挑战编号。';
+      if (!id) {
+        const [season, me] = await Promise.all([site.ladderSeason(), site.whois(userKey(session))]);
+        if (!me) return NOT_BOUND;
+        const pick = pickChallenge(season, me);
+        if (pick.message) return pick.message;
+        id = String(pick.id);
+      }
+      return formatAccepted(await site.ladderAccept(userKey(session), id, 'zh'));
+    } catch (err) {
+      logger.warn?.(`[commands] ladder accept failed: ${err?.message || err}`);
+      return failed(err);
+    }
+  });
+
+  qq.command('取消排位', '撤回自己发起的天梯挑战').action(async ({ session }) => {
+    try {
+      const c = await site.ladderCancelMine(userKey(session), 'zh');
+      return `已撤回${c.kind === 'practice' ? '练习房' : '排位挑战'} #${c.id}。`;
+    } catch (err) {
+      return failed(err);
+    }
+  });
+
+  qq.command('天梯赛', '本期天梯赛：今日载具、接下来几天、等待应战的挑战').action(async () => {
+    try {
+      return formatSeason(await site.ladderSeason());
+    } catch (err) {
+      logger.warn?.(`[commands] ladder season failed: ${err?.message || err}`);
       return failed(err);
     }
   });

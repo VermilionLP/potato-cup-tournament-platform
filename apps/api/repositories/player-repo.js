@@ -53,6 +53,9 @@ export async function mergePlayerInto(client, oldId, targetId) {
   await client.query('UPDATE axsuck.matches SET player1_id = $2 WHERE player1_id = $1', [oldId, targetId]);
   await client.query('UPDATE axsuck.matches SET player2_id = $2 WHERE player2_id = $1', [oldId, targetId]);
   await client.query('UPDATE axsuck.matches SET winner_id = $2 WHERE winner_id = $1', [oldId, targetId]);
+  // Discord ladder challenges (lib/ladder-queue.js).
+  await client.query('UPDATE axsuck.ladder_challenges SET challenger_id = $2 WHERE challenger_id = $1', [oldId, targetId]);
+  await client.query('UPDATE axsuck.ladder_challenges SET opponent_id = $2 WHERE opponent_id = $1', [oldId, targetId]);
 
   // 6. Profile: every field the target is missing (flag, team, Liquipedia
   // link, QQ / Discord contact, Statshark id with its spaded vehicles, War

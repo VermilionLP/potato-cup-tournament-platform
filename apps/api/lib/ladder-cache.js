@@ -121,6 +121,11 @@ export const CACHE_NEUTRAL_ROUTES = new Set([
   'POST /tournaments/:id/matches/:matchId/lobby',
   'PUT /tournaments/:id/lobby-preset',
   'POST /tournaments/:id/lobbies/:lobbyId/:action',
+  // Discord ladder challenges (routes/ladder-season.js): a new match is unplayed.
+  'POST /bot/ladder/challenges',
+  'POST /bot/ladder/challenges/:id/accept',
+  'POST /bot/ladder/challenges/:id/cancel',
+  'POST /bot/ladder/cancel',
   // 「管理小组」 hand-placed groups: groups and unplayed matches only.
   'PUT /tournaments/:id/groups',
   'POST /players/:id/touch',

@@ -67,6 +67,7 @@ export function readConfig(env) {
     const channel = (env.DISCORD_NOTICE_CHANNEL || '').trim();
     const logChannel = (env.DISCORD_LOG_CHANNEL || '').trim();
     const resultChannel = (env.DISCORD_RESULT_CHANNEL || '').trim();
+    const ladderChannel = (env.DISCORD_LADDER_CHANNEL || '').trim();
     if (!env.DISCORD_TOKEN?.trim()) {
       problems.push('DISCORD_TOKEN is required (Developer Portal -> your application -> Bot -> Reset Token).');
     } else if (channel && !SNOWFLAKE.test(channel)) {
@@ -75,6 +76,8 @@ export function readConfig(env) {
       problems.push('DISCORD_LOG_CHANNEL must be a channel ID (a long number: right-click the channel -> Copy Channel ID).');
     } else if (resultChannel && !SNOWFLAKE.test(resultChannel)) {
       problems.push('DISCORD_RESULT_CHANNEL must be a channel ID (a long number: right-click the channel -> Copy Channel ID).');
+    } else if (ladderChannel && !SNOWFLAKE.test(ladderChannel)) {
+      problems.push('DISCORD_LADDER_CHANNEL must be a channel ID (a long number: right-click the channel -> Copy Channel ID).');
     } else {
       discord = {
         token: env.DISCORD_TOKEN.trim(),
@@ -84,6 +87,8 @@ export function readConfig(env) {
         logChannel: logChannel || null,
         // Empty: results and final standings go to the notice channel.
         resultChannel: resultChannel || null,
+        // Empty: the ranked ladder's vehicle of the day goes to the notice channel.
+        ladderChannel: ladderChannel || null,
         // A thread per match under the notice channel (discord/threads.js) unless DISCORD_MATCH_THREADS=false.
         matchThreads: env.DISCORD_MATCH_THREADS !== 'false',
         intents: Number(env.DISCORD_INTENTS) || DISCORD_INTENTS,

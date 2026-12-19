@@ -59,7 +59,8 @@ test("all Chinese UI text has English", { skip: !parse && "svelte/compiler not i
     ...sourceFiles(join(root, "web/src"), [".svelte", ".js"]).filter((f) => !f.includes("/i18n/") && !f.includes("/components/ui/") && !f.endsWith("discord-share.js")),
     ...sourceFiles(join(root, "api/routes"), [".js"]),
     // bot-notices.js holds the QQ group notices and bot replies: posted in a Chinese QQ group, never shown on the site.
-    ...sourceFiles(join(root, "api/lib"), [".js"]).filter((f) => !/liquipedia\/(countries|de-templates)/.test(f) && !f.endsWith("bot-notices.js")),
+    // ladder-queue.js answers the QQ bot in Chinese (lang 'zh') and Discord in English: neither is shown on the site.
+    ...sourceFiles(join(root, "api/lib"), [".js"]).filter((f) => !/liquipedia\/(countries|de-templates)/.test(f) && !f.endsWith("bot-notices.js") && !f.endsWith("ladder-queue.js")),
   ];
   const missing = [...uiStrings(parse, files)]
     .filter(([text]) => /[一-鿿]/.test(translate(text)) && !ALLOWED.has(text))

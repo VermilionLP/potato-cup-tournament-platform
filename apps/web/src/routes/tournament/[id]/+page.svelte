@@ -12,7 +12,7 @@
   import { API } from "#lib/api.js";
   import { toast } from "svelte-sonner";
   import { page } from "$app/state";
-  import { pushState } from "$app/navigation";
+  import { goto, pushState } from "$app/navigation";
   import { userState } from "#lib/player/user.svelte.js";
   import { EventData } from "#lib/event/event-data.svelte.js";
   import { buildMatchOrder } from "#lib/bracket/bracket.js";
@@ -81,6 +81,10 @@
   let isAdmin = $derived(!!userState.adminToken);
   const data = new EventData(() => tid, () => isAdmin);
   let tournament = $derived(data.tournament);
+  // A Discord ranked ladder period's event (event_kind 'ladder') is shown on the ladder page.
+  $effect(() => {
+    if (tournament?.event_kind === "ladder") goto(`/ladder?mode=${tournament.game_mode || ""}&pool=${tournament.vehicle_pool || ""}`, { replaceState: true });
+  });
   const load = () => data.load();
 
   // Two-stage events: a group stage (Swiss, or single-/double-elimination
