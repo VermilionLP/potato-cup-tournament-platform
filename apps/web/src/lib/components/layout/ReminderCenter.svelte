@@ -239,23 +239,25 @@
     <div class={section}>
       <div class="mb-1 flex items-center gap-2">
         <MessageCircleIcon class="size-4 text-brand-ink" />
-        <p class="flex-1 text-sm font-bold">QQ 群提醒</p>
+        <p class="flex-1 text-sm font-bold">QQ / Discord 机器人</p>
         {#if mine && qqBound}<span class="inline-flex items-center gap-0.5 text-small font-bold text-brand-ink"><CheckIcon class="size-3.5" />已绑定</span>{/if}
       </div>
       <p class="text-small text-muted-foreground">群里的比赛就绪、确认比分、轮到禁用和开赛提醒会 @ 你个人资料里填写的 QQ 号。</p>
+      <p class="mt-1 text-small text-muted-foreground">Discord 频道里的同样提醒（还有游戏里开好房间的通知）会 @ 你绑定的 Discord 账号。</p>
       {#if mine}
         <p class="mt-1 text-small text-muted-foreground">绑定后，在群里 @土豆杯机器人（或私聊它）发送「赛程」「报分」「确认」「战绩」等指令，不用打开网站就能查比赛、报比分。</p>
         {#if qqCode}
           <div class="mt-2 rounded-md bg-muted/60 p-2">
             <p class="text-small text-muted-foreground">10 分钟内在 QQ 群里 @土豆杯机器人 发送（私聊机器人也要绑定的话，再私聊发一次同样的内容）：</p>
             <p bind:this={codeEl} class="num mt-0.5 select-all text-lg font-black tracking-wide">绑定 {qqCode.code}</p>
+            <p class="mt-1 text-small text-muted-foreground">Discord：在服务器里 @机器人 或私聊它发送同样的内容，也可以用斜杠指令 /绑定。</p>
           </div>
         {/if}
         <div class="mt-2 flex flex-wrap gap-1.5">
           {#if qqCode}
             <button type="button" class={main} onclick={copyCommand}><CopyIcon class="size-3.5" />复制</button>
           {:else}
-            <button type="button" class={main} disabled={busy} onclick={makeCode}>{qqBound ? "再绑定一个 QQ" : "获取绑定码"}</button>
+            <button type="button" class={main} disabled={busy} onclick={makeCode}>{qqBound ? "再绑定一个账号" : "获取绑定码"}</button>
           {/if}
           {#if qqBound}<button type="button" class={small} disabled={busy} onclick={unbind}>解除绑定</button>{/if}
         </div>

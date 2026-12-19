@@ -1,5 +1,14 @@
 /** QQ gateway intent: GROUP_AT_MESSAGE_CREATE + C2C_MESSAGE_CREATE. */
 export const QQ_USER_MESSAGE = 1 << 25;
+/**
+ * Discord gateway intents: GUILDS (1 << 0), GUILD_MESSAGES (1 << 9) and
+ * DIRECT_MESSAGES (1 << 12). No privileged intent (MESSAGE_CONTENT,
+ * GUILD_MEMBERS): Discord still gives the text of messages that @ the bot
+ * and of private messages, and slash commands need none, so nothing has to
+ * be switched on in the Developer Portal.
+ */
+export const DISCORD_INTENTS = (1 << 0) | (1 << 9) | (1 << 12);
+const SNOWFLAKE = /^\d{17,20}$/;
 
 // Reads the bot settings from environment variables (apps/bot/.env). Pure,
 // so it can be tested without starting Koishi.
@@ -51,7 +60,28 @@ export function readConfig(env) {
     }
   }
 
-  if (!qq && !onebot && problems.length === 0) {
+  // Discord bot: runs on a server that can reach Discord (not the mainland
+  // site server) and calls the site over HTTPS (SITE_API_URL).
+  let discord = null;
+  if (env.DISCORD_TOKEN || env.DISCORD_NOTICE_CHANNEL) {
+    const channel = (env.DISCORD_NOTICE_CHANNEL || '').trim();
+    if (!env.DISCORD_TOKEN?.trim()) {
+      problems.push('DISCORD_TOKEN is required (Developer Portal -> your application -> Bot -> Reset Token).');
+    } else if (channel && !SNOWFLAKE.test(channel)) {
+      problems.push('DISCORD_NOTICE_CHANNEL must be a channel ID (a long number: right-click the channel -> Copy Channel ID).');
+    } else {
+      discord = {
+        token: env.DISCORD_TOKEN.trim(),
+        // Empty: the bot answers commands but posts no notices.
+        noticeChannel: channel || null,
+        intents: Number(env.DISCORD_INTENTS) || DISCORD_INTENTS,
+        // Slash commands (/赛程 ...) are registered unless DISCORD_SLASH=false.
+        slash: env.DISCORD_SLASH !== 'false',
+      };
+    }
+  }
+
+  if (!qq && !onebot && !discord && problems.length === 0) {
     problems.push('No bot is configured: fill in apps/bot/.env (see .env.example).');
   }
 
@@ -64,5 +94,5 @@ export function readConfig(env) {
   const siteHost = String(env.SITE_PUBLIC_URL || 'https://potatocup-warthunder.com')
     .trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
 
-  return { qq, onebot, botToken, siteUrl: (env.SITE_API_URL || 'http://127.0.0.1:3100').replace(/\/+$/, ''), siteHost, problems };
+  return { qq, onebot, discord, botToken, siteUrl: (env.SITE_API_URL || 'http://127.0.0.1:3100').replace(/\/+$/, ''), siteHost, problems };
 }

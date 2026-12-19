@@ -1,7 +1,9 @@
-// Potato Cup QQ bots: one Koishi process that runs the official QQ bot
-// (front desk, answers when @ed) and the community NapCat bot (announcer).
-// Each adapter starts only when its credentials are in apps/bot/.env, so
-// either bot can be brought up on its own. Both talk to the website only
+// Potato Cup bots: one Koishi process that runs the official QQ bot
+// (front desk, answers when @ed), the community NapCat bot (announcer) and
+// the Discord bot (both: commands and notices). Each adapter starts only
+// when its credentials are in apps/bot/.env, so any bot can be brought up
+// on its own; the Discord bot runs on its own server outside the mainland
+// (DISCORD_* only, SITE_API_URL = the site's https address). Both talk to the website only
 // through its API; this process stores nothing.
 
 import { createRequire } from 'node:module';
@@ -23,6 +25,10 @@ const { Context, h, Universal } = require('koishi');
 const HttpService = require('@koishijs/plugin-http').default;
 const QQAdapter = require('@koishijs/plugin-adapter-qq').default ?? require('@koishijs/plugin-adapter-qq');
 const OneBotAdapter = require('koishi-plugin-adapter-onebot').default ?? require('koishi-plugin-adapter-onebot');
+const DiscordAdapter = require('@koishijs/plugin-adapter-discord').default ?? require('@koishijs/plugin-adapter-discord');
+
+// A failed background call (e.g. registering slash commands) is logged, not fatal.
+process.on('unhandledRejection', (err) => console.error(`[bot] unhandled: ${err?.stack || err}`));
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: join(__dirname, '..', '.env'), quiet: true });
@@ -59,6 +65,14 @@ if (config.onebot) {
   });
 }
 
+if (config.discord) {
+  app.plugin(DiscordAdapter, {
+    token: config.discord.token,
+    intents: config.discord.intents,
+    slash: config.discord.slash,
+  });
+}
+
 // Runs before every command: the community bot only works in the groups
 // listed in ONEBOT_GROUPS and never answers private messages.
 app.middleware((session, next) => (allowSession(session, config) ? next() : undefined), true);
@@ -68,7 +82,7 @@ app.command('状态', '检查机器人和网站是否连通')
   .alias('status')
   .action(async ({ session }) => {
     const site = await pingSite(config.siteUrl);
-    const who = session.platform === 'qq' ? '官方机器人' : '社区机器人';
+    const who = { qq: '官方机器人', discord: 'Discord 机器人' }[session.platform] || '社区机器人';
     return `${who}在线。网站 API：${site.ok ? '正常' : `无法连接（${site.error}）`}`;
   });
 
@@ -82,15 +96,26 @@ if (config.botToken) {
   } catch (err) {
     console.warn(`[bot] picture cards are off: ${err?.message || err}`);
   }
-  if (config.qq) registerCommands(app, site, console, pictures);
+  if (config.qq || config.discord) registerCommands(app, site, console, pictures);
   if (config.onebot) {
     // The online OneBot bot, or null while NapCat is down or logging in.
     const getBot = () => app.bots.find((b) => b.platform === 'onebot' && b.status === Universal.Status.ONLINE) || null;
     startNoticeLoop({ site, getBot, groupId: config.onebot.noticeGroup, h, cards: pictures?.cards || null });
+  }
+  if (config.discord?.noticeChannel) {
+    const getBot = () => app.bots.find((b) => b.platform === 'discord' && b.status === Universal.Status.ONLINE) || null;
+    startNoticeLoop({
+      site, getBot, groupId: config.discord.noticeChannel, h, cards: pictures?.cards || null,
+      platform: 'discord', pauseFor: () => 1000,
+    });
   }
 } else {
   console.warn('[bot] BOT_TOKEN is not set: group notices and the official bot\'s commands are off (only 状态 works).');
 }
 
 await app.start();
-console.log(`[bot] started: ${[config.qq && 'official QQ bot', config.onebot && `community bot (notices to ${config.onebot.noticeGroup})`].filter(Boolean).join(', ')}`);
+console.log(`[bot] started: ${[
+  config.qq && 'official QQ bot',
+  config.onebot && `community bot (notices to ${config.onebot.noticeGroup})`,
+  config.discord && `Discord bot (${config.discord.noticeChannel ? `notices to channel ${config.discord.noticeChannel}` : 'no notice channel'})`,
+].filter(Boolean).join(', ')}`);

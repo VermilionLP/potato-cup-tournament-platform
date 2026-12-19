@@ -8,8 +8,10 @@ export function BotRepo(db) {
   return {
     // ---- Notices
 
-    async markSent(ids) {
-      await db.query('UPDATE axsuck.bot_notices SET sent_at = NOW() WHERE id = ANY($1::bigint[]) AND sent_at IS NULL', [ids]);
+    /** `column`: sent_at (QQ) or discord_sent_at (lib/bot-notices.js NOTICE_PLATFORMS). */
+    async markSent(ids, column = 'sent_at') {
+      if (!['sent_at', 'discord_sent_at'].includes(column)) throw new Error(`bad column ${column}`);
+      await db.query(`UPDATE axsuck.bot_notices SET ${column} = NOW() WHERE id = ANY($1::bigint[]) AND ${column} IS NULL`, [ids]);
     },
 
     // ---- Bindings

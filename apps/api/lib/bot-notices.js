@@ -18,6 +18,11 @@
 // and ready / result notices of one event are merged into one message
 // (noticeBatches). When an event is marked finished, its final placings
 // (lib/event-final-notice.js).
+//
+// Two bots read the same queue, each marking what it posted: the QQ
+// community bot (sent_at, @ the QQ numbers in `mentions`) and the Discord
+// bot (?platform=discord: discord_sent_at, @ the Discord accounts bound to
+// the players in `mention_players`, migration 068).
 
 import { isBotConfigured } from './bot-auth.js';
 import { parseContact } from './contact.js';
@@ -77,6 +82,8 @@ export const noticeText = {
   // Matches waiting for an admin (lib/admin-alerts.js).
   adminDispute: (event, a, b, reporter, first, disputer) => `${tag(event)}需要管理员处理：${a} vs ${b} 的结果有异议（${reporter} 报 ${first}，${disputer ? `${disputer} 不同意` : '对手不同意'}）\n请管理员到网站的比赛日控制台裁决。`,
   adminWalkover: (event, a, b, by) => `${tag(event)}需要管理员确认：${by} 在 ${a} vs ${b} 申报对手弃权\n请管理员到网站的比赛日控制台处理。`,
+  // The console opened an in-game lobby for a match (routes/wtapi.js).
+  lobby: (event, a, b, room, vehicle) => `${tag(event)}游戏里的房间已开好：${a} vs ${b}\n房间名「${room}」，邀请已发到双方的游戏里，请上线接受邀请进房${vehicle ? `（本场载具 ${vehicle}，进房后自动发放）` : ''}。没收到邀请请联系裁判。`,
   soon: (event, time, checkin) => `${tag(event)}将在 ${time} 开始${checkin ? '，开赛前 30 分钟开放签到，请记得到网站签到' : ''}。`,
 };
 
@@ -100,10 +107,11 @@ export async function queueBotNotice(db, { kind, tournamentId = null, text, ment
   if (!botNoticesEnabled()) return null;
   try {
     const qq = (await qqNumbersOf(db, mention)).slice(0, MAX_MENTIONS);
+    const players = [...new Set(mention.filter(Boolean))].slice(0, MAX_MENTIONS);
     const { rows } = await db.query(
-      `INSERT INTO axsuck.bot_notices (kind, tournament_id, text, mentions, match_id, data)
-       VALUES ($1, $2, $3, $4::text[], $5, $6) RETURNING id`,
-      [kind, tournamentId, text, qq, matchId, data ? JSON.stringify(data) : null],
+      `INSERT INTO axsuck.bot_notices (kind, tournament_id, text, mentions, match_id, data, mention_players)
+       VALUES ($1, $2, $3, $4::text[], $5, $6, $7::text[]) RETURNING id`,
+      [kind, tournamentId, text, qq, matchId, data ? JSON.stringify(data) : null, players],
     );
     return rows[0]?.id ?? null;
   } catch (err) {
@@ -143,7 +151,7 @@ export const RESULT_MESSAGES = {
 };
 
 // Which notices go first: someone is waiting on these.
-export const NOTICE_PRIORITY = { admin: 0, confirm: 1, ban: 1, ready: 2, soon: 2, result: 3, final: 3, open: 4, top: 4 };
+export const NOTICE_PRIORITY = { admin: 0, confirm: 1, ban: 1, lobby: 1, ready: 2, soon: 2, result: 3, final: 3, open: 4, top: 4 };
 // Ready / result notices of one event merged into one message, at most this many.
 export const MERGE_MAX = 8;
 
@@ -188,17 +196,41 @@ export function noticeBatches(rows) {
  * that was handled, a ban turn when the match is past it or a later turn
  * was announced.
  */
-export async function pendingNotices(db, limit = 20) {
+// The platforms that read the queue, and the column each marks.
+export const NOTICE_PLATFORMS = { qq: 'sent_at', discord: 'discord_sent_at' };
+export const DISCORD_OPENID_PREFIX = 'discord-';
+
+/** Discord user ids bound to these players (player id -> [user id]). */
+export async function discordIdsOf(db, playerIds) {
+  const ids = [...new Set(playerIds.filter(Boolean))];
+  const out = new Map();
+  if (!ids.length) return out;
+  const { rows } = await db.query(
+    `SELECT player_id, openid FROM axsuck.qq_bindings
+     WHERE player_id = ANY($1::text[]) AND openid LIKE '${DISCORD_OPENID_PREFIX}%' ORDER BY bound_at`,
+    [ids],
+  );
+  for (const r of rows) {
+    const list = out.get(r.player_id) || [];
+    list.push(r.openid.slice(DISCORD_OPENID_PREFIX.length));
+    out.set(r.player_id, list);
+  }
+  return out;
+}
+
+export async function pendingNotices(db, limit = 20, platform = 'qq') {
+  const sent = NOTICE_PLATFORMS[platform] || NOTICE_PLATFORMS.qq;
   await db.query(`
     DELETE FROM axsuck.bot_notices
-    WHERE (sent_at IS NOT NULL AND sent_at < NOW() - INTERVAL '7 days')
-       OR (sent_at IS NULL AND created_at < NOW() - INTERVAL '1 day')
+    WHERE created_at < NOW() - INTERVAL '7 days'
+       OR (sent_at IS NULL AND discord_sent_at IS NULL AND created_at < NOW() - INTERVAL '1 day')
   `);
+  // Overtaken by events: dropped for both bots (one that already posted it loses nothing).
   await db.query(`
     DELETE FROM axsuck.bot_notices n
     USING axsuck.matches m
-    WHERE n.sent_at IS NULL AND n.match_id = m.id AND (
-      (n.kind = 'ready' AND m.status <> 'pending')
+    WHERE (n.sent_at IS NULL OR n.discord_sent_at IS NULL) AND n.match_id = m.id AND (
+      (n.kind IN ('ready', 'lobby') AND m.status <> 'pending')
       OR (n.kind = 'confirm' AND (m.status <> 'pending' OR m.pending_report IS NULL))
       OR (n.kind = 'ban' AND (
         m.status <> 'pending'
@@ -208,11 +240,17 @@ export async function pendingNotices(db, limit = 20) {
     )
   `);
   const { rows } = await db.query(`
-    SELECT id, kind, tournament_id, text, mentions, data, created_at
+    SELECT id, kind, tournament_id, text, mentions, mention_players, data, created_at
     FROM axsuck.bot_notices
-    WHERE sent_at IS NULL AND created_at > NOW() - ($1::int * INTERVAL '1 millisecond')
+    WHERE ${sent} IS NULL AND created_at > NOW() - ($1::int * INTERVAL '1 millisecond')
     ORDER BY CASE kind ${Object.entries(NOTICE_PRIORITY).map(([k, v]) => `WHEN '${k}' THEN ${v}`).join(' ')} ELSE 3 END, id
     LIMIT $2
   `, [NOTICE_TTL_MS, limit * MERGE_MAX]);
-  return noticeBatches(rows.map((r) => ({ ...r, id: Number(r.id) }))).slice(0, limit);
+  let list = rows.map((r) => ({ ...r, id: Number(r.id) }));
+  if (platform === 'discord') {
+    // @ the Discord accounts bound to the players (none for players who bound none).
+    const bound = await discordIdsOf(db, list.flatMap((r) => r.mention_players || []));
+    list = list.map((r) => ({ ...r, mentions: [...new Set((r.mention_players || []).flatMap((id) => bound.get(id) || []))] }));
+  }
+  return noticeBatches(list.map(({ mention_players: _, ...r }) => r)).slice(0, limit);
 }

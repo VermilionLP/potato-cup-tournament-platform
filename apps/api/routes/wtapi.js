@@ -18,7 +18,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { getRequesterId, requireAdmin, requireSelfOrAdmin } from '../lib/admin.js';
 import { cleanNick, createWtApi, exactAccount, WtApiError } from '../lib/wtapi/http.js';
 import { createLobbyBot } from '../lib/wtapi/lobby-bot.js';
-import { createRequest, isOpen, lobbyProblem, missionOf, rosterOf, uidOf } from '../lib/wtapi/lobby-rules.js';
+import { createRequest, isOpen, lobbyName, lobbyProblem, missionOf, rosterOf, uidOf } from '../lib/wtapi/lobby-rules.js';
+import { noticeText, queueBotNotice } from '../lib/bot-notices.js';
 import { drawnVehicle, slotbarFor } from '../lib/wtapi/match-vehicle.js';
 import { WtApiRepo } from '../repositories/wtapi-repo.js';
 import { MatchRepo } from '../repositories/match-repo.js';
@@ -193,6 +194,14 @@ export default async function wtapiRoutes(fastify, opts = {}) {
       roster: rosterOf(p1, p2, spectators), createdBy: me || null,
     });
     if (row.status === 'failed') throw Object.assign(fastify.httpErrors.badGateway(`开房失败：${row.error}`), { code: 'LOBBY_FAILED' });
+    // Tell both players in the QQ group / Discord channel (with an @).
+    await queueBotNotice(fastify.db, {
+      kind: 'lobby',
+      tournamentId: match.tournament_id,
+      matchId: match.id,
+      text: noticeText.lobby(event?.name, match.player1_id, match.player2_id, lobbyName(event), slotbar ? vehicle.name : null),
+      mention: [match.player1_id, match.player2_id],
+    }, fastify.log);
     return { data: row };
   });
 

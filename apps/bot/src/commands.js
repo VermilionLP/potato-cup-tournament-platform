@@ -1,6 +1,7 @@
-// The official bot's commands (only on the QQ platform: the community bot
-// never answers these). Who is asking comes from the openid QQ gives the
-// bot (session.userId), bound to a player with "绑定 <code>".
+// The official bot's commands (on the QQ platform and on Discord: the
+// community bot never answers these). Who is asking comes from the openid
+// QQ gives the bot (session.userId), or "discord-<user id>" on Discord
+// (userKey), bound to a player with "绑定 <code>".
 
 import {
   HELP, NOT_BOUND, findPlayer, formatAchievements, formatAnswered, formatCheckedIn, formatHeadToHead, formatLadder, formatOpenEvents,
@@ -40,6 +41,11 @@ export function unglue(text) {
   return m ? `${m[1]} ${m[2]}` : null;
 }
 
+/** The id the site binds: QQ's openid, or "discord-<user id>" (apps/api lib/bot-notices.js DISCORD_OPENID_PREFIX). */
+export function userKey(session) {
+  return session.platform === 'discord' ? `discord-${session.userId}` : session.userId;
+}
+
 const failed = (err) => (err?.status && err.status < 500 ? err.message : '网站暂时连不上，请稍后再试。');
 
 /**
@@ -47,7 +53,7 @@ const failed = (err) => (err?.status && err.status < 500 ? err.message : '网站
  * (src/cards.js); without it, or if drawing fails, the replies are text.
  */
 export function registerCommands(ctx, site, logger = console, pictures = null) {
-  const qq = ctx.platform('qq');
+  const qq = ctx.platform('qq', 'discord');
   // A card for the reply, or the text when there are no cards or drawing fails.
   async function picture(draw, fallback) {
     if (!pictures) return fallback();
@@ -75,16 +81,16 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
   // "名字" or nothing (= me): { id, note } or { message }.
   async function playerOf(session, name) {
     if (name?.trim()) return resolveName(name.trim());
-    const id = await site.whois(session.userId);
+    const id = await site.whois(userKey(session));
     return id ? { id } : { message: `${NOT_BOUND}\n也可以在指令后面加选手名查任意选手。` };
   }
   const withNote = (note, reply) => (note && typeof reply === 'string' ? `${note}\n${reply}` : reply);
 
   qq.command('绑定 <code:string>', '绑定选手').alias('bind').action(async ({ session }, code) => {
     if (!code) return '请发送「绑定 123456」，绑定码在网站右上角铃铛的「QQ 群提醒」里获取。';
-    if (!mayBind(session.userId)) return '尝试次数太多，请 10 分钟后再试。';
+    if (!mayBind(userKey(session))) return '尝试次数太多，请 10 分钟后再试。';
     try {
-      const { player_id: playerId } = await site.bind(String(code).trim(), session.userId);
+      const { player_id: playerId } = await site.bind(String(code).trim(), userKey(session));
       return `绑定成功：${playerId}。现在可以发送「赛程」或「战绩」查询。`;
     } catch (err) {
       logger.warn?.(`[commands] bind failed: ${err?.message || err}`);
@@ -94,7 +100,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('解绑', '解除绑定').alias('unbind').action(async ({ session }) => {
     try {
-      const { removed } = await site.unbind(session.userId);
+      const { removed } = await site.unbind(userKey(session));
       return removed ? '已解除绑定。' : '你还没有绑定选手。';
     } catch (err) {
       return failed(err);
@@ -103,7 +109,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('赛程', '我报名的比赛').alias('schedule').action(async ({ session }) => {
     try {
-      const playerId = await site.whois(session.userId);
+      const playerId = await site.whois(userKey(session));
       if (!playerId) return NOT_BOUND;
       const data = await site.schedule(playerId);
       return picture((cards) => cards.schedule(data), () => formatSchedule(data));
@@ -115,7 +121,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('战绩 [name:text]', '查询战绩').alias('stats').action(async ({ session }, name) => {
     try {
-      const who = name?.trim() || (await site.whois(session.userId));
+      const who = name?.trim() || (await site.whois(userKey(session)));
       if (!who) return `${NOT_BOUND}\n也可以发送「战绩 选手名」查询任意选手。`;
       const stats = await site.statistics();
       let player = findPlayer(stats.players, who);
@@ -139,13 +145,13 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('报名 [event:text]', '报名赛事').alias('register').action(async ({ session }, arg) => {
     try {
-      const data = await site.openEvents(session.userId);
+      const data = await site.openEvents(userKey(session));
       if (!arg?.trim()) return picture((cards) => cards.openEvents(data), () => formatOpenEvents(data));
       if (!data.player_id) return NOT_BOUND;
       const event = pickEvent(data.events, arg);
       if (!event) return `没有找到「${arg.trim()}」。发送「报名」查看正在报名的赛事和编号。`;
       if (event.registered) return `你已经报名了 ${event.name}。`;
-      await site.register(session.userId, event.id);
+      await site.register(userKey(session), event.id);
       return formatRegistered(event);
     } catch (err) {
       logger.warn?.(`[commands] register failed: ${err?.message || err}`);
@@ -155,7 +161,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('取消报名 [event:text]', '退出报名').alias('withdraw').action(async ({ session }, arg) => {
     try {
-      const data = await site.openEvents(session.userId);
+      const data = await site.openEvents(userKey(session));
       if (!data.player_id) return NOT_BOUND;
       const mine = (events) => {
         const registered = events.filter((e) => e.registered);
@@ -164,7 +170,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
       const event = pickEvent(data.events, arg, mine);
       if (!event) return arg?.trim() ? `没有找到「${arg.trim()}」。` : '请发送「取消报名 编号」，编号见「报名」列表。';
       if (!event.registered) return `你没有报名 ${event.name}。`;
-      await site.unregister(session.userId, event.id);
+      await site.unregister(userKey(session), event.id);
       return `已退出 ${event.name} 的报名。`;
     } catch (err) {
       return failed(err);
@@ -173,11 +179,11 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('签到 [event:text]', '签到').alias('checkin').action(async ({ session }, arg) => {
     try {
-      const data = await site.openEvents(session.userId);
+      const data = await site.openEvents(userKey(session));
       if (!data.player_id) return NOT_BOUND;
       const event = arg?.trim() ? pickEvent(data.events, arg) : null;
       if (arg?.trim() && !event) return `没有找到「${arg.trim()}」。`;
-      const { checked_in: ids } = await site.checkin(session.userId, event?.id);
+      const { checked_in: ids } = await site.checkin(userKey(session), event?.id);
       const names = ids.map((id) => data.events.find((e) => e.id === id)?.name || id);
       return formatCheckedIn(names);
     } catch (err) {
@@ -191,7 +197,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
     const score = parseScore(arg);
     if (!score) return '请发送「报分 2:1」，自己的比分在前（2:1 = 你赢 2 局、对手赢 1 局）。';
     try {
-      const r = await site.report(session.userId, score.mine, score.theirs, score.event || undefined);
+      const r = await site.report(userKey(session), score.mine, score.theirs, score.event || undefined);
       return formatReported(r);
     } catch (err) {
       logger.warn?.(`[commands] report failed: ${err?.message || err}`);
@@ -201,7 +207,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('确认', '确认对手报的比分').alias('confirm').action(async ({ session }) => {
     try {
-      return formatAnswered(await site.confirm(session.userId));
+      return formatAnswered(await site.confirm(userKey(session)));
     } catch (err) {
       return failed(err);
     }
@@ -209,7 +215,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('有异议', '对对手报的比分提出异议').alias('异议').alias('dispute').action(async ({ session }) => {
     try {
-      return formatAnswered(await site.dispute(session.userId));
+      return formatAnswered(await site.dispute(userKey(session)));
     } catch (err) {
       return failed(err);
     }
@@ -219,7 +225,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('天梯', '天梯排行和我的名次').alias('ladder').action(async ({ session }) => {
     try {
-      const [board, me] = await Promise.all([site.ladderBoard(), site.whois(session.userId)]);
+      const [board, me] = await Promise.all([site.ladderBoard(), site.whois(userKey(session))]);
       const players = board.players || [];
       const mine = me ? players.find((p) => p.id === me) || null : null;
       return picture((cards) => cards.ladder({ players, me: mine }), () => formatLadder(players, mine));
@@ -231,7 +237,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('积分', '本赛季积分榜').alias('points').action(async ({ session }) => {
     try {
-      const [data, me] = await Promise.all([site.points(), site.whois(session.userId)]);
+      const [data, me] = await Promise.all([site.points(), site.whois(userKey(session))]);
       return picture((cards) => cards.points({ data, meId: me }), () => formatPoints(data, me));
     } catch (err) {
       logger.warn?.(`[commands] points failed: ${err?.message || err}`);

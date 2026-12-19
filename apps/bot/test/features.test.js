@@ -302,3 +302,23 @@ test('an event\'s final placings go with a results picture; text only when drawi
   assert.ok(!sent[1].some((p) => String(p).startsWith('<img')));
   assert.deepEqual(site.marked, [9]);
 });
+
+test('the Discord loop reads and marks its own queue and does not read the member list', async () => {
+  const calls = [];
+  const site = {
+    notices: async (platform) => { calls.push(['notices', platform]); return [{ id: 7, text: 'x', mentions: ['123456789012345678'] }]; },
+    markSent: async (ids, platform) => { calls.push(['mark', platform, ids]); },
+  };
+  const sent = [];
+  const bot = { getGuildMemberList: async () => { throw new Error('needs a privileged intent'); }, sendMessage: async (channel, msg) => { sent.push([channel, msg.map(String).join('')]); } };
+  const posted = await deliverOnce({ site, getBot: () => bot, groupId: '999', h, pause: async () => {}, logger: { warn() {} }, platform: 'discord' });
+  assert.equal(posted, 1);
+  assert.deepEqual(sent, [['999', '<at id="123456789012345678"/> \nx']]);
+  assert.deepEqual(calls, [['notices', 'discord'], ['mark', 'discord', [7]]]);
+});
+
+test('Discord users are bound as "discord-<id>", QQ users by their openid', async () => {
+  const { userKey } = await import('../src/commands.js');
+  assert.equal(userKey({ platform: 'discord', userId: '123456789012345678' }), 'discord-123456789012345678');
+  assert.equal(userKey({ platform: 'qq', userId: 'ABCDEF0123' }), 'ABCDEF0123');
+});

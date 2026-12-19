@@ -1,6 +1,8 @@
 // Routes for the QQ bots (apps/bot), behind BOT_TOKEN (lib/bot-auth.js),
 // and the site side of binding a QQ account to a player.
 //
+// The Discord bot reads the same notices with ?platform=discord (and marks
+// them with platform: 'discord'); it passes "discord-<user id>" as the openid.
 // Community bot: GET /bot/notices (messages, each with the ids of the
 // notices it carries) -> post each in the group -> POST /bot/notices/sent
 // {ids} (lib/bot-notices.js queues, orders and merges them).
@@ -21,7 +23,7 @@
 
 import { randomInt } from 'crypto';
 import { requireBot } from '../lib/bot-auth.js';
-import { BIND_MESSAGES, REGISTER_MESSAGES, RESULT_MESSAGES, pendingNotices } from '../lib/bot-notices.js';
+import { BIND_MESSAGES, NOTICE_PLATFORMS, REGISTER_MESSAGES, RESULT_MESSAGES, pendingNotices } from '../lib/bot-notices.js';
 import { checkinState } from '../lib/checkin.js';
 import { registerPlayer, setCheckin, unregisterPlayer } from '../lib/registration.js';
 import { confirmReport, disputeReport, rejectGroupEditDuringPlayoffs, requireOpenMatch, submitReport } from '../lib/player-reports.js';
@@ -32,8 +34,8 @@ import { attentionItems } from '../lib/attention.js';
 import { BotRepo } from '../repositories/bot-repo.js';
 
 export const BIND_CODE_TTL_MINUTES = 10;
-// One code binds a group and a private chat (different openids).
-export const BIND_CODE_USES = 2;
+// One code binds a QQ group, a QQ private chat (different openids) and Discord.
+export const BIND_CODE_USES = 3;
 
 // What the bot's cards show as an event's tags (as the site's event list:
 // tier and kind, mode, vehicle pool, format).
@@ -69,16 +71,22 @@ export default async function botRoutes(fastify) {
     return id;
   };
 
+  const platformOf = (value) => {
+    const p = String(value || 'qq');
+    if (!NOTICE_PLATFORMS[p]) throw fastify.httpErrors.badRequest('platform is qq or discord');
+    return p;
+  };
+
   fastify.get('/bot/notices', async (req) => {
     requireBot(fastify, req);
-    return { data: await pendingNotices(fastify.db) };
+    return { data: await pendingNotices(fastify.db, 20, platformOf(req.query?.platform)) };
   });
 
   fastify.post('/bot/notices/sent', async (req) => {
     requireBot(fastify, req);
     const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number) : [];
     if (!ids.length || ids.length > 100 || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) throw fastify.httpErrors.badRequest('Bad notice ids');
-    await repo.markSent(ids);
+    await repo.markSent(ids, NOTICE_PLATFORMS[platformOf(req.body?.platform)]);
     return { data: { ids } };
   });
 
