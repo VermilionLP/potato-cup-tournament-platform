@@ -86,5 +86,10 @@ for (const [key, ids] of [...names].sort((a, b) => a[0].localeCompare(b[0]))) {
   out[key] = list.length === 1 ? list[0] : list;
 }
 const target = join(dirname(fileURLToPath(import.meta.url)), '../../apps/web/static/wt-units.json');
-writeFileSync(target, JSON.stringify({ source: 'War-Thunder-Datamine lang/units.csv', names: out, titles }));
+// Keep the premium list (tools/wt-units/premium.mjs adds it).
+let premium = [];
+try {
+  premium = JSON.parse(readFileSync(target, 'utf8')).premium || [];
+} catch {}
+writeFileSync(target, JSON.stringify({ source: 'War-Thunder-Datamine lang/units.csv', names: out, titles, premium }));
 console.log(`${Object.keys(out).length} names -> ${target}`);

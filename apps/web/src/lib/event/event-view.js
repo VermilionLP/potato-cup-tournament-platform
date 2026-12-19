@@ -6,6 +6,7 @@
 import { bracketRoundLabel, bracketRoundTotal, maxRound, roundLabel } from "../bracket/bracket.js";
 import { eliminationStandings } from "../bracket/standings.js";
 import { GROUP_STAGE_BRACKETS, groupLabel } from "./tournament.js";
+import { LOBBY_BOT_REPORTER } from "@potato-cup/shared/reporters.js";
 
 const decided = (m) => m.status === "completed" || m.status === "walkover";
 
@@ -57,6 +58,7 @@ export function playerNamer(t, bracketMatches = bracketMatchesOf(t)) {
       if (match && (!match.bracket || match.bracket === "main") && match.round === totalRounds) return "BYE (轮空)";
       return "TBD";
     }
+    if (pid === LOBBY_BOT_REPORTER) return "开房机器人";
     const p = t?.players?.find((x) => x.id === pid);
     return p?.display_name || pid;
   };

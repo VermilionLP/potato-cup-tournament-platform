@@ -4,8 +4,8 @@
 // events (who joined, ready, the battle started / ended) so the match-day
 // console shows it live. After each battle WTApi sends its replay as a
 // binary frame: the bot reads who won and the scoreboard from it
-// (replay-frame.js) into the lobby's `results`. Scores are still reported
-// on the site.
+// (replay-frame.js) into the lobby's `results`, and `onBattle` reports the
+// match score from it (auto-score.js).
 //
 // Settings (apps/api/.env):
 //   WTAPI_KEY      the key, with the ws_custom permission (secret: only in .env)
@@ -34,7 +34,7 @@ export function lobbyBotConfig(env = process.env) {
 /**
  * @param {{ db: any, repo?: any, log?: any, emit?: (tournamentId: string, matchId: number) => void, socket?: any, config?: any }} opts
  */
-export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit = () => {}, socket = null, config = lobbyBotConfig(), decode = decodeReplayFrame }) {
+export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit = () => {}, onBattle = null, socket = null, config = lobbyBotConfig(), decode = decodeReplayFrame }) {
   const ws = socket || (config.enabled ? new LobbySocket({ url: config.url, key: config.key, log }) : null);
 
   async function write(row, patch) {
@@ -65,7 +65,16 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
       log.info?.({ session: sessionId }, 'WTApi replay of a battle not in our lobbies');
       return null;
     }
-    return write(row, { results: withBattle(row.results, sessionId, { result: battleResult(frame.light) }) });
+    const result = battleResult(frame.light);
+    const next = await write(row, { results: withBattle(row.results, sessionId, { result }) });
+    if (onBattle) {
+      try {
+        await onBattle(next || row, result);
+      } catch (err) {
+        log.error?.({ err, lobby: row.lobby_id }, 'reporting a lobby battle score failed');
+      }
+    }
+    return next;
   }
 
   // After (re)connecting: missed events aren't resent, so read each open lobby again.

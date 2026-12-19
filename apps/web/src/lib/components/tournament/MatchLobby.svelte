@@ -10,7 +10,7 @@
   import { LOBBY_STATUS, battleLength, lobbyBattles, lobbyOpen, lobbySides, lobbySpectators } from "#lib/event/match-lobby.js";
   import { banPickView } from "#lib/event/my-match.js";
 
-  let { tid, match, lobby = null, mission = null, spectate = false, giveVehicle = true, connected = false, unbound = [], playerName, onchanged } = $props();
+  let { tid, match, lobby = null, mission = null, spectate = false, giveVehicle = true, premiumDrawn = false, online = {}, connected = false, unbound = [], playerName, onchanged } = $props();
 
   let busy = $state(false);
   let chat = $state("");
@@ -115,13 +115,21 @@
           上一个房间：{LOBBY_STATUS[lobby.status] || lobby.status}{lobby.error ? `（${lobby.error}）` : ""}
         </span>
       {/if}
-      {#if drawn && !giveVehicle}
+      {#if drawn && premiumDrawn}
+        <span class="text-amber-600 dark:text-amber-400">载具：<span class="font-semibold">{drawn}</span> 是高级载具，机器人发不了，选手用自己的阵容（要自己拥有）</span>
+      {:else if drawn && !giveVehicle}
         <span class="text-muted-foreground">BP 载具不发，选手用自己的阵容</span>
       {:else if drawn}
         <span class="text-muted-foreground">载具：<span class="font-semibold text-foreground">{drawn}</span>（BP 结果，双方同车、满改、王牌乘员）</span>
       {:else if bp.started}
         <span class="text-muted-foreground">BP 还没确认，现在开房就用地图自己的载具设置</span>
       {/if}
+      {#each [match.player1_id, match.player2_id].filter((id) => !missing.includes(id) && online[id] !== undefined && online[id] !== null) as id (id)}
+        <span class="inline-flex items-center gap-1 {online[id] ? 'text-win' : 'text-muted-foreground'}" title="WTApi：现在是否登录了游戏（每分钟更新）">
+          <span class="inline-block size-2 rounded-full {online[id] ? 'bg-win' : 'bg-muted-foreground/40'}"></span>
+          {playerName(id)} {online[id] ? "在线" : "不在线"}
+        </span>
+      {/each}
       {#if missing.length}
         <span class="text-muted-foreground">{missing.map((id) => playerName(id)).join("、")} 还没绑定游戏账号，开不了房</span>
       {:else}
@@ -163,7 +171,7 @@
       {#if lobby.vehicle?.name}
         <div class="text-muted-foreground">载具：<span class="font-semibold text-foreground">{lobby.vehicle.name}</span>（双方同车、满改、王牌乘员）</div>
       {/if}
-      {#if drawn && drawn !== lobby.vehicle?.name && lobby.status === "waiting"}
+      {#if drawn && !premiumDrawn && drawn !== lobby.vehicle?.name && lobby.status === "waiting"}
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-muted-foreground">BP 抽到的是 {drawn}</span>
           <Button size="sm" variant="outline" class="h-7 text-xs" disabled={busy} onclick={() => act("vehicle", `已换成 ${drawn}`)}>换成这辆</Button>

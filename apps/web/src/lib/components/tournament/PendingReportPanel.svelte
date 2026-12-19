@@ -5,12 +5,13 @@
   // report or the counter-report.
   import { Button } from "#lib/components/ui/button/index.js";
   import { formatReport } from "#lib/bracket/match-card.js";
+  import { reportIsFor } from "@potato-cup/shared/reporters.js";
 
   let { match, viewerId = "", isAdmin = false, playerName, busy = false, onconfirm, ondispute, onwithdraw } = $props();
 
   let r = $derived(match?.pending_report);
-  let opponentOfReporter = $derived(r ? (match.player1_id === r.by ? match.player2_id : match.player1_id) : null);
-  let isOpponent = $derived(Boolean(viewerId) && viewerId === opponentOfReporter);
+  // The opponent of the reporter, or either player for the lobby bot's score.
+  let isOpponent = $derived(Boolean(r) && reportIsFor(match, r.by, viewerId));
   let isReporter = $derived(Boolean(viewerId) && viewerId === r?.by);
 </script>
 

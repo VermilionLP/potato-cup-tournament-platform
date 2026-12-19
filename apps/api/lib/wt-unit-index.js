@@ -24,8 +24,24 @@ export function unitIndex(file = process.env.WT_UNITS_FILE || DEFAULT_FILE) {
   return index;
 }
 
-/** The template with `unit` (wiki unit id or null) on every vehicle. */
+const premiumSets = new WeakMap();
+/** Whether a unit id is a premium / pack / gift / event vehicle (the index's `premium`, tools/wt-units/premium.mjs). */
+export function isPremiumUnit(unit, idx = unitIndex()) {
+  if (!premiumSets.has(idx)) premiumSets.set(idx, new Set(idx.premium || []));
+  return Boolean(unit) && premiumSets.get(idx).has(unit);
+}
+
+/**
+ * The template with `unit` (wiki unit id or null) on every vehicle, and
+ * `premium` (a lobby can't hand it out; the spaded filter only leaves these out).
+ */
 export function withUnits(template, idx = unitIndex()) {
   if (!template) return template;
-  return { ...template, vehicles: (template.vehicles || []).map((v) => ({ ...v, unit: unitIdOf(v, idx) })) };
+  return {
+    ...template,
+    vehicles: (template.vehicles || []).map((v) => {
+      const unit = unitIdOf(v, idx);
+      return { ...v, unit, premium: isPremiumUnit(unit, idx) };
+    }),
+  };
 }

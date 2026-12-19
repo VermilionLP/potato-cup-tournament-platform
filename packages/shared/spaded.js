@@ -1,5 +1,8 @@
-// Spaded vehicles (Statshark) and Ban / Pick: a match keeps only the pool
-// vehicles both players have spaded, where a vehicle counts as spaded when
+// Spaded vehicles (Statshark) and Ban / Pick: a match leaves out the premium
+// pool vehicles (`premium: true`, filled in on the server from the game's
+// data, apps/api/lib/wt-unit-index.js) that not both players have spaded.
+// Researchable vehicles always stay: the in-game lobby bot gives them to
+// both players, owned or not. A vehicle counts as spaded when
 // the player spaded it or one of its copies (the pool's copy_of: the same
 // vehicle in another nation, a premium copy...). Used by the server (the
 // draw) and the page (what it shows), so both keep the same ones.
@@ -61,19 +64,20 @@ export function spadedNames(vehicles = [], spaded = new Set()) {
 }
 
 /**
- * Names of the pool vehicles to leave out of a match: all but those both
- * players have spaded. `a` / `b`: each player's spaded vehicle names in
+ * Names of the pool vehicles to leave out of a match: the premium ones not
+ * both players have spaded. `a` / `b`: each player's spaded vehicle names in
  * this pool (spadedNames), or null when there is no data for them; then
  * nothing is left out. Nothing is left out either when that would leave no
- * vehicle (the two have no spaded vehicle in common).
+ * vehicle.
  */
 export function spadedExcluded(vehicles = [], a = null, b = null) {
   if (!Array.isArray(a) || !Array.isArray(b)) return [];
   const inB = new Set(b);
   const both = new Set(a.filter((name) => inB.has(name)));
   const names = [...new Set(vehicles.map((v) => v.name))];
-  if (!names.some((name) => both.has(name))) return [];
-  return names.filter((name) => !both.has(name));
+  const premium = new Set(vehicles.filter((v) => v.premium).map((v) => v.name));
+  const out = names.filter((name) => premium.has(name) && !both.has(name));
+  return out.length === names.length ? [] : out;
 }
 
 /** The vehicles left for a match after `excluded` (names). */

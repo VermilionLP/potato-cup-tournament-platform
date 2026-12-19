@@ -50,6 +50,8 @@
   let spectate = $state(false);
   // Give both players the Ban / Pick vehicle (lineup slots from the lobby); off = their own lineups.
   let giveVehicle = $state(true);
+  // Report the battle's winner as the score (both players confirm, lib/wtapi/auto-score.js).
+  let autoScore = $state(true);
   // The event's saved defaults (map, the two options, spectators invited to
   // every lobby): applied once per event, then saved on each change.
   let presetSpectators = $state([]); // [{ uid, name, player_id }]
@@ -58,6 +60,26 @@
   let presetBusy = $state(false);
   let presetSaved = "";
   let lobbyOf = $derived(lobbiesByMatch(lobbies));
+  // Whether the players of matches that can be played are in the game now
+  // (WTApi): { playerId: true | false | null }, asked every minute.
+  let online = $state({});
+  let onlineIds = $derived(
+    [...new Set([...board.ready, ...board.live.map((x) => x.match)].flatMap((m) => [m.player1_id, m.player2_id]).filter(Boolean))].slice(0, 64).sort().join(","),
+  );
+  $effect(() => {
+    const ids = onlineIds;
+    const id = tid;
+    if (!ids || !lobbyMeta?.bot?.enabled || !isAdmin) return;
+    const ask = () =>
+      API.getOnline(id, ids.split(","))
+        .then((r) => {
+          if (id === tid) online = r.data || {};
+        })
+        .catch(() => {});
+    ask();
+    const timer = setInterval(ask, 60_000);
+    return () => clearInterval(timer);
+  });
   let mission = $derived(missionChoice(missionPick, missionCustom));
   let lobbyTimer = null;
 
@@ -78,7 +100,7 @@
 
   // Saves the map and the two options shortly after they change.
   $effect(() => {
-    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, spectators: untrack(() => presetSpectators) });
+    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, spectators: untrack(() => presetSpectators) });
     const key = JSON.stringify(body);
     if (presetFor !== tid || !isAdmin || key === presetSaved) return;
     const id = tid;
@@ -90,13 +112,13 @@
     const r = await API.setLobbyPreset(id, body);
     if (id !== tid) return;
     presetSpectators = r.data?.spectators || [];
-    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, spectators: presetSpectators }));
+    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, spectators: presetSpectators }));
   }
 
   async function changeSpectators(next) {
     presetBusy = true;
     try {
-      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, spectators: next }));
+      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, spectators: next }));
       spectatorInput = "";
     } catch (e) {
       toast.error(e.message);
@@ -142,8 +164,9 @@
       missionCustom = custom;
       spectate = Boolean(preset?.spectate);
       giveVehicle = preset ? preset.give_vehicle !== false : true;
+      autoScore = preset ? preset.auto_score !== false : true;
       presetSpectators = preset?.spectators || [];
-      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, spectators: presetSpectators }));
+      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, autoScore, spectators: presetSpectators }));
       presetFor = id;
     });
     return liveSync(id, {
@@ -222,7 +245,7 @@
 
 {#snippet lobbyRow(m)}
   {#if lobbyMeta?.bot?.enabled}
-    <MatchLobby {tid} match={m} lobby={lobbyOf.get(m.id) || null} {mission} {spectate} {giveVehicle} connected={lobbyMeta.bot.connected} unbound={lobbyMeta.unbound || []} {playerName} onchanged={loadLobbies} />
+    <MatchLobby {tid} match={m} lobby={lobbyOf.get(m.id) || null} {mission} {spectate} {giveVehicle} premiumDrawn={(lobbyMeta.premium || []).includes(m.id)} {online} connected={lobbyMeta.bot.connected} unbound={lobbyMeta.unbound || []} {playerName} onchanged={loadLobbies} />
   {/if}
 {/snippet}
 
@@ -311,6 +334,10 @@
             <input type="checkbox" bind:checked={giveVehicle} />
             把 BP 载具发给双方
           </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer" title="按录像里的胜负和击落数填报比分，双方任意一人确认或 10 分钟无异议后生效；已经有人报分的比赛不会覆盖">
+            <input type="checkbox" bind:checked={autoScore} />
+            对局结束后自动填报比分
+          </label>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-small font-semibold text-muted-foreground">预设观战者</span>
@@ -330,7 +357,7 @@
           <span class="text-small text-muted-foreground">每次开房都会邀请他们观战（解说、裁判）。地图和上面的选项也会记住。</span>
         </div>
         <p class="text-small text-muted-foreground">
-          在「可以开打」和「直播中」的比赛下点「游戏里开房」：机器人用这张地图开房，把两位选手分别邀请到 A、B 队；Ban / Pick 确认了载具的，双方都拿到这辆（满改、王牌乘员）。对局打完后照常填报比分。
+          在「可以开打」和「直播中」的比赛下点「游戏里开房」：机器人用这张地图开房，把两位选手分别邀请到 A、B 队；Ban / Pick 确认了载具的，双方都拿到这辆（满改、王牌乘员）。对局打完后机器人按录像自动填报比分，等选手确认；也可以照常手动填报。
         </p>
         {#if lobbyMeta.unbound?.length}
           <p class="text-small text-amber-600 dark:text-amber-400">

@@ -5,6 +5,7 @@
 // to the QQ group through the community bot when the bots are on
 // (lib/bot-notices.js), whether or not web push is set up.
 
+import { LOBBY_BOT_REPORTER, reportIsFor } from '@potato-cup/shared/reporters.js';
 import { MatchRepo } from '../repositories/match-repo.js';
 import { getPlayerDisplayName } from '../repositories/player-repo.js';
 import { claimNotice, pushEnabled, sendToPlayers } from './push-sender.js';
@@ -125,7 +126,9 @@ export async function notifyReportToConfirm(db, tournamentId, match, report, log
   const push = pushEnabled();
   const qq = botNoticesEnabled();
   if ((!push && !qq) || report.kind !== 'score') return 0;
-  const opponent = match.player1_id === report.by ? match.player2_id : match.player1_id;
+  const bot = report.by === LOBBY_BOT_REPORTER;
+  // Who confirms: the opponent, or both players for the lobby bot's score.
+  const confirmers = [match.player1_id, match.player2_id].filter((id) => reportIsFor(match, report.by, id));
   const event = (await db.query('SELECT name FROM axsuck.tournaments WHERE id = $1', [tournamentId])).rows[0];
   const names = new Map((await db.query(
     'SELECT id, battle_tags FROM axsuck.players WHERE id = ANY($1::text[])', [[match.player1_id, match.player2_id]],
@@ -136,7 +139,7 @@ export async function notifyReportToConfirm(db, tournamentId, match, report, log
       kind: 'confirm',
       tournamentId,
       text: noticeText.confirm(event?.name, names.get(match.player1_id) || match.player1_id, report.score1, report.score2, names.get(match.player2_id) || match.player2_id),
-      mention: [opponent],
+      mention: confirmers,
       matchId: match.id,
       data: {
         event: event?.name || null,
@@ -144,14 +147,16 @@ export async function notifyReportToConfirm(db, tournamentId, match, report, log
         b: names.get(match.player2_id) || match.player2_id,
         s1: report.score1,
         s2: report.score2,
-        by: names.get(report.by) || report.by,
+        by: bot ? '开房机器人' : names.get(report.by) || report.by,
       },
     }, log);
   }
   if (!push) return 0;
-  return sendToPlayers(db, [opponent], {
+  return sendToPlayers(db, confirmers, {
     title: '请确认比分',
-    body: `${event?.name || ''}：对手提交了 ${score}。10 分钟内不确认也不提出异议将自动生效`,
+    body: bot
+      ? `${event?.name || ''}：开房机器人按对局结果提交了 ${score}。10 分钟内不确认也不提出异议将自动生效`
+      : `${event?.name || ''}：对手提交了 ${score}。10 分钟内不确认也不提出异议将自动生效`,
     url: `/tournament/${encodeURIComponent(tournamentId)}`,
     tag: `suck-${tournamentId}-confirm-${match.id}`,
   }, log);

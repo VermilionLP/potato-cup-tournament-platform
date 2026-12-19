@@ -180,7 +180,7 @@ function banpickPoints(rules) {
       ? `禁用：A、B 轮流各禁 ${r.bansPerPlayer} 个大组，A 方先禁；不想禁用可以空过。`
       : "本场不禁用，直接抽取。",
     r.bansPerPlayer && r.skipBansAt
-      ? `只保留双方都有黑桃的载具后，如果只剩 ${r.skipBansAt} 个大组或更少，就跳过禁用，直接抽取。`
+      ? `去掉双方没有都满黑桃的高级载具后，如果只剩 ${r.skipBansAt} 个大组或更少，就跳过禁用，直接抽取。`
       : "",
     `抽大组：从剩下的大组里随机抽一个。${groupRemovals(r.groupRerolls)}`,
     r.drawVehicle

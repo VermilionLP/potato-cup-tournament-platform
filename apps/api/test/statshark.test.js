@@ -77,11 +77,11 @@ test('a profile Statshark can\'t read, or a key turned down', async () => {
   assert.deepEqual({ failed: denied.failed, pending: denied.pending }, { failed: 1, pending: 2 }, 'a wrong key stops the fetch');
 });
 
-test('a match keeps the pool vehicles both players have spaded; copies count as the same vehicle', () => {
+test('a match leaves out the premium vehicles not both players have spaded; copies count as the same vehicle', () => {
   const pool = [
     { name: 'F-15E', unit: 'f_15e', group: 'A' },
     { name: 'Su-27SM', unit: 'su_27sm', group: 'A' },
-    { name: 'J-10C', unit: 'j_10c', group: 'B' },
+    { name: 'J-10C', unit: 'j_10c', group: 'B', premium: true },
     { name: 'J-11', unit: 'j_11', group: 'B', copy_of: 'Su-27SM' }, // a copy of a pool vehicle
     { name: 'MiG-15bis (CN)', unit: 'mig_15bis_china', group: 'C', copy_of: 'mig_15bis; mig_15bis_hungary' }, // copies outside the pool
   ];
@@ -92,7 +92,11 @@ test('a match keeps the pool vehicles both players have spaded; copies count as 
   // Both: F-15E, the Su-27SM / J-11 family, the MiG-15bis; J-10C is only b's.
   assert.deepEqual(spadedExcluded(pool, a, b), ['J-10C']);
   assert.deepEqual(spadedExcluded(pool, a, null), [], 'no data for one player: nothing left out');
-  assert.deepEqual(spadedExcluded(pool, ['F-15E'], ['J-10C']), [], 'nothing in common: nothing left out');
+  // Researchable vehicles stay whoever spaded them (the lobby bot gives them out).
+  assert.deepEqual(spadedExcluded(pool, ['F-15E'], ['J-10C']), ['J-10C']);
+  assert.deepEqual(spadedExcluded(pool, [], []), ['J-10C']);
+  // Never every vehicle: then nothing is left out.
+  assert.deepEqual(spadedExcluded([pool[2]], [], ['J-10C']), []);
   assert.deepEqual(withoutExcluded(pool, ['J-10C']).map((v) => v.name), ['F-15E', 'Su-27SM', 'J-11', 'MiG-15bis (CN)']);
   assert.equal(unitKey('Su-27SM'), 'su27sm');
   assert.deepEqual(copyList('Bf 109 F-4; bf-109f-4_hungary、A6M2'), ['Bf 109 F-4', 'bf-109f-4_hungary', 'A6M2']);
@@ -112,11 +116,11 @@ test('an event\'s players are matched to the pool by unit id, name or copy', asy
     ],
   });
   const pool = [
-    { name: 'F-15E Strike Eagle', unit: 'f_15e', group: 'A' },
-    { name: 'Su-27SM', group: 'A' },
-    { name: 'J-10C', unit: 'j_10c', group: 'B' },
-    { name: 'Gripen', unit: 'saab_jas39c', group: 'B' },
-    { name: 'J-11', unit: 'j_11', group: 'B', copy_of: 'Su-27SM' },
+    { name: 'F-15E Strike Eagle', unit: 'f_15e', group: 'A', premium: true },
+    { name: 'Su-27SM', group: 'A', premium: true },
+    { name: 'J-10C', unit: 'j_10c', group: 'B', premium: true },
+    { name: 'Gripen', unit: 'saab_jas39c', group: 'B', premium: true },
+    { name: 'J-11', unit: 'j_11', group: 'B', copy_of: 'Su-27SM', premium: true },
   ];
   const data = await eventSpaded(db, 't', pool);
   assert.deepEqual(data.a.has, ['F-15E Strike Eagle', 'J-10C']);
