@@ -9,6 +9,7 @@
 //   DELETE /players/:id/wt-account                    self / admin: unbind
 //   GET    /tournaments/:id/lobbies                   the event's lobbies (newest first), meta: bot status, players without an account
 //   POST   /tournaments/:id/matches/:matchId/lobby    admins: open one {mission_id | mission_url | mission_name, spectate, vehicle: false to skip the drawn vehicle}
+//   GET    /tournaments/:id/online?players=a,b        admins: whether players are in the game now { playerId: true | false | null } (null: no UID / unknown)
 //   PUT    /tournaments/:id/lobby-preset              admins: the console's lobby defaults {mission_id, mission_custom, spectate, give_vehicle,
 //                                                      spectators: [{uid, name} | {nick}]}; the spectators are invited to every lobby opened
 //   POST   /tournaments/:id/lobbies/:lobbyId/:action  admins: invite | start | close | refresh | chat {text} | vehicle (the Ban / Pick result now)
@@ -20,7 +21,7 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { getRequesterId, requireAdmin, requireSelfOrAdmin } from '../lib/admin.js';
-import { cleanNick, createWtApi, exactAccount, WtApiError } from '../lib/wtapi/http.js';
+import { cleanNick, createWtApi, exactAccount, ONLINE_BATCH, WtApiError } from '../lib/wtapi/http.js';
 import { createLobbyBot } from '../lib/wtapi/lobby-bot.js';
 import { cleanPreset, createRequest, isOpen, PRESET_SPECTATORS_MAX, lobbyName, lobbyProblem, missionOf, rosterOf, uidOf } from '../lib/wtapi/lobby-rules.js';
 import { noticeText, queueBotNotice } from '../lib/bot-notices.js';
@@ -30,6 +31,9 @@ import { MatchRepo } from '../repositories/match-repo.js';
 import { MissionRepo } from '../repositories/mission-repo.js';
 
 export const CODE_TTL_MS = 10 * 60 * 1000;
+/** How long a player's online status is reused, and how many players one request may ask about. */
+export const ONLINE_TTL_MS = 30 * 1000;
+export const ONLINE_MAX_PLAYERS = 64;
 export const CODE_COOLDOWN_MS = 60 * 1000;
 export const MAX_ATTEMPTS = 5;
 const CHAT_MAX_BYTES = 380;
@@ -163,6 +167,45 @@ export default async function wtapiRoutes(fastify, opts = {}) {
   fastify.get('/tournaments/:id/lobbies', async (req) => {
     const [lobbies, unbound, preset] = await Promise.all([repo.lobbiesOf(req.params.id), repo.unboundPlayers(req.params.id), repo.preset(req.params.id)]);
     return { data: lobbies, meta: { bot: bot.status(), unbound, preset: cleanPreset(preset) } };
+  });
+
+  // Online status by UID, kept ONLINE_TTL_MS (the console asks every minute).
+  const onlineCache = new Map(); // uid → { value, at }
+  async function onlineOf(uids) {
+    const now = Date.now();
+    const out = {};
+    const ask = [];
+    for (const uid of new Set(uids)) {
+      const hit = onlineCache.get(uid);
+      if (hit && now - hit.at < ONLINE_TTL_MS) out[uid] = hit.value;
+      else ask.push(uid);
+    }
+    for (let i = 0; i < ask.length; i += ONLINE_BATCH) {
+      const part = ask.slice(i, i + ONLINE_BATCH);
+      let got;
+      try {
+        got = await api.online(part);
+      } catch {
+        got = {}; // unknown this time
+      }
+      for (const uid of part) {
+        out[uid] = got[uid] ?? null;
+        if (got[uid] !== undefined && got[uid] !== null) onlineCache.set(uid, { value: got[uid], at: now });
+      }
+    }
+    if (onlineCache.size > 2000) onlineCache.clear();
+    return out;
+  }
+
+  fastify.get('/tournaments/:id/online', async (req) => {
+    requireAdmin(fastify, req);
+    const ids = [...new Set(String(req.query?.players || '').split(',').map((s) => s.trim()).filter(Boolean))];
+    if (ids.length > ONLINE_MAX_PLAYERS) throw fastify.httpErrors.badRequest(`一次最多查询 ${ONLINE_MAX_PLAYERS} 名选手`);
+    if (!api.enabled) return { data: Object.fromEntries(ids.map((id) => [id, null])) };
+    const accounts = await Promise.all(ids.map((id) => repo.account(id)));
+    const uids = accounts.map((a) => (uidOf(a) ? String(uidOf(a)) : null));
+    const status = await onlineOf(uids.filter(Boolean));
+    return { data: Object.fromEntries(ids.map((id, i) => [id, uids[i] ? status[uids[i]] ?? null : null])) };
   });
 
   fastify.put('/tournaments/:id/lobby-preset', async (req) => {

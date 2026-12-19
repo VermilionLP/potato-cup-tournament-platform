@@ -53,7 +53,7 @@
             <p class="text-sm font-black text-foreground">绑定你的 Statshark</p>
           </div>
         </div>
-        <p class="mt-2 text-small leading-relaxed text-muted-foreground">这场比赛有 Ban/Pick：比赛开始时会读取双方在 Statshark 上的黑桃载具，只抽你和对手都有黑桃的载具。没绑定的话，你的比赛不会过滤，可能抽到你没有黑桃的载具。</p>
+        <p class="mt-2 text-small leading-relaxed text-muted-foreground">这场比赛有 Ban/Pick：比赛开始时会读取双方在 Statshark 上的黑桃载具，高级载具（金币、礼包、活动载具）只抽你和对手都有黑桃的。没绑定的话，你的比赛不会过滤，可能抽到你没有的高级载具。</p>
         <button type="button" onclick={linkStatshark} class="mt-3 h-10 w-full rounded-md bg-primary text-sm font-bold text-primary-foreground hover:bg-primary/90 cursor-pointer">去个人资料绑定</button>
         <button type="button" onclick={skipStatshark} class="mt-2 w-full text-small text-muted-foreground hover:text-foreground cursor-pointer">我没有 Statshark，不再提醒</button>
       </div>

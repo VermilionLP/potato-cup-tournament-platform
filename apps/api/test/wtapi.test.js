@@ -265,7 +265,7 @@ test('routes: binding by code and opening a lobby', async () => {
   const saved = await inject({ method: 'PUT', url: presetUrl, headers: ADMIN, body: preset });
   assert.equal(saved.statusCode, 200, saved.error?.message);
   assert.deepEqual(saved.payload.data, {
-    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false,
+    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false, auto_score: true,
     spectators: [{ uid: '11', name: 'Ace', player_id: 'A' }, { uid: '55', name: 'Caster', player_id: null }],
   });
   const listed = await inject({ method: 'GET', url: '/tournaments/t1/lobbies' });
@@ -422,4 +422,102 @@ test('routes: inviting a spectator by nick, UID or the admin own account', async
   const read = await inject({ method: 'POST', url: '/tournaments/t1/lobbies/1/settings', headers: ADMIN, body: {} });
   assert.equal(read.statusCode, 200);
   assert.equal(read.payload.meta.settings.session_settings.spawn_limit, -2);
+});
+
+test('routes: whether players are online, by their game UID, cached', async () => {
+  const repo = memoryRepo();
+  repo.players.D = { id: 'D', wt_uid: null, statshark_id: '44' };
+  const asked = [];
+  const wtapi = { enabled: true, async online(uids) { asked.push(uids); return Object.fromEntries(uids.map((u) => [u, u === '11'])); } };
+  const lobbyBot = createLobbyBot({ repo, socket: fakeSocket({}), log: {} });
+  const { inject } = await buildRoutes([(f) => wtapiRoutes(f, { repo, wtapi, lobbyBot })], { query: async () => ({ rows: [] }) });
+  const url = '/tournaments/t1/online';
+  const query = { players: 'A,B,C,D' };
+  assert.equal((await inject({ method: 'GET', url, query, headers: { 'x-player-id': 'A' } })).statusCode, 401);
+  const r = await inject({ method: 'GET', url, query, headers: ADMIN });
+  assert.equal(r.statusCode, 200, r.error?.message);
+  // C has no UID; D's Statshark ID stands in for it.
+  assert.deepEqual(r.payload.data, { A: true, B: false, C: null, D: false });
+  assert.deepEqual(asked, [['11', '22', '44']]);
+  await inject({ method: 'GET', url, query, headers: ADMIN });
+  assert.equal(asked.length, 1, 'asked again within 30 s: cached');
+  const many = Array.from({ length: 65 }, (_, i) => `p${i}`).join(',');
+  assert.equal((await inject({ method: 'GET', url, query: { players: many }, headers: ADMIN })).statusCode, 400);
+});
+
+test('the WTApi client asks /v1/game/online in batches of at most 10', async () => {
+  const { createWtApi } = await import('../lib/wtapi/http.js');
+  const calls = [];
+  const api = createWtApi({
+    config: { key: 'k', base: 'https://x', enabled: true },
+    fetch: async (url, o) => { calls.push([url, JSON.parse(o.body)]); return { ok: true, status: 200, json: async () => ({ 1: true, 2: false }) }; },
+  });
+  assert.deepEqual(await api.online(['1', '2', '3']), { 1: true, 2: false, 3: null });
+  assert.equal(calls[0][0], 'https://x/v1/game/online');
+  assert.deepEqual(calls[0][1], ['1', '2', '3']);
+  assert.equal((await api.online(Array.from({ length: 12 }, (_, i) => String(i)))) && calls[1][1].length, 10);
+});
+
+test('the score a battle gives: rounds won are the opponent deaths, players found by UID', async () => {
+  const { battleScore } = await import('../lib/wtapi/lobby-rules.js');
+  const match = { player1_id: 'A', player2_id: 'B' };
+  const row = { roster: { 11: { player_id: 'A', team: 1 }, 22: { player_id: 'B', team: 2 }, 33: { player_id: 'C', team: 0, spectator: true } } };
+  const players = (aTeam, aDeaths, bDeaths) => [{ uid: '11', team: aTeam, deaths: aDeaths }, { uid: '22', team: 3 - aTeam, deaths: bDeaths }, { uid: '33', team: 2, deaths: 0 }];
+  // B won 2 : 1 (A died twice, B once).
+  assert.deepEqual(battleScore(match, row, { winner_team: 2, players: players(1, 2, 1) }), { score1: 1, score2: 2 });
+  // A switched to team 2 and won without dying.
+  assert.deepEqual(battleScore(match, row, { winner_team: 2, players: players(2, 0, 2) }), { score1: 2, score2: 0 });
+  // The winner always ends ahead (e.g. the loser crashed on its own).
+  assert.deepEqual(battleScore(match, row, { winner_team: 1, players: players(1, 1, 0) }), { score1: 2, score2: 1 });
+  assert.equal(battleScore(match, row, { winner_team: 0, draw: true, players: players(1, 1, 1) }), null);
+  assert.equal(battleScore(match, row, { winner_team: 1, players: [{ uid: '11', team: 1, deaths: 0 }] }), null, 'B missing');
+  assert.equal(battleScore(match, row, { winner_team: 1, players: [{ uid: '11', team: 2 }, { uid: '22', team: 2 }] }), null, 'same team');
+});
+
+test('a battle result becomes the lobby bot score report, when the event wants it', async () => {
+  const { reportBattle } = await import('../lib/wtapi/auto-score.js');
+  const { LOBBY_BOT_REPORTER, reportIsFor } = await import('@potato-cup/shared/reporters.js');
+  const { canConfirm, canDispute, playerReport } = await import('../lib/match-reports.js');
+  const row = { tournament_id: 't1', match_id: 3, roster: { 11: { player_id: 'A', team: 1 }, 22: { player_id: 'B', team: 2 } } };
+  const result = { winner_team: 1, players: [{ uid: '11', team: 1, deaths: 0 }, { uid: '22', team: 2, deaths: 2 }] };
+  let match = { id: 3, status: 'pending', player1_id: 'A', player2_id: 'B', pending_report: null };
+  let preset = {};
+  const sent = [];
+  const deps = {
+    repo: { preset: async () => preset },
+    matches: { getById: async () => match },
+    submit: async (f, tid, m, by, report) => { sent.push([tid, m.id, by, report]); return { report: 'pending' }; },
+  };
+  assert.deepEqual(await reportBattle({}, row, result, deps), { report: 'pending' });
+  assert.deepEqual(sent[0], ['t1', 3, LOBBY_BOT_REPORTER, { kind: 'score', score1: 2, score2: 0 }]);
+  // Not when the console turned it off, a player already reported, or the match is over.
+  preset = { auto_score: false };
+  assert.equal(await reportBattle({}, row, result, deps), null);
+  preset = {};
+  match = { ...match, pending_report: { kind: 'score', by: 'B' } };
+  assert.equal(await reportBattle({}, row, result, deps), null);
+  match = { ...match, pending_report: null, status: 'completed' };
+  assert.equal(await reportBattle({}, row, result, deps), null);
+  assert.equal(sent.length, 1);
+
+  // Either player confirms or disputes the bot's score; the same score from a player confirms it.
+  const m = { player1_id: 'A', player2_id: 'B', pending_report: { kind: 'score', score1: 2, score2: 0, by: LOBBY_BOT_REPORTER, disputed: false } };
+  assert.ok(canConfirm(m, 'A') && canConfirm(m, 'B') && canDispute(m, 'B'));
+  assert.ok(!canConfirm(m, 'C'));
+  assert.equal(playerReport(m, 'B', { kind: 'score', score1: 2, score2: 0 }).action, 'confirm');
+  assert.equal(playerReport(m, 'B', { kind: 'score', score1: 1, score2: 2 }).action, 'dispute');
+  assert.ok(reportIsFor(m, 'A', 'B') && !reportIsFor(m, 'A', 'A'));
+});
+
+test('lobby bot: each battle result goes to onBattle', async () => {
+  const repo = memoryRepo();
+  repo.lobbyBySession = async (sid) => repo.lobbies.find((l) => l.session?.session_id === sid || (l.results || []).some((b) => b.session_id === sid)) || null;
+  const socket = fakeSocket({ create: { lobby_id: '858', invites: [] } });
+  const seen = [];
+  const bot = createLobbyBot({ repo, socket, log: {}, onBattle: async (row, result) => { seen.push([row.match_id, result.winner_team]); throw new Error('ignored'); } });
+  await bot.create({ tournamentId: 't1', matchId: 3, request: {}, roster: {} });
+  await bot.onEvent({ event: 'session_started', lobby_id: '858', data: { session_id: '77', started_at: 's' } });
+  const next = await bot.onReplay(frame(pb([[1, light('77')]])));
+  assert.deepEqual(seen, [[3, 2]]);
+  assert.equal(next.results[0].result.winner_team, 2, 'saved even when onBattle fails');
 });

@@ -209,7 +209,7 @@ const CUSTOM_MAX = 500;
 
 /**
  * An event's lobby defaults (tournaments.lobby_preset), cleaned: { mission_id,
- * mission_custom, spectate, give_vehicle, spectators: [{ uid, name, player_id }] }.
+ * mission_custom, spectate, give_vehicle, auto_score, spectators: [{ uid, name, player_id }] }.
  * Spectators must already be resolved to UIDs (unknown entries are dropped).
  */
 export function cleanPreset(raw) {
@@ -228,6 +228,35 @@ export function cleanPreset(raw) {
     mission_custom: String(p.mission_custom ?? '').trim().slice(0, CUSTOM_MAX),
     spectate: Boolean(p.spectate),
     give_vehicle: p.give_vehicle !== false,
+    auto_score: p.auto_score !== false,
     spectators,
   };
+}
+
+// ------------------------------------------------------------ score
+
+/**
+ * The match score a battle's result (replay-frame.js battleResult) gives:
+ * { score1, score2 }, or null when it can't tell (a draw, a player missing
+ * from the scoreboard, both on one team). Players are found by their UID in
+ * the lobby's roster, so a player who switched teams still counts. Each
+ * round of a duel ends with a player shot down, so a player's rounds won are
+ * the opponent's deaths; the winner gets at least one more than the loser.
+ */
+export function battleScore(match, row, result) {
+  if (!match || !result || result.draw || !result.winner_team) return null;
+  const side = (playerId) => {
+    const uids = Object.entries(row?.roster || {}).filter(([, r]) => r.player_id === playerId && !r.spectator).map(([uid]) => uid);
+    const p = (result.players || []).find((x) => uids.includes(String(x.uid)));
+    return p ? { team: Number(p.team), deaths: Math.max(0, Number(p.deaths) || 0) } : null;
+  };
+  const a = side(match.player1_id);
+  const b = side(match.player2_id);
+  if (!a || !b || a.team === b.team) return null;
+  if (a.team !== result.winner_team && b.team !== result.winner_team) return null;
+  const aWon = a.team === result.winner_team;
+  const [won, lost] = aWon ? [a, b] : [b, a];
+  const loser = won.deaths;
+  const winner = Math.max(lost.deaths, loser + 1);
+  return aWon ? { score1: winner, score2: loser } : { score1: loser, score2: winner };
 }

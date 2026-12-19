@@ -6,9 +6,10 @@
 // results take effect at once. Pure: what a report does to the match's
 // pending_report.
 
+import { reportIsFor } from '@potato-cup/shared/reporters.js';
+
 export const REPORT_CONFIRM_MS = 10 * 60 * 1000;
 
-const opponentOf = (match, id) => (match.player1_id === id ? match.player2_id : match.player1_id);
 
 /**
  * A player's report (`report`: { kind: 'score', score1, score2 } or
@@ -38,14 +39,14 @@ export function playerReport(match, by, report, now = new Date()) {
 export function canConfirm(match, playerId) {
   const r = match.pending_report;
   if (!r || !playerId || r.kind !== 'score' || r.disputed) return false;
-  return playerId === opponentOf(match, r.by);
+  return reportIsFor(match, r.by, playerId);
 }
 
 /** Whether `playerId` may dispute it: the opponent of the reporter. */
 export function canDispute(match, playerId) {
   const r = match.pending_report;
   if (!r || !playerId || r.disputed) return false;
-  return playerId === opponentOf(match, r.by);
+  return reportIsFor(match, r.by, playerId);
 }
 
 /** Undisputed scores past the confirmation window take effect. */

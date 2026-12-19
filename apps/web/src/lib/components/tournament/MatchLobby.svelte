@@ -10,7 +10,7 @@
   import { LOBBY_STATUS, battleLength, lobbyBattles, lobbyOpen, lobbySides, lobbySpectators } from "#lib/event/match-lobby.js";
   import { banPickView } from "#lib/event/my-match.js";
 
-  let { tid, match, lobby = null, mission = null, spectate = false, giveVehicle = true, connected = false, unbound = [], playerName, onchanged } = $props();
+  let { tid, match, lobby = null, mission = null, spectate = false, giveVehicle = true, online = {}, connected = false, unbound = [], playerName, onchanged } = $props();
 
   let busy = $state(false);
   let chat = $state("");
@@ -122,6 +122,12 @@
       {:else if bp.started}
         <span class="text-muted-foreground">BP 还没确认，现在开房就用地图自己的载具设置</span>
       {/if}
+      {#each [match.player1_id, match.player2_id].filter((id) => !missing.includes(id) && online[id] !== undefined && online[id] !== null) as id (id)}
+        <span class="inline-flex items-center gap-1 {online[id] ? 'text-win' : 'text-muted-foreground'}" title="WTApi：现在是否登录了游戏（每分钟更新）">
+          <span class="inline-block size-2 rounded-full {online[id] ? 'bg-win' : 'bg-muted-foreground/40'}"></span>
+          {playerName(id)} {online[id] ? "在线" : "不在线"}
+        </span>
+      {/each}
       {#if missing.length}
         <span class="text-muted-foreground">{missing.map((id) => playerName(id)).join("、")} 还没绑定游戏账号，开不了房</span>
       {:else}

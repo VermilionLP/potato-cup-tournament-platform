@@ -21,6 +21,8 @@
 // bp: { done, vehicle, group, started }: the vehicle is decided before the
 // match is played and reported.
 
+import { LOBBY_BOT_REPORTER } from "@potato-cup/shared/reporters.js";
+
 const decided = (m) => m.status === "completed" || m.status === "walkover";
 const GROUP_STAGE = new Set(["sw", "gse", "gwb", "glb"]);
 
@@ -40,7 +42,7 @@ export function reportView(match, playerId) {
   if (!r) return null;
   const meFirst = match.player1_id === playerId;
   const flip = (x) => (x ? { ...x, myScore: meFirst ? x.score1 : x.score2, theirScore: meFirst ? x.score2 : x.score1 } : null);
-  return { ...flip(r), mine: r.by === playerId, counter: flip(r.counter) };
+  return { ...flip(r), mine: r.by === playerId, bot: r.by === LOBBY_BOT_REPORTER, counter: flip(r.counter) };
 }
 
 /** The Ban / Pick of a match: { done, started, vehicle, group }. */
@@ -109,6 +111,10 @@ export function playerAction(t, playerId, { order = null, canSignUp = false, isR
   const vs = info.opponent ? `对手 ${info.opponent.display_name || info.opponentId}` : "";
   if (info.state === "play" && info.bp && !info.bp.done) return { kind: "banpick", title: `先完成 Ban/Pick · ${vs}`, label: "进行 Ban/Pick", match: info.match };
   if (info.state === "play") return { kind: "report", title: `轮到你比赛了 · ${vs}`, label: "填报比分", match: info.match };
-  if (info.state === "confirm") return { kind: "confirm", title: `对手已报分 · ${info.report.myScore} : ${info.report.theirScore}`, label: "去确认", match: info.match };
+  if (info.state === "confirm") {
+    const { myScore, theirScore } = info.report;
+    const title = info.report.bot ? `开房机器人已按对局结果报分 · ${myScore} : ${theirScore}` : `对手已报分 · ${myScore} : ${theirScore}`;
+    return { kind: "confirm", title, label: "去确认", match: info.match };
+  }
   return null;
 }

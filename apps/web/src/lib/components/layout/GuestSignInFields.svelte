@@ -156,7 +156,7 @@
       onkeydown={onEnter}
     />
     <p class="text-small text-muted-foreground/70">
-      填了以后，开启 Ban/Pick 的比赛只抽双方都有黑桃的载具。也可以以后在个人资料的「关联账号」里填。
+      填了以后，开启 Ban/Pick 的比赛里，高级载具只抽双方都有黑桃的。也可以以后在个人资料的「关联账号」里填。
     </p>
     {#if statsharkError}
       <p class="text-small text-destructive font-medium">{statsharkError}</p>

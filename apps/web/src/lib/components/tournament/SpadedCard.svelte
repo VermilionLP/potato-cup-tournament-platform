@@ -49,7 +49,7 @@
       <div>
         <h3 class="text-sm font-bold">黑桃过滤（Statshark）</h3>
         <p class="text-small text-muted-foreground">
-          Ban/Pick 只保留双方都有黑桃的载具，复制载具（载具池里的「复制自」）算同一辆；有一方没有数据、或两人没有共同的黑桃载具时，这场不过滤。选手在「个人资料」里填 Statshark ID，比赛开始时读取。
+          Ban/Pick 只过滤高级载具（金币、礼包、活动载具）：双方没有都满黑桃的就去掉；可研发的普通载具都保留，开房机器人会直接发给选手。复制载具（载具池里的「复制自」）算同一辆；有一方没有数据时这场不过滤。选手在「个人资料」里填 Statshark ID，比赛开始时读取。
         </p>
       </div>
       {#if isAdmin && statshark}

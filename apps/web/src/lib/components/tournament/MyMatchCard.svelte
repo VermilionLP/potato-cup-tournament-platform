@@ -59,7 +59,9 @@
 
   // The headline: Ban / Pick comes first when it isn't done.
   let bpTodo = $derived(info?.state === "play" && info.bp && !info.bp.done);
-  let headline = $derived(bpTodo ? "轮到你了：先和对手完成 Ban/Pick，决定本场载具" : info ? TEXT[info.state] : "");
+  let headline = $derived(
+    bpTodo ? "轮到你了：先和对手完成 Ban/Pick，决定本场载具" : info?.state === "confirm" && info.report?.bot ? "开房机器人按对局结果提交了比分，请确认" : info ? TEXT[info.state] : "",
+  );
   // States where the player has something to do now.
   let urgent = $derived(info && ["checkin", "play", "confirm", "claimed"].includes(info.state));
 

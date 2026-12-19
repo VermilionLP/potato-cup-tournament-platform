@@ -10,6 +10,8 @@
 // game's servers are unavailable for a moment.
 
 export const DEFAULT_BASE = 'https://wtapi.dev';
+/** UIDs per /v1/game/online request. */
+export const ONLINE_BATCH = 10;
 const TIMEOUT_MS = 15_000;
 
 export class WtApiError extends Error {
@@ -81,6 +83,14 @@ export function createWtApi({ fetch: fetchImpl = globalThis.fetch, config = wtap
       if (nick.length < 2) throw new WtApiError('游戏昵称至少 2 个字符', 'BAD_NICK');
       // HTTP headers are Latin-1: other characters go percent-encoded.
       return call('/v1/game/search', { headers: { nick: /^[\x20-\x7e]*$/.test(nick) ? nick : encodeURIComponent(nick) } });
+    },
+
+    /** Online or not, per UID: { uid: true | false } (at most ONLINE_BATCH UIDs). */
+    async online(uids) {
+      const list = uids.map(String).slice(0, ONLINE_BATCH);
+      if (!list.length) return {};
+      const data = await call('/v1/game/online', { body: list });
+      return Object.fromEntries(list.map((uid) => [uid, data[uid] === true ? true : data[uid] === false ? false : null]));
     },
 
     /** Sends a code to the player in the game chat: { code, uid, nick }. */
