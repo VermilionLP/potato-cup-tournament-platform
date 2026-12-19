@@ -152,6 +152,31 @@ test('the ranked pings button gives the ladder role, a second press takes it bac
 test('errors in the log carry Discord\'s reason', async () => {
   const { errorText } = await import('../src/discord/rest.js');
   const err = Object.assign(new Error('Bad Request'), { response: { status: 400, data: { message: 'Invalid Form Body', code: 50035, errors: { components: { 0: { _errors: [{ code: 'X' }] } } } } } });
-  assert.match(errorText(err), /^Bad Request: Invalid Form Body \(code 50035\) \{"components"/);
+  assert.match(errorText(err), /^Bad Request \[400\]: Invalid Form Body \(code 50035\) \{"components"/);
+  const html = Object.assign(new Error('Bad Request'), { response: { status: 400, url: 'https://discord.com/api/v10/webhooks/123/secret-token/messages/@original', data: '<html><h1>400 Bad Request</h1></html>' } });
+  assert.equal(errorText(html), 'Bad Request [400 /api/v10/webhooks/123/…/messages/@original]: 400 Bad Request');
   assert.equal(errorText(new Error('timeout')), 'timeout');
+});
+
+test('a picture message Discord refuses goes out as the plain card, and the reason is logged', async () => {
+  const { reply, usePictures, useRestLog } = await import('../src/discord/rest.js');
+  const logged = [];
+  useRestLog((l) => logged.push(l));
+  usePictures(async (p) => ({ ...p, embeds: [], files: [{ name: 'card.png', data: Buffer.from('x') }] }));
+  const sent = [];
+  const session = {
+    discord: { t: 'INTERACTION_CREATE', d: { application_id: '1', token: 't' } },
+    bot: { http: { patch: async (_url, b) => {
+      sent.push(b);
+      if (b instanceof FormData) throw Object.assign(new Error('Bad Request'), { response: { status: 400, data: { message: 'Invalid Form Body', code: 50035 } } });
+      return { id: 'm' };
+    } } },
+  };
+  const out = await reply(session, { embeds: [{ title: 'Help' }] });
+  assert.equal(out.id, 'm');
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1], { attachments: [], embeds: [{ title: 'Help' }] });
+  assert.match(logged[0], /refused, sent without the picture: Bad Request \[400\]: Invalid Form Body \(code 50035\)/);
+  usePictures(null);
+  useRestLog(null);
 });

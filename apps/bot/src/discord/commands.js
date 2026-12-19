@@ -14,7 +14,7 @@ import { inputOf, parseButton } from './banpick.js';
 import { pictured } from './cards.js';
 import { boardPicture } from './bpcard.js';
 import { commandLine, who } from './log.js';
-import { errorText, followUp, interactionOf, reply, usePictures } from './rest.js';
+import { errorText, followUp, interactionOf, reply, usePictures, useRestLog } from './rest.js';
 import { PING_BUTTON, acceptedPing, challengeCard, expireCardLater, parseLadderButton, seasonPayload, togglePingRole, withRolePing } from './ladder.js';
 import { ladderPictured } from './ladder-card.js';
 import {
@@ -45,6 +45,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
   // Titled embeds go out as picture cards when the renderer runs (cards.js).
   // Ladder cards are their own pictures (vehicle images, ladder-card.js); other titled embeds as before.
   const discordBot = () => ctx.bots.find((b) => b.platform === 'discord') || null;
+  useRestLog((line) => logger.warn?.(line));
   usePictures(render ? async (payload) => (await ladderPictured(payload, { render, publicUrl, bot: discordBot(), logger })) || pictured(payload, render, { logger }) : null);
   // The Ban / Pick board: a picture with vehicle previews (bpcard.js), the embed without a renderer.
   const board = (v) => boardPicture(v, { publicUrl, render, logger });
