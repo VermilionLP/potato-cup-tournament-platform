@@ -73,6 +73,9 @@ test('lobby rules: who can get a lobby and the create command', () => {
   assert.equal(req.session_settings.reuse_vehicle_slots, true);
   assert.equal(req.session_settings.personal_spawn_points, false);
   assert.equal(req.session_settings.keep_dead, true);
+  // As a hand-made room: 6 h battle time (0 m never ends a duel round), no joining a running battle.
+  assert.equal(req.session_settings.time_limit_minutes, 360);
+  assert.equal(req.lobby_settings.allow_jip, false);
   assert.equal(req.session_settings.vehicle_cooldown_enabled, false);
   assert.equal(req.lobby_settings.name, 'PC · Weekly #30');
   assert.equal(commandJson(req.team_a), '[11]');

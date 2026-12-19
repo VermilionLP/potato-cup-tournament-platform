@@ -28,6 +28,18 @@ export const RESPAWN = {
   keep_dead: true,
 };
 
+// The rest of a room as the admins open it by hand (their settings screen,
+// 2026-12-19), where the duel maps' rounds work. The bot's lobby showed
+// "Maximum battle time 0m" and "Join in progress Yes" instead, and there
+// the player shot down never got a spawn point again (a duel map's round
+// ends when the survivor captures the battle area; our guess is that it
+// never did with 0m).
+export const ROOM = {
+  time_limit_minutes: 360,
+  allow_empty_teams: true,
+  has_team_designation: true,
+};
+
 /** The respawn rules plus, with one, the slotbar. */
 export function spawnSettings(slotbar = null) {
   return { ...RESPAWN, ...(slotbar ? { slotbar } : {}) };
@@ -83,8 +95,9 @@ export function createRequest({ event, p1, p2, mission, slotbar = null, spectato
       name: lobbyName(event),
       empty_timeout_seconds: EMPTY_TIMEOUT_S,
       readiness_timeout_seconds: READINESS_TIMEOUT_S,
+      allow_jip: false,
     },
-    session_settings: { ...mission, difficulty, ...spawnSettings(slotbar) },
+    session_settings: { ...mission, difficulty, ...ROOM, ...spawnSettings(slotbar) },
     team_a: [new Uid(uidOf(p1))],
     team_b: [new Uid(uidOf(p2))],
     spectators: spectators.filter((uid) => uid && uid !== uidOf(p1) && uid !== uidOf(p2)).map((uid) => new Uid(uid)),
