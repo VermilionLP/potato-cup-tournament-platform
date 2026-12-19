@@ -28,6 +28,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { iconUri } from './icons.js';
 import { achievementsCard, finalCard, headToHeadCard, ladderCard, pointsCard, recapCard, topCard } from './cards-more.js';
+import { ladderChallengeCard, ladderDayCard, ladderPictures, ladderSeasonCard } from './ladder-cards.js';
 
 const WIDTH = 720;
 // The site's light theme (apps/web/src/app.css) and tag tones (lib/tags.js).
@@ -102,6 +103,8 @@ export function createRenderer({
   staticDir = join(here, '..', '..', 'web', 'static'),
   assetDir = join(here, '..', 'assets'),
   siteHost = DEFAULT_SITE_HOST,
+  siteUrl = `https://${siteHost}`, // where the vehicle pictures are fetched (the API's /api/vehicle-images)
+  fetcher = fetch,
 } = {}) {
   const sets = Object.fromEntries(Object.entries(WEIGHTS).map(([w, name]) => [w, parseRanges(readFileSync(join(fontDir, `${name}.css`), 'utf8'))]));
   const ttf = new Map(); // woff2 file -> decompressed font
@@ -177,6 +180,10 @@ export function createRenderer({
     headToHead: (h, now) => render(headToHeadCard(h, now, assets)),
     recap: (r, now) => render(recapCard(r, now, assets)),
     final: (data, now) => render(finalCard(data, now, assets)),
+    // src/ladder-cards.js (with vehicle pictures)
+    ladderSeason: async (s, now) => render(ladderSeasonCard(s, await ladderPictures('season', s, siteUrl, fetcher), now, assets)),
+    ladderChallenge: async (c, now) => render(ladderChallengeCard(c, await ladderPictures('challenge', c, siteUrl, fetcher), now, assets)),
+    ladderDay: async (d, now) => render(ladderDayCard(d, await ladderPictures('day', d, siteUrl, fetcher), now, assets)),
   };
 }
 

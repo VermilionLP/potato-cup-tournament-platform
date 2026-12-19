@@ -303,6 +303,20 @@ test('an event\'s final placings go with a results picture; text only when drawi
   assert.deepEqual(site.marked, [9]);
 });
 
+test('the ladder\'s challenge and vehicle of the day go to the QQ group as their card alone', async () => {
+  const data = { id: 12, kind: 'ranked', status: 'open', challenger: 'Alice', from: 'discord' };
+  const notice = { id: 5, kind: 'ladder_challenge', text: '【天梯赛】Alice 发起排位挑战 #12', mentions: [], data };
+  const sent = [];
+  const bot = { sendMessage: async (_g, msg) => sent.push(msg) };
+  const cards = { ladderChallenge: async (d) => (assert.equal(d, data), Buffer.from('png')) };
+  await deliverOnce({ site: fakeSite([notice]), getBot: () => bot, groupId: 1, h, pause: async () => {}, logger: { warn() {} }, cards });
+  assert.equal(sent[0].length, 1);
+  assert.ok(String(sent[0][0]).startsWith('<img'));
+  // Drawing fails: the text.
+  await deliverOnce({ site: fakeSite([notice]), getBot: () => bot, groupId: 1, h, pause: async () => {}, logger: { warn() {} }, cards: { ladderChallenge: async () => { throw new Error('font'); } } });
+  assert.match(sent[1].map(String).join(''), /发起排位挑战 #12/);
+});
+
 test('the Discord loop reads and marks its own queue and does not read the member list', async () => {
   const calls = [];
   const site = {

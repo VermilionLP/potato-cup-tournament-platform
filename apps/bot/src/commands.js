@@ -302,11 +302,12 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
     }
   });
 
-  // ---- The ranked ladder (one pool with Discord's /queue: src/ladder-qq.js) ----
+  // ---- The ranked ladder (one pool with Discord's /queue: cards in src/ladder-cards.js, text in src/ladder-qq.js) ----
 
   const post = (kind) => async ({ session }) => {
     try {
-      return formatPosted(await site.ladderPost(userKey(session), kind, 'zh'));
+      const c = await site.ladderPost(userKey(session), kind, 'zh');
+      return picture((cards) => cards.ladderChallenge(c), () => formatPosted(c));
     } catch (err) {
       logger.warn?.(`[commands] ladder ${kind} failed: ${err?.message || err}`);
       return failed(err);
@@ -326,7 +327,8 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
         if (pick.message) return pick.message;
         id = String(pick.id);
       }
-      return formatAccepted(await site.ladderAccept(userKey(session), id, 'zh'));
+      const c = await site.ladderAccept(userKey(session), id, 'zh');
+      return picture((cards) => cards.ladderChallenge(c), () => formatAccepted(c));
     } catch (err) {
       logger.warn?.(`[commands] ladder accept failed: ${err?.message || err}`);
       return failed(err);
@@ -344,7 +346,8 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   qq.command('天梯赛', '本期天梯赛：今日载具、接下来几天、等待应战的挑战').action(async () => {
     try {
-      return formatSeason(await site.ladderSeason());
+      const s = await site.ladderSeason();
+      return picture((cards) => cards.ladderSeason(s), () => formatSeason(s));
     } catch (err) {
       logger.warn?.(`[commands] ladder season failed: ${err?.message || err}`);
       return failed(err);

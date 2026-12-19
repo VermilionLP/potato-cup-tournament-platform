@@ -106,7 +106,7 @@ if (config.botToken) {
   // (The Discord bot draws its own English cards, src/discord/cards.js, with the same renderer.)
   if (config.qq || config.onebot || config.discord) {
     try {
-      pictures = { cards: createRenderer({ siteHost: config.siteHost }), h };
+      pictures = { cards: createRenderer({ siteHost: config.siteHost, siteUrl: config.siteUrl }), h };
     } catch (err) {
       console.warn(`[bot] picture cards are off: ${err?.message || err}`);
     }

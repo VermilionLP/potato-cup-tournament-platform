@@ -21,8 +21,10 @@
 // `post(notice)` sends its own message (an English embed, src/discord).
 //
 // An event's final placings (kind 'final') also carry a results picture,
-// drawn here from the notice's data (cards.final); text only if drawing
-// fails or there is no renderer.
+// drawn here from the notice's data (cards.final); the ladder's challenges
+// from Discord and vehicle of the day (ladder_challenge / ladder_day) go out
+// as their Chinese picture card alone (ladder-cards.js). Text only if
+// drawing fails or there is no renderer.
 
 export const POLL_MS = 5_000;
 export const MAX_TRIES = 3;
@@ -62,11 +64,18 @@ export function noticeMessage(h, notice, members = null, image = null) {
     if (members && !members.has(String(qq))) continue;
     parts.push(h.at(String(qq)), ' ');
   }
-  if (parts.length) parts.push('\n');
-  parts.push(notice.text);
+  if (parts.length && notice.text) parts.push('\n');
+  if (notice.text) parts.push(notice.text);
   if (image) parts.push(h.image(image, 'image/png'));
   return parts;
 }
+
+// Notices drawn as pictures (cards.js / ladder-cards.js) when their data came along.
+const PICTURES = {
+  final: { card: 'final', when: (d) => d.rows?.length },
+  ladder_challenge: { card: 'ladderChallenge', when: (d) => d.id, alone: true },
+  ladder_day: { card: 'ladderDay', when: (d) => d.vehicle, alone: true },
+};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -103,19 +112,24 @@ export async function deliverOnce({
   const members = platform === 'qq' && typeof bot.getGuildMemberList === 'function' ? await groupMembers(bot, groupId, memberCache) : null;
   let posted = 0;
   const send = (msg) => withTimeout(bot.sendMessage(String(groupId), msg), timeoutMs, `no answer in ${timeoutMs / 1000} s`);
-  for (const notice of notices) {
+  for (let notice of notices) {
     const ids = idsOf(notice);
     const key = ids.join(',');
     const outside = members ? (notice.mentions || []).filter((qq) => !members.has(String(qq))) : [];
     if (outside.length) logger.warn?.(`[notices] #${key}: not @-ing ${outside.join(', ')} (not in the group)`);
     let image = null;
-    if (notice.kind === 'final' && notice.data?.rows?.length && cards) {
+    let text = notice.text;
+    const draw = cards && notice.data && !post ? PICTURES[notice.kind] : null;
+    if (draw && draw.when(notice.data)) {
       try {
-        image = await cards.final(notice.data, new Date());
+        image = await cards[draw.card](notice.data, new Date());
+        // The ladder's cards say it all (with the command to send): the picture alone.
+        if (draw.alone) text = '';
       } catch (err) {
-        logger.warn?.(`[notices] #${key}: drawing the results picture failed, text only: ${short(err)}`);
+        logger.warn?.(`[notices] #${key}: drawing the ${notice.kind} picture failed, text only: ${short(err)}`);
       }
     }
+    notice = { ...notice, text };
     try {
       if (post) {
         await withTimeout(post(notice), timeoutMs, `no answer in ${timeoutMs / 1000} s`);

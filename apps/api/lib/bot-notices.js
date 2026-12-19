@@ -185,6 +185,9 @@ export const RESULT_MESSAGES = {
 };
 
 // Which notices go first: someone is waiting on these.
+/** Notices whose data goes to the QQ bot too (it draws them as picture cards). */
+const PICTURED = new Set(['final', 'ladder_challenge', 'ladder_day']);
+
 export const NOTICE_PRIORITY = { admin: 0, confirm: 1, ban: 1, lobby: 1, ready: 2, soon: 2, result: 3, final: 3, open: 4, top: 4, ladder_day: 4, ladder_challenge: 1, discord_role: 4 };
 // Ready / result notices of one event merged into one message, at most this many.
 export const MERGE_MAX = 8;
@@ -218,8 +221,8 @@ export function noticeBatches(rows, platform = 'qq') {
     if (b.rows.length > 1 && b.kind === 'ready') text = noticeText.readyMany(first.data.event, b.rows.map((r) => [r.data.a, r.data.b]));
     if (b.rows.length > 1 && b.kind === 'result') text = noticeText.resultMany(first.data.event, b.rows.map((r) => r.data.line));
     const ids = b.rows.map((r) => Number(r.id));
-    // The final placings travel along: the bot draws them as a picture.
-    const data = b.kind === 'final' && first.data ? { data: first.data } : {};
+    // The final placings and the ladder's challenge / vehicle of the day travel along: the bot draws them as pictures.
+    const data = PICTURED.has(b.kind) && first.data ? { data: first.data } : {};
     // The Discord bot words each notice itself (in English) from these.
     const items = platform === 'discord' ? { items: b.rows.map((r) => (r.data ? { ...r.data, match_id: r.match_id ?? null } : null)) } : {};
     return {
