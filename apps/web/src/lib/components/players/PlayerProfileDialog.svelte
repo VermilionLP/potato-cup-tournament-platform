@@ -2,7 +2,9 @@
   // Create / edit a player profile from the player list. Players edit their
   // own profile; admins edit anyone, rename IDs, merge, delete and reset the
   // device key (PlayerAdminTools, loaded only for admins). Open with
-  // openCreate() or openEdit(player). Three tabs like the profile dialog:
+  // openCreate() or openEdit(player). From an event page, openEdit(player,
+  // { tournamentId }) also saves the team as the player's team in that event
+  // (tournament_players.team) and pushes the change to the event. Three tabs like the profile dialog:
   // basic profile, linked accounts (Statshark with what was read — admins —,
   // Liquipedia) and, for admins editing a player, management (device key,
   // merge).
@@ -30,6 +32,7 @@
   let open = $state(false);
   let isCreating = $state(false);
   let editingId = $state("");
+  let tournamentId = $state(null); // the event page this was opened from
   let newId = $state("");
   let flag = $state("cn");
   let team = $state("");
@@ -67,6 +70,7 @@
     if (needsIdentity()) return;
     isCreating = true;
     editingId = "";
+    tournamentId = null;
     newId = "";
     flag = "cn";
     team = "";
@@ -82,7 +86,7 @@
     open = true;
   }
 
-  export function openEdit(p) {
+  export function openEdit(p, { tournamentId: tid = null } = {}) {
     if (!isAdmin && p.id !== userState.id) {
       toast.error("编辑其他选手需要管理员权限，请先点击右上角盾牌图标登录");
       return;
@@ -90,6 +94,7 @@
     if (needsIdentity()) return;
     isCreating = false;
     editingId = p.id;
+    tournamentId = tid;
     newId = p.id;
     flag = p.flag || "cn";
     team = p.team || "";
@@ -162,6 +167,7 @@
         link,
         battle_tags: buildContact(contactBase, { qq, discord }),
         statshark_id: normalizeStatsharkId(statshark) ?? "",
+        ...(tournamentId ? { tournament_id: tournamentId } : {}),
       });
 
       toast.dismiss("ps");
