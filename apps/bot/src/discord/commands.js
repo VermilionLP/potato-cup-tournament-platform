@@ -13,6 +13,7 @@ import { pingSite } from '../site.js';
 import { inputOf, parseButton } from './banpick.js';
 import { pictured } from './cards.js';
 import { boardPicture } from './bpcard.js';
+import { commandLine, who } from './log.js';
 import { followUp, interactionOf, reply, usePictures } from './rest.js';
 import {
   COLORS, NOT_BOUND, answeredText, badgesEmbed, checkedInText, en, failed, headToHeadEmbed, helpEmbed, ladderEmbed, openEventsEmbed,
@@ -21,6 +22,13 @@ import {
 
 /** The id the site binds for a Discord user. */
 export const discordKey = (session) => `discord-${session.userId}`;
+
+// A click for the log: "ban Tier I", "drawVehicle -> M4A1".
+function clickText(click, before, after) {
+  const target = click.index != null ? before.groups?.[click.index]?.group : null;
+  const result = /^draw|^remove/.test(click.action) ? after.vehicle || after.group : null;
+  return [click.action, target && en(target), result && `-> ${en(result)}`].filter(Boolean).join(' ');
+}
 
 const note = (text, color = COLORS.brand) => ({ embeds: [{ color, description: text }] });
 const oops = (text) => note(text, COLORS.loss);
@@ -37,14 +45,17 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
   // The Ban / Pick board: a picture with vehicle previews (bpcard.js), the embed without a renderer.
   const board = (v) => boardPicture(v, { publicUrl, render, logger });
   const mayBind = attemptLimiter();
+  // " in #channel" for the log (nothing in a DM).
+  const where = (session) => (session?.guildId && session.channelId ? ` in <#${session.channelId}>` : '');
 
   // Runs a command: its reply (a payload) goes out as the answer; errors become a red line.
   const run = (what, fn) => async ({ session }, ...args) => {
     try {
       const out = await fn(session, ...args);
       if (out) await reply(session, out);
+      logger.info?.(`${who(session)}${where(session)} ${commandLine(what, args)}`);
     } catch (err) {
-      logger.warn?.(`[discord] ${what} failed: ${err?.message || err}`);
+      logger.warn?.(`[discord] ${who(session)}${where(session)} ${commandLine(what, args)} failed: ${err?.message || err}`);
       await reply(session, oops(failed(err))).catch(() => {});
     }
   };
@@ -235,12 +246,13 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
       }
       const after = await site.banpickAct(key, click.matchId, input);
       await reply(session, await board(after));
+      logger.info?.(`${who(session)} Ban/Pick match #${click.matchId}: ${clickText(click, v, after)}`);
     } catch (err) {
       if (err?.status === 409) {
         const fresh = await site.banpick(key, click.matchId).catch(() => null);
         if (fresh) await reply(session, await board(fresh)).catch(() => {});
       }
-      logger.warn?.(`[discord] banpick ${click.action} failed: ${err?.message || err}`);
+      logger.warn?.(`[discord] ${who(session)} Ban/Pick match #${click.matchId} ${click.action} failed: ${err?.message || err}`);
       await privately(failed(err));
     }
   });

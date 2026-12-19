@@ -185,6 +185,7 @@ pm2 restart potato-bot
 - **绑定**：用网站铃铛里同一个绑定码，在 Discord 里发 `/bind 123456`。网站把 Discord 用户记成 `discord-<用户 ID>`（存在 `qq_bindings`，和 QQ 的 openid 放在一起），一个码 10 分钟内能用 3 次（QQ 群、QQ 私聊、Discord）。
 - **赛果对阵图**（`src/discord/duel.js`）：赛果通知按场画一张宽图（Potato Cup 深色橙色风格，一条消息最多 10 张）：胜者在左（橙色高亮、VICTORY）、败者在右（变暗、DEFEAT），圆角方形头像、名字、这场在赛事分组天梯里的 MMR 变化（▲/▼ 和赛后 MMR）、中间大比分（弃权写 W/O）、Ban/Pick 抽到的载具（网站 `/api/vehicle-images/slots` 的图和 BR）、比赛时长（附了录像才有）、赛事名和模式。数据来自 `GET /api/bot/match-card?match_id=`（`apps/api/lib/match-card.js`）。头像是选手绑定的 Discord 账号的头像：机器人用 bot token 读 `GET /users/<id>` 再从 Discord CDN 下载，不存到网站，在内存缓存 1 小时；没绑定 Discord 的显示名字前两个字母。取不到数据或画图失败就发普通赛果卡片。
 - **通知**（英文图片卡片，数据来自 `bot_notices.data`，时间用 Discord 时间标签按看的人所在时区显示）：和 QQ 群同样的通知（比赛就绪、确认比分、轮到禁用、赛果、开放报名、开赛提醒、最终排名图、Top20 揭晓、管理员提醒），外加控制台「游戏里开房」成功后的**开房通知**，发到 `DISCORD_NOTICE_CHANNEL`，@ 的是选手绑定过的 Discord 账号（没绑定的只写名字）。两个机器人各自标记已发送（迁移 068 `bot_notices.discord_sent_at`、`mention_players`；`GET /bot/notices?platform=discord`），互不影响。消息间隔 1 秒。
+- **日志频道**（可选，`DISCORD_LOG_CHANNEL`，`src/discord/log.js`）：机器人做的事发到这个频道（一般是只有管理员能看的频道）：启动 / 重启、每条斜杠指令（谁、在哪个频道、什么参数、成功还是错误）、每次 Ban/Pick 点击（禁了哪个组、抽到什么）、每条发出去的通知、以及控制台日志里的警告（发送失败、画图失败等）。时间是北京时间，2 秒内的几行合成一条消息，用 `<@用户>` 显示名字但不会 @ 到人。设了日志频道时，**管理员提醒**（争议、弃权申报）发到日志频道而不是选手的通知频道。不填就只有 `pm2 logs`。
 - 不需要在 Developer Portal 打开任何特权 Intent（只用 GUILDS、GUILD_MESSAGES、DIRECT_MESSAGES：Discord 对 @ 机器人的消息和私聊仍然给出内容）。
 
 **上线步骤**
@@ -199,7 +200,8 @@ pm2 restart potato-bot
    ```
    脚本装好 Node 22、pnpm、PM2，把代码放到 `/opt/potato-cup`，创建 `apps/bot/.env`。
 5. `nano /opt/potato-cup/apps/bot/.env` 填 `DISCORD_TOKEN`、`DISCORD_NOTICE_CHANNEL`，以及和网站服务器 `apps/api/.env` 相同的 `BOT_TOKEN`（网站上还没有的话先按上面「六」生成）。再运行一次 `bash setup.sh`，它检查网站能否连通、启动 `potato-bot` 并设为开机自启。
-6. 在 Discord 里输入 `/status`，应回复 “Potato Cup bot online. Site: reachable ✓”。
+6. （可选）日志频道：右键一个只有管理员能看的频道 → 复制频道 ID，填进 `.env` 的 `DISCORD_LOG_CHANNEL`（机器人在那个频道也要有发消息权限），`pm2 restart potato-bot`。
+7. 在 Discord 里输入 `/status`，应回复 “Potato Cup bot online. Site: reachable ✓”。
 
 **更新**：主站部署不会更新这台服务器。代码有改动后在这台服务器上运行 `sudo bash setup.sh --update`（拉取 main、安装依赖、重启）。斜杠指令在机器人启动时重新注册，Discord 客户端可能要几分钟或重开才显示新指令。
 
