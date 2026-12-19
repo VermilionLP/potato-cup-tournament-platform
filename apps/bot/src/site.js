@@ -78,6 +78,9 @@ export function createSite({ siteUrl, botToken, timeoutMs = 8000, fetchImpl = fe
     banpickAct: (openid, matchId, input) => call('POST', '/bot/banpick', { openid, match_id: matchId, ...input }),
     dispute: (openid) => call('POST', '/bot/dispute', { openid }),
     // A finished match for the Discord result card (players, MMR change, vehicle, bound Discord ids).
+    /** An open match (names, Ban / Pick on, players' Discord ids) and its board as anyone sees it: for match threads. */
+    openMatch: (matchId) => call('GET', `/bot/match?match_id=${enc(matchId)}`),
+    banpickBoard: (matchId) => call('GET', `/bot/banpick?match_id=${enc(matchId)}`),
     matchCard: (matchId) => call('GET', `/bot/match-card?match_id=${enc(matchId)}`),
     // Public data for the ranking cards.
     ladderBoard: () => call('GET', '/ladder'),

@@ -21,6 +21,7 @@ import { noticePayload } from './discord/text.js';
 import { sendToChannel } from './discord/rest.js';
 import { duelPayload } from './discord/duel.js';
 import { createChannelLog } from './discord/log.js';
+import { createThreads, matchOf } from './discord/threads.js';
 
 // Koishi's ESM build fails to load on Node 22 (@koishijs/loader), and the
 // adapters require() the CommonJS build: load everything through require so
@@ -124,20 +125,42 @@ if (config.botToken) {
   }
   if (config.discord?.noticeChannel) {
     const getBot = discordBot;
-    const channel = config.discord.noticeChannel;
+    const { noticeChannel: channel, logChannel, resultChannel } = config.discord;
+    const render = pictures?.cards.render || null;
+    const threads = config.discord.matchThreads ? createThreads({ site, channel, publicUrl, render, logger: discordLog }) : null;
+    // Where a notice goes: admin alerts to the log channel, results and final
+    // standings to the result channel, a match's notices to its thread.
+    const channelOf = (kind) => {
+      if (kind === 'admin' && logChannel) return logChannel;
+      if ((kind === 'result' || kind === 'final') && resultChannel) return resultChannel;
+      return channel;
+    };
     startNoticeLoop({
       site, getBot, groupId: channel, h, platform: 'discord', pauseFor: () => 1000, logger: discordLog,
-      // Results as duel cards (discord/duel.js) when they can be drawn, else the ordinary card.
-      // Admin alerts go to the log channel when there is one (not for the players' channel).
       post: async (notice) => {
         const bot = getBot();
+        const ids = (notice.ids || [notice.id]).filter(Boolean).join(',');
+        if (threads) {
+          try {
+            const thread = await threads.post(bot, notice);
+            if (thread) {
+              discordLog.info(`Notice #${ids} (${notice.kind}) posted in <#${thread}>`);
+              return thread;
+            }
+          } catch (err) {
+            discordLog.warn(`[threads] notice #${ids} (${notice.kind}): ${err?.message || err}; posting in the channel`);
+          }
+        }
         const base = noticePayload(notice, publicUrl);
-        const duel = notice.kind === 'result'
-          ? await duelPayload(notice, base, { site, render: pictures?.cards.render || null, bot, publicUrl })
-          : null;
-        const to = notice.kind === 'admin' && config.discord.logChannel ? config.discord.logChannel : channel;
+        // Results as duel cards (discord/duel.js) when they can be drawn, else the ordinary card.
+        const duel = notice.kind === 'result' ? await duelPayload(notice, base, { site, render, bot, publicUrl }) : null;
+        const to = channelOf(notice.kind);
         const sent = await sendToChannel(bot, to, duel || base);
-        discordLog.info(`Notice #${(notice.ids || [notice.id]).filter(Boolean).join(',')} (${notice.kind}) posted in <#${to}>`);
+        discordLog.info(`Notice #${ids} (${notice.kind}) posted in <#${to}>`);
+        // The match is over: close its thread.
+        if (threads && notice.kind === 'result' && matchOf(notice)) {
+          await threads.close(bot, matchOf(notice), to).catch((err) => discordLog.warn(`[threads] closing match #${matchOf(notice)}: ${err?.message || err}`));
+        }
         return sent;
       },
     });

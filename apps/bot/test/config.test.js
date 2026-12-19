@@ -82,3 +82,11 @@ test('Discord bot answers slash commands, private messages and messages that @ i
   assert.equal(allowSession({ platform: 'discord', type: 'message', isDirect: true, stripped: {} }, config), true);
   assert.equal(allowSession({ platform: 'discord', type: 'interaction/command' }, config), true);
 });
+
+test('Discord result channel and match threads', () => {
+  const c = readConfig({ DISCORD_TOKEN: 't', DISCORD_NOTICE_CHANNEL: '123456789012345678', DISCORD_RESULT_CHANNEL: '1567775234587631668' });
+  assert.equal(c.discord.resultChannel, '1567775234587631668');
+  assert.equal(c.discord.matchThreads, true);
+  assert.equal(readConfig({ DISCORD_TOKEN: 't', DISCORD_MATCH_THREADS: 'false' }).discord.matchThreads, false);
+  assert.equal(readConfig({ DISCORD_TOKEN: 't', DISCORD_RESULT_CHANNEL: 'results' }).problems.length, 1);
+});

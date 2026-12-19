@@ -14,12 +14,14 @@ test('a match\'s MMR change comes from the ladder history row of that match', ()
   assert.equal(ratingChange(history, 10, 'A'), null);
 });
 
-test('Discord notice items carry their match id (for the result cards)', () => {
+test('Discord notices: one per match (threads, result cards), items carry the match id', () => {
   const rows = [
     { id: 1, kind: 'result', tournament_id: 'w', match_id: 9, text: 'x', mentions: [], data: { a: 'A', b: 'B', s1: 2, s2: 1, winner: 'A', event: 'W', line: 'l' }, created_at: new Date() },
     { id: 2, kind: 'result', tournament_id: 'w', match_id: 10, text: 'y', mentions: [], data: { a: 'C', b: 'D', s1: 2, s2: 0, winner: 'C', event: 'W', line: 'm' }, created_at: new Date() },
   ];
-  const [batch] = noticeBatches(rows, 'discord');
-  assert.deepEqual(batch.items.map((x) => x.match_id), [9, 10]);
-  assert.equal(noticeBatches(rows, 'qq')[0].items, undefined);
+  const batches = noticeBatches(rows, 'discord');
+  assert.deepEqual(batches.map((b) => [b.match_id, b.items.map((x) => x.match_id)]), [[9, [9]], [10, [10]]]);
+  const qq = noticeBatches(rows, 'qq');
+  assert.equal(qq.length, 1); // QQ still merges an event's results
+  assert.equal(qq[0].items, undefined);
 });

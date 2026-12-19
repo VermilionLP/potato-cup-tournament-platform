@@ -115,6 +115,17 @@ export function BotRepo(db) {
       `, [playerId])).rows;
     },
 
+    /** One open match by id (as openMatches, plus whether its event has Ban / Pick), or null. */
+    async openMatch(matchId) {
+      return (await db.query(`
+        SELECT m.*, t.name AS tournament_name, t.banpick_enabled
+        FROM axsuck.matches m
+        JOIN axsuck.tournaments t ON t.id = m.tournament_id
+        WHERE m.id = $1 AND t.status = 'in_progress' AND m.status = 'pending'
+          AND m.player1_id IS NOT NULL AND m.player2_id IS NOT NULL AND m.player1_id <> m.player2_id
+      `, [matchId])).rows[0] || null;
+    },
+
     /** Events taking sign-ups, in the order the bot numbers them; whether `playerId` is in each. */
     async openEvents(playerId) {
       return (await db.query(`

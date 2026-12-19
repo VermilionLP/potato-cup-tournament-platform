@@ -185,6 +185,8 @@ pm2 restart potato-bot
 - **绑定**：用网站铃铛里同一个绑定码，在 Discord 里发 `/bind 123456`。网站把 Discord 用户记成 `discord-<用户 ID>`（存在 `qq_bindings`，和 QQ 的 openid 放在一起），一个码 10 分钟内能用 3 次（QQ 群、QQ 私聊、Discord）。
 - **赛果对阵图**（`src/discord/duel.js`）：赛果通知按场画一张宽图（Potato Cup 深色橙色风格，一条消息最多 10 张）：胜者在左（橙色高亮、VICTORY）、败者在右（变暗、DEFEAT），圆角方形头像、名字、这场在赛事分组天梯里的 MMR 变化（▲/▼ 和赛后 MMR）、中间大比分（弃权写 W/O）、Ban/Pick 抽到的载具（网站 `/api/vehicle-images/slots` 的图和 BR）、比赛时长（附了录像才有）、赛事名和模式。数据来自 `GET /api/bot/match-card?match_id=`（`apps/api/lib/match-card.js`）。头像是选手绑定的 Discord 账号的头像：机器人用 bot token 读 `GET /users/<id>` 再从 Discord CDN 下载，不存到网站，在内存缓存 1 小时；没绑定 Discord 的显示名字前两个字母。取不到数据或画图失败就发普通赛果卡片。
 - **通知**（英文图片卡片，数据来自 `bot_notices.data`，时间用 Discord 时间标签按看的人所在时区显示）：和 QQ 群同样的通知（比赛就绪、确认比分、轮到禁用、赛果、开放报名、开赛提醒、最终排名图、Top20 揭晓、管理员提醒），外加控制台「游戏里开房」成功后的**开房通知**，发到 `DISCORD_NOTICE_CHANNEL`，@ 的是选手绑定过的 Discord 账号（没绑定的只写名字）。两个机器人各自标记已发送（迁移 068 `bot_notices.discord_sent_at`、`mention_players`；`GET /bot/notices?platform=discord`），互不影响。消息间隔 1 秒。
+- **每场比赛一个子区**（`src/discord/threads.js`，默认开，`DISCORD_MATCH_THREADS=false` 关掉）：一场比赛的第一条通知到来时，机器人在通知频道发一行「⚔️ A vs B · 赛事」并从它开一个子区，名字是 `#<比赛 ID> · A vs B`。这场比赛的通知（比赛就绪、轮到禁用、确认比分、开房）都发在子区里并 @ 选手；「轮到禁用」直接发 Ban/Pick 面板图和按钮（`GET /api/bot/banpick?match_id=` 不带 openid，看到的是公共视角，按钮仍按点的人的绑定身份操作）。赛果出来后，子区里发一句「Match over」，然后归档并锁定（锁定需要「管理子区」权限，没有就只归档）。重启后按名字找回子区（活跃的和已归档的），不在磁盘上存状态。开子区失败时通知照旧发到频道里。比赛信息来自 `GET /api/bot/match?match_id=`（只返回还没打完的比赛）。Discord 上每条通知只对应一场比赛（不再把同一赛事的多场合并成一条）。
+- **赛果频道**（可选，`DISCORD_RESULT_CHANNEL`）：每场的赛果对阵图和赛事最终排名发到这个频道；不填就发到通知频道。
 - **日志频道**（可选，`DISCORD_LOG_CHANNEL`，`src/discord/log.js`）：机器人做的事发到这个频道（一般是只有管理员能看的频道）：启动 / 重启、每条斜杠指令（谁、在哪个频道、什么参数、成功还是错误）、每次 Ban/Pick 点击（禁了哪个组、抽到什么）、每条发出去的通知、以及控制台日志里的警告（发送失败、画图失败等）。时间是北京时间，2 秒内的几行合成一条消息，用 `<@用户>` 显示名字但不会 @ 到人。设了日志频道时，**管理员提醒**（争议、弃权申报）发到日志频道而不是选手的通知频道。不填就只有 `pm2 logs`。
 - 不需要在 Developer Portal 打开任何特权 Intent（只用 GUILDS、GUILD_MESSAGES、DIRECT_MESSAGES：Discord 对 @ 机器人的消息和私聊仍然给出内容）。
 
@@ -192,7 +194,8 @@ pm2 restart potato-bot
 
 1. [Discord Developer Portal](https://discord.com/developers/applications) → New Application → 左侧 **Bot** → Reset Token，保存 token（只显示一次，不要发到聊天里）。同一页把 Public Bot 关掉（只有你能邀请）。
 2. 左侧 **General Information** 复制 Application ID，打开下面的链接把机器人拉进你的 Discord 服务器（权限：查看频道、发消息、嵌入链接、上传文件、读消息记录）：
-   `https://discord.com/oauth2/authorize?client_id=<Application ID>&scope=bot+applications.commands&permissions=117760`
+   `https://discord.com/oauth2/authorize?client_id=<Application ID>&scope=bot+applications.commands&permissions=326417632256`
+   （另含创建公开子区、在子区发消息、管理子区。已经拉进服务器的机器人不用重新邀请，在频道权限里给它加上这三项即可。）
 3. Discord 设置 → 高级 → 打开**开发者模式**，右键发通知的频道 →「复制频道 ID」。
 4. 在海外服务器上（root，阿里云控制台的「远程连接」即可）：
    ```bash
@@ -201,7 +204,8 @@ pm2 restart potato-bot
    脚本装好 Node 22、pnpm、PM2，把代码放到 `/opt/potato-cup`，创建 `apps/bot/.env`。
 5. `nano /opt/potato-cup/apps/bot/.env` 填 `DISCORD_TOKEN`、`DISCORD_NOTICE_CHANNEL`，以及和网站服务器 `apps/api/.env` 相同的 `BOT_TOKEN`（网站上还没有的话先按上面「六」生成）。再运行一次 `bash setup.sh`，它检查网站能否连通、启动 `potato-bot` 并设为开机自启。
 6. （可选）日志频道：右键一个只有管理员能看的频道 → 复制频道 ID，填进 `.env` 的 `DISCORD_LOG_CHANNEL`（机器人在那个频道也要有发消息权限），`pm2 restart potato-bot`。
-7. 在 Discord 里输入 `/status`，应回复 “Potato Cup bot online. Site: reachable ✓”。
+7. （可选）赛果频道：同样复制频道 ID，填 `DISCORD_RESULT_CHANNEL`。
+8. 在 Discord 里输入 `/status`，应回复 “Potato Cup bot online. Site: reachable ✓”。
 
 **更新**：主站部署不会更新这台服务器。代码有改动后在这台服务器上运行 `sudo bash setup.sh --update`（拉取 main、安装依赖、重启）。斜杠指令在机器人启动时重新注册，Discord 客户端可能要几分钟或重开才显示新指令。
 
