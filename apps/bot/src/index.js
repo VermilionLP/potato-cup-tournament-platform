@@ -16,6 +16,9 @@ import { createSite, pingSite } from './site.js';
 import { registerCommands } from './commands.js';
 import { createRenderer } from './cards.js';
 import { startNoticeLoop } from './notices.js';
+import { registerDiscord } from './discord/commands.js';
+import { noticePayload } from './discord/text.js';
+import { sendToChannel } from './discord/rest.js';
 
 // Koishi's ESM build fails to load on Node 22 (@koishijs/loader), and the
 // adapters require() the CommonJS build: load everything through require so
@@ -78,25 +81,34 @@ if (config.discord) {
 app.middleware((session, next) => (allowSession(session, config) ? next() : undefined), true);
 
 // Setup check: proves the message path (QQ -> bot -> website -> QQ) works.
-app.command('状态', '检查机器人和网站是否连通')
-  .alias('status')
-  .action(async ({ session }) => {
-    const site = await pingSite(config.siteUrl);
-    const who = { qq: '官方机器人', discord: 'Discord 机器人' }[session.platform] || '社区机器人';
-    return `${who}在线。网站 API：${site.ok ? '正常' : `无法连接（${site.error}）`}`;
-  });
+// (The Discord bot has its own /status, src/discord/commands.js.)
+if (config.qq || config.onebot) {
+  app.command('状态', '检查机器人和网站是否连通')
+    .alias('status')
+    .action(async ({ session }) => {
+      const site = await pingSite(config.siteUrl);
+      const who = session.platform === 'qq' ? '官方机器人' : '社区机器人';
+      return `${who}在线。网站 API：${site.ok ? '正常' : `无法连接（${site.error}）`}`;
+    });
+}
 
 if (config.botToken) {
   const site = createSite({ siteUrl: config.siteUrl, botToken: config.botToken });
   // Picture cards (the official bot's replies, the community bot's results
   // post); text if the renderer cannot start.
   let pictures = null;
-  try {
-    pictures = { cards: createRenderer({ siteHost: config.siteHost }), h };
-  } catch (err) {
-    console.warn(`[bot] picture cards are off: ${err?.message || err}`);
+  // (The Discord bot answers with embeds: no renderer there.)
+  if (config.qq || config.onebot) {
+    try {
+      pictures = { cards: createRenderer({ siteHost: config.siteHost }), h };
+    } catch (err) {
+      console.warn(`[bot] picture cards are off: ${err?.message || err}`);
+    }
   }
-  if (config.qq || config.discord) registerCommands(app, site, console, pictures);
+  if (config.qq) registerCommands(app, site, console, pictures);
+  // The site's public address for links in the Discord embeds.
+  const publicUrl = `https://${config.siteHost}`;
+  if (config.discord) registerDiscord(app, { site, siteUrl: config.siteUrl, publicUrl });
   if (config.onebot) {
     // The online OneBot bot, or null while NapCat is down or logging in.
     const getBot = () => app.bots.find((b) => b.platform === 'onebot' && b.status === Universal.Status.ONLINE) || null;
@@ -104,9 +116,10 @@ if (config.botToken) {
   }
   if (config.discord?.noticeChannel) {
     const getBot = () => app.bots.find((b) => b.platform === 'discord' && b.status === Universal.Status.ONLINE) || null;
+    const channel = config.discord.noticeChannel;
     startNoticeLoop({
-      site, getBot, groupId: config.discord.noticeChannel, h, cards: pictures?.cards || null,
-      platform: 'discord', pauseFor: () => 1000,
+      site, getBot, groupId: channel, h, platform: 'discord', pauseFor: () => 1000,
+      post: (notice) => sendToChannel(getBot(), channel, noticePayload(notice, publicUrl)),
     });
   }
 } else {

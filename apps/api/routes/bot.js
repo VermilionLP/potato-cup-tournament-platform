@@ -18,6 +18,9 @@
 // Results: POST /bot/report (the bound player's score, theirs first),
 // /bot/confirm and /bot/dispute (the opponent's answer), with the site's
 // rules (lib/player-reports.js, lib/match-reports.js).
+// Ban / Pick (Discord buttons): GET /bot/banpick?openid=&match_id= shows
+// the bound player's match, POST /bot/banpick {openid, match_id, action,
+// group, rev} acts for them with the site's rules (lib/banpick-action.js).
 // A binding code works for two openids (a group and a private chat: QQ
 // gives a person a different openid in each) within its 10 minutes.
 
@@ -32,6 +35,8 @@ import { MatchRepo } from '../repositories/match-repo.js';
 import { requireSelfOrAdmin } from '../lib/admin.js';
 import { attentionItems } from '../lib/attention.js';
 import { BotRepo } from '../repositories/bot-repo.js';
+import { banpickView, runBanpick } from '../lib/banpick-action.js';
+import { availableGroups, availableVehicles, banTurn, bannedBy, canConfirm as canConfirmDraw, rerollsLeft } from '@potato-cup/shared/banpick.js';
 
 export const BIND_CODE_TTL_MINUTES = 10;
 // One code binds a QQ group, a QQ private chat (different openids) and Discord.
@@ -325,5 +330,70 @@ export default async function botRoutes(fastify) {
     return { data: view(m, playerId, { result: action === 'confirm' ? 'confirmed' : 'disputed', status: after?.status || null }) };
   }
   fastify.post('/bot/confirm', (req) => answer(req, 'confirm'));
+
+  // ---- Ban / Pick ----
+
+  // A match's Ban / Pick as the bot shows it: whose turn, the groups (with
+  // who banned which), the drawn group and vehicle, what can be done now.
+  function banpickOut(m, record, grouped, me) {
+    const state = record.state;
+    const side = m.player1_id === me ? 'A' : m.player2_id === me ? 'B' : null;
+    const open = new Set(availableGroups(state, grouped));
+    return {
+      match_id: m.id,
+      tournament_id: m.tournament_id,
+      tournament: m.tournament_name || null,
+      a: nameOf(m, m.player1_id),
+      b: nameOf(m, m.player2_id),
+      side,
+      rev: record.rev,
+      phase: state.phase,
+      turn: banTurn(state),
+      rules: state.rules,
+      bans: state.bans.map((x) => ({ by: x.by, group: x.group })),
+      group: state.group,
+      group_confirmed: Boolean(state.groupConfirmed),
+      vehicle: state.vehicle,
+      can_confirm: canConfirmDraw(state),
+      rerolls: rerollsLeft(state),
+      groups: grouped.map((g) => ({ group: g.group, count: g.vehicles.length, banned_by: bannedBy(state, g.group), available: open.has(g.group) })),
+      vehicles: state.group ? availableVehicles(state, grouped, state.group) : [],
+    };
+  }
+  // The bound player's open match (match_id, or the only one with a Ban / Pick).
+  async function banpickMatch(playerId, matchId) {
+    const list = await openMatchesOf(playerId);
+    if (matchId) {
+      const m = list.find((x) => x.id === Number(matchId));
+      if (!m) throw notFoundMatch('这场比赛不是你的，或者已经结束了');
+      return m;
+    }
+    const withBp = [];
+    for (const m of list) {
+      const t = (await fastify.db.query('SELECT banpick_enabled FROM axsuck.tournaments WHERE id = $1', [m.tournament_id])).rows[0];
+      if (t?.banpick_enabled) withBp.push(m);
+    }
+    return pickMatch(withBp, null, '你现在没有需要 Ban/Pick 的比赛。');
+  }
+
+  fastify.get('/bot/banpick', async (req) => {
+    requireBot(fastify, req);
+    const playerId = await boundPlayer(openidOf(fastify, req.query?.openid));
+    const m = await banpickMatch(playerId, req.query?.match_id);
+    const { record, grouped } = await banpickView(fastify, m.tournament_id, m);
+    return { data: banpickOut(m, record, grouped, playerId) };
+  });
+
+  fastify.post('/bot/banpick', async (req) => {
+    requireBot(fastify, req);
+    const playerId = await boundPlayer(openidOf(fastify, req.body?.openid));
+    const m = await banpickMatch(playerId, req.body?.match_id);
+    const { action, group = null, rev = null } = req.body || {};
+    // Players only: no reset, and undo only of their own ban (the shared rules).
+    await runBanpick(fastify, { tournamentId: m.tournament_id, match: m, input: { action, group, rev }, requester: playerId });
+    const fresh = { ...m, banpick: (await MatchRepo(fastify.db).getById(m.id))?.banpick };
+    const { record, grouped } = await banpickView(fastify, m.tournament_id, fresh);
+    return { data: banpickOut(fresh, record, grouped, playerId) };
+  });
   fastify.post('/bot/dispute', (req) => answer(req, 'dispute'));
 }

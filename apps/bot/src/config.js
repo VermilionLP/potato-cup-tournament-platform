@@ -81,6 +81,12 @@ export function readConfig(env) {
     }
   }
 
+  // The Discord bot has its own (English) commands, some with the same
+  // words as the QQ bots' aliases: it runs in a process of its own.
+  if (discord && (qq || onebot)) {
+    problems.push('Run the Discord bot on its own: leave QQ_* and ONEBOT_* empty in this .env (the QQ bots run on the site\'s server).');
+  }
+
   if (!qq && !onebot && !discord && problems.length === 0) {
     problems.push('No bot is configured: fill in apps/bot/.env (see .env.example).');
   }

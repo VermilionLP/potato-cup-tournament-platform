@@ -17,7 +17,8 @@
 //
 // The Discord bot runs the same loop on its own copy of the queue
 // (platform 'discord'): it posts in one channel, @s the Discord accounts the
-// site found bound to the players, skips the member check and pauses less.
+// site found bound to the players, skips the member check and pauses less;
+// `post(notice)` sends its own message (an English embed, src/discord).
 //
 // An event's final placings (kind 'final') also carry a results picture,
 // drawn here from the notice's data (cards.final); text only if drawing
@@ -92,7 +93,7 @@ export function withTimeout(promise, ms, what = 'timed out') {
  */
 export async function deliverOnce({
   site, getBot, groupId, h, logger = console, pause = sleep, random = Math.random, failures = new Map(), timeoutMs = SEND_TIMEOUT_MS,
-  memberCache = {}, cards = null, platform = 'qq', pauseFor = pauseMs,
+  memberCache = {}, cards = null, platform = 'qq', pauseFor = pauseMs, post = null,
 }) {
   const bot = getBot();
   if (!bot) return 0;
@@ -116,6 +117,19 @@ export async function deliverOnce({
       }
     }
     try {
+      if (post) {
+        await withTimeout(post(notice), timeoutMs, `no answer in ${timeoutMs / 1000} s`);
+        failures.delete(key);
+        posted += 1;
+        try {
+          await site.markSent(ids, platform);
+        } catch (err) {
+          logger.warn?.(`[notices] marking #${key} sent failed: ${err?.message || err}`);
+          break;
+        }
+        await pause(pauseFor(random));
+        continue;
+      }
       const message = noticeMessage(h, notice, members, image);
       try {
         await send(message);

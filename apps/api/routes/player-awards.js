@@ -67,7 +67,9 @@ export function topDescriber(db) {
     const ranking = await data.seasonRanking(season);
     const mine = ranking.find((r) => r.id === id);
     const r = buildSeasonRecap(id, season, await data.context(), mine ? { total: mine.total, rank: mine.rank } : null);
-    return { name: r.player.name, line: noticeText.topStats(r) };
+    // stats: the same numbers for the Discord bot, which words them in English.
+    const stats = { points: r.points?.total ?? null, events: r.events, wins: r.wins, losses: r.losses, titles: r.titles };
+    return { name: r.player.name, line: noticeText.topStats(r), stats };
   };
 }
 

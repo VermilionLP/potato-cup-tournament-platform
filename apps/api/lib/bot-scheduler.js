@@ -34,6 +34,7 @@ export async function queueEventReminders(db, now = Date.now(), log = console) {
       tournamentId: e.id,
       text: noticeText.soon(e.name, time, e.checkin_enabled),
       mention: players,
+      data: { event: e.name, scheduled_time: e.scheduled_time || null, checkin: Boolean(e.checkin_enabled) },
     }, log)) queued += 1;
   }
   return queued;
@@ -60,8 +61,9 @@ export async function queueTopReveals(db, now = Date.now(), log = console, descr
     const ranking = normalizeRanking(row.ranking);
     for (const rank of ranks) {
       const id = ranking[rank - 1];
-      const { name, line } = await describe(row.season, id);
-      if (await queueBotNotice(db, { kind: 'top', tournamentId: null, text: noticeText.topReveal(row.season, rank, name, line), mention: [id] }, log)) queued += 1;
+      const { name, line, stats = null } = await describe(row.season, id);
+      const data = { season: row.season, rank, name, last: rank === 1, ...(stats ? { stats } : {}) };
+      if (await queueBotNotice(db, { kind: 'top', tournamentId: null, text: noticeText.topReveal(row.season, rank, name, line), mention: [id], data }, log)) queued += 1;
     }
   }
   return queued;

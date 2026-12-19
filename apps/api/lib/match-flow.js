@@ -138,6 +138,14 @@ export async function notifyReportToConfirm(db, tournamentId, match, report, log
       text: noticeText.confirm(event?.name, names.get(match.player1_id) || match.player1_id, report.score1, report.score2, names.get(match.player2_id) || match.player2_id),
       mention: [opponent],
       matchId: match.id,
+      data: {
+        event: event?.name || null,
+        a: names.get(match.player1_id) || match.player1_id,
+        b: names.get(match.player2_id) || match.player2_id,
+        s1: report.score1,
+        s2: report.score2,
+        by: names.get(report.by) || report.by,
+      },
     }, log);
   }
   if (!push) return 0;
@@ -193,7 +201,17 @@ export async function notifyResults(db, tournamentId, log) {
     const text = m.status === 'walkover'
       ? noticeText.walkover(event.name, m.winner_id, loser)
       : noticeText.result(event.name, m.player1_id, m.score1, m.score2, m.player2_id, m.winner_id);
-    if (await queueBotNotice(db, { kind: 'result', tournamentId, text, matchId: m.id, data: { event: event.name, line } }, log)) queued += 1;
+    const data = {
+      event: event.name,
+      line,
+      a: m.player1_id,
+      b: m.player2_id,
+      s1: m.score1,
+      s2: m.score2,
+      winner: m.winner_id,
+      walkover: m.status === 'walkover',
+    };
+    if (await queueBotNotice(db, { kind: 'result', tournamentId, text, matchId: m.id, data }, log)) queued += 1;
   }
   return queued;
 }
@@ -223,6 +241,13 @@ export async function notifyBanTurn(db, tournamentId, match, record, log) {
       text: noticeText.ban(event?.name, playerId, before.replace(/，$/, '')),
       mention: [playerId],
       matchId: match.id,
+      data: {
+        event: event?.name || null,
+        player: playerId,
+        opponent: who,
+        // The opponent's last ban: a group, or null for a pass (no ban yet: no `last`).
+        ...(last ? { last: last.group || null } : {}),
+      },
     }, log);
   }
   if (!push) return 0;

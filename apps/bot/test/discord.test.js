@@ -1,0 +1,169 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { en, noticePayload, unixOf, when, helpEmbed, scheduleEmbed } from '../src/discord/text.js';
+import { boardPayload, inputOf, parseButton } from '../src/discord/banpick.js';
+import { registerDiscord } from '../src/discord/commands.js';
+import { body } from '../src/discord/rest.js';
+
+const SITE = 'https://cup.example';
+
+test('site messages come out in English, names stay as they are', () => {
+  assert.equal(en('现在不能进行这个操作'), "That can't be done right now.");
+  assert.equal(en('现在轮到 B 方禁用'), "It is side B's turn to ban.");
+  assert.match(en('你还没有绑定选手。请在网站右上角铃铛的「QQ 群提醒」里获取绑定码，然后 @我 发送「绑定 123456」。'), /^You have not linked/);
+  assert.equal(en('土豆杯冬月赛'), '土豆杯冬月赛');
+  assert.equal(en('Alpha'), 'Alpha');
+});
+
+test('Beijing times become Discord time tags', () => {
+  assert.equal(unixOf('2026-12-20T20:00'), Date.UTC(2026, 11, 20, 12, 0) / 1000);
+  assert.equal(when('2026-12-20T20:00'), `<t:${Date.UTC(2026, 11, 20, 12, 0) / 1000}:f>`);
+  assert.equal(when('2026-12-20'), `<t:${Date.UTC(2026, 11, 19, 16, 0) / 1000}:D>`);
+  assert.equal(when(null), 'TBD');
+});
+
+test('notices: English embeds, @s in the text, links to the event', () => {
+  const ready = noticePayload({
+    kind: 'ready', tournament_id: 'w40', mentions: ['123456789012345678'],
+    items: [{ event: 'Weekly #40', a: 'Alpha', b: 'Bravo' }, { event: 'Weekly #40', a: 'Charlie', b: 'Delta' }],
+  }, SITE);
+  assert.equal(ready.content, '<@123456789012345678>');
+  assert.deepEqual(ready.allowed_mentions, { parse: [], users: ['123456789012345678'] });
+  assert.equal(ready.embeds[0].title, 'Matches ready');
+  assert.match(ready.embeds[0].description, /\*\*Alpha\*\* vs \*\*Bravo\*\*\n\*\*Charlie\*\* vs \*\*Delta\*\*/);
+  assert.equal(ready.embeds[0].url, 'https://cup.example/tournament/w40');
+
+  const ban = noticePayload({ kind: 'ban', tournament_id: 'w40', match_id: 9, mentions: [], items: [{ event: 'W', player: 'Alpha', opponent: 'Bravo', last: 'Jets' }] }, SITE);
+  assert.match(ban.embeds[0].description, /Bravo banned \*\*Jets\*\*/);
+  assert.equal(ban.components[0].components[0].custom_id, 'bp:9:open');
+
+  const result = noticePayload({ kind: 'result', tournament_id: 'w', items: [
+    { a: 'Alpha', b: 'Bravo', s1: 2, s2: 1, winner: 'Alpha' },
+    { a: 'Charlie', b: 'Delta', winner: 'Delta', walkover: true },
+  ] }, SITE);
+  assert.match(result.embeds[0].description, /\*\*Alpha\*\* 2 : 1 \*\*Bravo\*\* · Alpha wins\n\*\*Delta\*\* wins by walkover \(Charlie forfeited\)/);
+
+  const lobby = noticePayload({ kind: 'lobby', tournament_id: 'w', items: [{ a: 'A', b: 'B', room: 'PC · W', vehicle: 'F-16A' }] }, SITE);
+  assert.match(lobby.embeds[0].description, /PC · W.*\n.*F-16A/s);
+
+  // Older rows without data: the site's text, translated where it can be.
+  const old = noticePayload({ kind: 'unknown', text: '现在不能进行这个操作', items: [] }, SITE);
+  assert.equal(old.embeds[0].description, "That can't be done right now.");
+  for (const kind of ['confirm', 'open', 'soon', 'top', 'admin']) {
+    const p = noticePayload({ kind, tournament_id: 'w', items: [{ event: 'W', a: 'A', b: 'B', s1: 1, s2: 0, by: 'A', season: '2026', rank: 3, name: 'A', scheduled_time: '2026-12-20T20:00', problem: 'dispute' }] }, SITE);
+    assert.doesNotMatch(JSON.stringify(p), /[一-鿿]/, `${kind} is all English`);
+  }
+});
+
+test('help and schedule are English', () => {
+  assert.doesNotMatch(JSON.stringify(helpEmbed(SITE)), /[一-鿿]/);
+  const s = scheduleEmbed({ player_id: 'Alpha', events: [{ id: 'w', name: 'Weekly', status: 'registration', scheduled_time: '2026-12-20T20:00', checkin_enabled: true, checkin_open: true }], now: [{ kind: 'ban', tournament: 'Weekly', opponent: 'Bravo' }] }, SITE);
+  assert.match(s.description, /Your turn to ban \(vs Bravo\)/);
+  assert.match(s.fields[0].value, /Check-in is open/);
+});
+
+const view = (over = {}) => ({
+  match_id: 7, tournament_id: 'w', tournament: 'Weekly', a: 'Alpha', b: 'Bravo', side: 'A', rev: 2,
+  phase: 'ban', turn: 'B', rules: { bansPerPlayer: 1, drawVehicle: true }, bans: [{ by: 'A', group: 'Jets' }],
+  group: null, vehicle: null, can_confirm: false, rerolls: { groups: null, vehicles: 1 },
+  groups: [{ group: 'Jets', count: 3, banned_by: 'A', available: false }, { group: 'Props', count: 4, banned_by: null, available: true }, { group: 'Bombers', count: 2, banned_by: null, available: true }],
+  vehicles: [],
+  ...over,
+});
+
+test('the Ban / Pick board: a button per group that can be banned, then the draw buttons', () => {
+  const ban = boardPayload(view(), SITE);
+  const ids = ban.components.flatMap((r) => r.components.map((c) => c.custom_id || c.url));
+  assert.deepEqual(ids, ['bp:7:2:ban:1', 'bp:7:2:ban:2', 'bp:7:2:pass', 'bp:7:2:undo', 'bp:7:refresh', 'https://cup.example/tournament/w']);
+  assert.match(ban.embeds[0].description, /Turn: \*\*Bravo\*\* \(side B\)/);
+  assert.match(ban.embeds[0].fields[0].value, /~~Jets~~ · banned by Alpha/);
+
+  const drawn = boardPayload(view({ phase: 'drawGroup', turn: null, group: 'Props' }), SITE);
+  const labels = drawn.components[0].components.map((c) => c.label);
+  assert.deepEqual(labels.slice(0, 2), ['Use Props', 'Reroll group']);
+
+  const vehicle = boardPayload(view({ phase: 'drawVehicle', turn: null, group: 'Props', vehicle: 'Bf 109 F-4', can_confirm: true }), SITE);
+  assert.deepEqual(vehicle.components[0].components.slice(0, 2).map((c) => c.label), ['Confirm Bf 109 F-4', 'Reroll vehicle (1 left)']);
+
+  const done = boardPayload(view({ phase: 'done', turn: null, group: 'Props', vehicle: 'Bf 109 F-4' }), SITE);
+  assert.match(done.embeds[0].description, /Result: Bf 109 F-4/);
+  assert.equal(done.components[0].components.length, 2, 'only refresh and the site link');
+  assert.doesNotMatch(JSON.stringify([ban, drawn, vehicle, done]), /[一-鿿]/);
+});
+
+test('button ids', () => {
+  assert.deepEqual(parseButton('bp:7:2:ban:1'), { matchId: 7, rev: 2, action: 'ban', index: 1 });
+  assert.deepEqual(parseButton('bp:7:open'), { matchId: 7, action: 'open' });
+  assert.equal(parseButton('other'), null);
+  assert.deepEqual(inputOf(parseButton('bp:7:2:ban:1'), view()), { action: 'ban', group: 'Props', rev: 2 });
+  assert.equal(inputOf(parseButton('bp:7:2:ban:9'), view()), null);
+  assert.deepEqual(inputOf(parseButton('bp:7:2:drawGroup'), view()), { action: 'drawGroup', group: null, rev: 2 });
+});
+
+test('files go multipart, plain payloads as JSON', () => {
+  assert.deepEqual(body({ content: 'x' }), { content: 'x' });
+  assert.ok(body({ content: 'x', files: [{ name: 'a.png', data: Buffer.from('1') }] }) instanceof FormData);
+});
+
+// A Koishi app with the Discord commands and a fake Discord HTTP client.
+function harness(site) {
+  const { Context } = createRequire(import.meta.url)('koishi');
+  const app = new Context({ prefix: ['', '/'] });
+  registerDiscord(app, { site, siteUrl: 'http://127.0.0.1:9', publicUrl: SITE, logger: { warn() {} } });
+  const calls = [];
+  const http = {
+    patch: async (url, data) => { calls.push(['patch', url, data]); },
+    post: async (url, data) => { calls.push(['post', url, data]); },
+  };
+  const click = (id) => ({
+    platform: 'discord', userId: '123456789012345678', event: { button: { id } }, bot: { http },
+    discord: { t: 'INTERACTION_CREATE', d: { application_id: 'app', token: 'tok' } },
+  });
+  return { app, calls, click };
+}
+
+test('commands are English slash commands', () => {
+  const { app } = harness({});
+  const names = app.$commander._commandList.map((c) => c.name);
+  for (const n of ['status', 'help', 'bind', 'schedule', 'register', 'report', 'confirm', 'dispute', 'banpick', 'ladder', 'points', 'top20', 'badges', 'recap', 'vs', 'stats']) {
+    assert.ok(names.includes(n), n);
+  }
+  assert.ok(names.every((n) => !/[一-鿿]/.test(n)));
+});
+
+test('a ban button acts for the clicker and redraws the board', async () => {
+  const acted = [];
+  const site = {
+    banpick: async () => view(),
+    banpickAct: async (key, matchId, input) => { acted.push([key, matchId, input]); return view({ rev: 3, turn: null, phase: 'drawGroup', bans: [{ by: 'A', group: 'Jets' }, { by: 'B', group: 'Props' }] }); },
+  };
+  const { app, calls, click } = harness(site);
+  await app.parallel('interaction/button', click('bp:7:2:ban:2'));
+  assert.deepEqual(acted, [['discord-123456789012345678', 7, { action: 'ban', group: 'Bombers', rev: 2 }]]);
+  assert.equal(calls[0][0], 'patch');
+  assert.equal(calls[0][1], '/webhooks/app/tok/messages/@original');
+  assert.match(calls[0][2].embeds[0].description, /Draw a group/);
+});
+
+test('a refused click: the reason only to the clicker, in English', async () => {
+  const site = {
+    banpick: async () => view(),
+    banpickAct: async () => { throw Object.assign(new Error('现在轮到 B 方禁用'), { status: 403 }); },
+  };
+  const { app, calls, click } = harness(site);
+  await app.parallel('interaction/button', click('bp:7:2:ban:1'));
+  const [method, url, data] = calls.at(-1);
+  assert.equal(method, 'post');
+  assert.equal(url, '/webhooks/app/tok');
+  assert.equal(data.flags, 64);
+  assert.equal(data.embeds[0].description, "It is side B's turn to ban.");
+});
+
+test('a click on an old board redraws it', async () => {
+  const site = { banpick: async () => view({ rev: 5 }), banpickAct: async () => { throw new Error('should not act'); } };
+  const { app, calls, click } = harness(site);
+  await app.parallel('interaction/button', click('bp:7:2:pass'));
+  assert.equal(calls[0][0], 'patch');
+  assert.match(JSON.stringify(calls[0][2].components), /bp:7:5:pass/);
+});

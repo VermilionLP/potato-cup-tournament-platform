@@ -201,6 +201,7 @@ export default async function wtapiRoutes(fastify, opts = {}) {
       matchId: match.id,
       text: noticeText.lobby(event?.name, match.player1_id, match.player2_id, lobbyName(event), slotbar ? vehicle.name : null),
       mention: [match.player1_id, match.player2_id],
+      data: { event: event?.name || null, a: match.player1_id, b: match.player2_id, room: lobbyName(event), vehicle: slotbar ? vehicle.name : null },
     }, fastify.log);
     return { data: row };
   });
