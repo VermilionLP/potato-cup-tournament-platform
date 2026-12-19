@@ -7,7 +7,7 @@
 
 import { boardPicture } from './bpcard.js';
 import { pings, noticePayload } from './text.js';
-import { sendToChannel } from './rest.js';
+import { sendToChannel, patch } from './rest.js';
 
 /** Notices that live in the match's thread. */
 export const THREAD_KINDS = new Set(['ready', 'ban', 'confirm', 'lobby']);
@@ -103,11 +103,11 @@ export function createThreads({ site, channel, publicUrl, render = null, logger 
       allowed_mentions: { parse: [] },
     }).catch(() => {});
     try {
-      await bot.http.patch(`/channels/${thread}`, { archived: true, locked: true });
+      await patch(bot.http, `/channels/${thread}`, { archived: true, locked: true });
     } catch (err) {
       // Locking needs Manage Threads: archive at least.
       logger.warn?.(`[threads] locking <#${thread}> failed (${err?.message || err}), archiving only`);
-      await bot.http.patch(`/channels/${thread}`, { archived: true });
+      await patch(bot.http, `/channels/${thread}`, { archived: true });
     }
     known.delete(matchId);
     logger.info?.(`Thread <#${thread}> closed (match #${matchId} over)`);
