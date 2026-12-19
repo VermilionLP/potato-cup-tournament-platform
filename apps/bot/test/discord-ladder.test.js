@@ -131,3 +131,20 @@ test('roles: the ladder role is pinged on new ranked challenges; event roles giv
   // No role set up for this type: nothing happens.
   assert.equal(await applyRole(bot, { notice: { ...notice(false), items: [{ event_type: 'proleague' }] }, channel: '888888888888888888', roles, logger: {} }), 0);
 });
+
+test('the ranked pings button gives the ladder role, a second press takes it back', async () => {
+  const { PING_BUTTON, seasonPayload, dayPayload, togglePingRole } = await import('../src/discord/ladder.js');
+  const role = '123456789012345678';
+  const season = { period: { name: 'S1', starts_on: '2026-12-20', ends_on: '2026-12-31' }, vehicle: { name: 'Yak-3' }, rotation: [] };
+  assert.equal(seasonPayload(season, 'https://s', role).components[0].components[0].custom_id, PING_BUTTON);
+  assert.deepEqual(seasonPayload(season, 'https://s').components, []);
+  assert.equal(dayPayload({ period: 'S1', vehicle: { name: 'Yak-3' } }, 'https://s', role).components[0].components[0].custom_id, PING_BUTTON);
+  const calls = [];
+  const bot = { http: { put: async (p) => calls.push(['put', p]), delete: async (p) => calls.push(['delete', p]) } };
+  const click = (roles) => ({ guild_id: '999999999999999999', member: { user: { id: '555555555555555555' }, roles } });
+  assert.equal(await togglePingRole(bot, click([]), role), 'on');
+  assert.equal(await togglePingRole(bot, click([role]), role), 'off');
+  assert.deepEqual(calls.map((c) => c[0]), ['put', 'delete']);
+  assert.equal(calls[0][1], `/guilds/999999999999999999/members/555555555555555555/roles/${role}`);
+  assert.equal(await togglePingRole(bot, click([]), null), null);
+});
