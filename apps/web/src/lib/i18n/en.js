@@ -3701,4 +3701,6 @@ export default {
   "给 {0} 绑定游戏账号{1}": "Linked a game account to {0}{1}",
   "解除 {0} 的游戏账号绑定": "Unlinked {0}'s game account",
   "{0} 还没绑定游戏账号，开不了房": "{0} hasn't linked a game account, so no lobby",
+  "已按 Statshark ID 使用游戏 UID {0}，比赛时可以直接开房；不对的话请改 Statshark ID，或在下面绑定。": "Your Statshark ID is used as your game UID {0}, so lobbies already work; if it's wrong, fix the Statshark ID or link the account below.",
+  "还没绑定游戏账号、也没填 Statshark ID 的选手（他们的比赛开不了房）：{0}。请他们在「个人资料 → 关联账号」里绑定。": "Players with no linked game account and no Statshark ID (their matches can't get a lobby): {0}. Ask them to link it under Profile → Linked accounts.",
 };

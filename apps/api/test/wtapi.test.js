@@ -55,6 +55,9 @@ test('lobby rules: who can get a lobby and the create command', () => {
   assert.match(lobbyProblem({ match, p1, p2, open: true }), /已经有一个房间/);
   assert.match(lobbyProblem({ match: { ...match, status: 'completed' }, p1, p2 }), /不能开房/);
   assert.match(lobbyProblem({ match, p1, p2: { id: 'B', wt_uid: '11' } }), /同一个/);
+  // No account bound: the Statshark ID is the game UID.
+  assert.equal(lobbyProblem({ match, p1, p2: { id: 'B', statshark_id: '44' }, open: false }), null);
+  assert.equal(commandJson(createRequest({ event: {}, p1, p2: { id: 'B', statshark_id: '44' }, mission: { mission_name: 'm' } }).team_b), '[44]');
 
   assert.deepEqual(missionOf({ missionId: 'joust', host: 'site.test' }), { mission_url: 'http://site.test/api/missions/joust.blk' });
   assert.deepEqual(missionOf({ missionUrl: 'https://x.test/m.blk' }), { mission_url: 'https://x.test/m.blk' });

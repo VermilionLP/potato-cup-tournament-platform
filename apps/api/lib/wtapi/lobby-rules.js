@@ -15,13 +15,19 @@ export const ENDED = new Set(['closing', 'closed', 'failed']);
 
 export const isOpen = (row) => Boolean(row) && !ENDED.has(row.status);
 
+/**
+ * The UID to invite: the bound account, else the Statshark ID (Statshark's
+ * player id is the game UID; typed by the player, not confirmed).
+ */
+export const uidOf = (p) => (p?.wt_uid || p?.statshark_id || null);
+
 /** Why this match can't get a lobby now, or null. */
 export function lobbyProblem({ match, p1, p2, open }) {
   if (!match || match.status !== 'pending' || !match.player1_id || !match.player2_id) return '这场比赛现在不能开房';
   if (open) return '这场比赛已经有一个房间，先关掉它再开新的';
-  const unbound = [!p1?.wt_uid && match.player1_id, !p2?.wt_uid && match.player2_id].filter(Boolean);
+  const unbound = [!uidOf(p1) && match.player1_id, !uidOf(p2) && match.player2_id].filter(Boolean);
   if (unbound.length) return `${unbound.join('、')} 还没有绑定游戏账号`;
-  if (p1.wt_uid === p2.wt_uid) return '两位选手绑定的是同一个游戏账号';
+  if (uidOf(p1) === uidOf(p2)) return '两位选手绑定的是同一个游戏账号';
   return null;
 }
 
@@ -57,9 +63,9 @@ export function createRequest({ event, p1, p2, mission, spectators = [] }) {
       readiness_timeout_seconds: READINESS_TIMEOUT_S,
     },
     session_settings: { ...mission, difficulty },
-    team_a: [new Uid(p1.wt_uid)],
-    team_b: [new Uid(p2.wt_uid)],
-    spectators: spectators.filter((uid) => uid && uid !== p1.wt_uid && uid !== p2.wt_uid).map((uid) => new Uid(uid)),
+    team_a: [new Uid(uidOf(p1))],
+    team_b: [new Uid(uidOf(p2))],
+    spectators: spectators.filter((uid) => uid && uid !== uidOf(p1) && uid !== uidOf(p2)).map((uid) => new Uid(uid)),
   };
 }
 
@@ -67,8 +73,8 @@ export function createRequest({ event, p1, p2, mission, spectators = [] }) {
 export function rosterOf(p1, p2, spectators = []) {
   const out = {};
   for (const [uid, playerId] of spectators) if (uid) out[uid] = { player_id: playerId, team: 0, spectator: true };
-  out[p1.wt_uid] = { player_id: p1.id, team: 1 };
-  out[p2.wt_uid] = { player_id: p2.id, team: 2 };
+  out[uidOf(p1)] = { player_id: p1.id, team: 1 };
+  out[uidOf(p2)] = { player_id: p2.id, team: 2 };
   return out;
 }
 

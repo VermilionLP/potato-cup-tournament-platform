@@ -9,7 +9,7 @@ export function WtApiRepo(db) {
     // ------------------------------------------------------------ accounts
 
     async account(playerId) {
-      const r = await db.query('SELECT id, wt_uid, wt_nick, wt_bound_at FROM axsuck.players WHERE id = $1', [playerId]);
+      const r = await db.query('SELECT id, wt_uid, wt_nick, wt_bound_at, statshark_id FROM axsuck.players WHERE id = $1', [playerId]);
       return r.rows[0] || null;
     },
 
@@ -52,12 +52,12 @@ export function WtApiRepo(db) {
       await db.query('UPDATE axsuck.wt_bind_codes SET attempts = attempts + 1 WHERE player_id = $1', [playerId]);
     },
 
-    /** The event's players who haven't bound a game account (ids). */
+    /** The event's players with no game UID: no account bound and no Statshark ID (ids). */
     async unboundPlayers(tournamentId) {
       const r = await db.query(
         `SELECT tp.player_id FROM axsuck.tournament_players tp
          JOIN axsuck.players p ON p.id = tp.player_id
-         WHERE tp.tournament_id = $1 AND p.wt_uid IS NULL ORDER BY tp.player_id`,
+         WHERE tp.tournament_id = $1 AND p.wt_uid IS NULL AND p.statshark_id IS NULL ORDER BY tp.player_id`,
         [tournamentId],
       );
       return r.rows.map((row) => row.player_id);

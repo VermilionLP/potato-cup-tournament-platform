@@ -13,6 +13,7 @@
   let { playerId, admin = false } = $props();
 
   let account = $state(null); // { wt_uid, wt_nick, wt_bound_at }
+  let statshark = $state(""); // the Statshark ID: the game UID used until an account is bound
   let enabled = $state(true);
   let loaded = $state(false);
   let nick = $state("");
@@ -28,6 +29,7 @@
     Promise.all([API.getPlayer(id).catch(() => null), API.getWtApiStatus().catch(() => null)]).then(([p, s]) => {
       if (playerId !== id) return;
       account = p?.wt_uid ? { wt_uid: p.wt_uid, wt_nick: p.wt_nick, wt_bound_at: p.wt_bound_at } : null;
+      statshark = p?.statshark_id || "";
       enabled = s?.data?.enabled !== false;
       loaded = true;
     });
@@ -94,6 +96,9 @@
   {:else if !enabled}
     <p class="text-muted-foreground">网站还没有开启游戏账号绑定。</p>
   {:else}
+    {#if statshark}
+      <p class="text-win">已按 Statshark ID 使用游戏 UID {statshark}，比赛时可以直接开房；不对的话请改 Statshark ID，或在下面绑定。</p>
+    {/if}
     <p class="text-muted-foreground">
       绑定后，比赛时管理员可以一键开房，机器人在游戏里直接邀请你。先登录游戏，再输入你的游戏昵称，验证码会以游戏私聊发给你（发送者是 WTAPI BOT 一类的账号）。
     </p>

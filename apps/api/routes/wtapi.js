@@ -18,7 +18,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { getRequesterId, requireAdmin, requireSelfOrAdmin } from '../lib/admin.js';
 import { cleanNick, createWtApi, exactAccount, WtApiError } from '../lib/wtapi/http.js';
 import { createLobbyBot } from '../lib/wtapi/lobby-bot.js';
-import { createRequest, isOpen, lobbyProblem, missionOf, rosterOf } from '../lib/wtapi/lobby-rules.js';
+import { createRequest, isOpen, lobbyProblem, missionOf, rosterOf, uidOf } from '../lib/wtapi/lobby-rules.js';
 import { WtApiRepo } from '../repositories/wtapi-repo.js';
 import { MatchRepo } from '../repositories/match-repo.js';
 import { MissionRepo } from '../repositories/mission-repo.js';
@@ -181,7 +181,7 @@ export default async function wtapiRoutes(fastify, opts = {}) {
     const me = getRequesterId(req);
     if (body.spectate && me) {
       const mine = await repo.account(me);
-      if (mine?.wt_uid) spectators.push([mine.wt_uid, mine.id]);
+      if (uidOf(mine)) spectators.push([uidOf(mine), mine.id]);
     }
     const request = createRequest({ event, p1, p2, mission, spectators: spectators.map(([uid]) => uid) });
     const row = await bot.create({
