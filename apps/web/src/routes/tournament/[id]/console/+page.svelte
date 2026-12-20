@@ -350,7 +350,7 @@
           {#if autoStart}
             <label class="inline-flex items-center gap-1.5" title="开房或上一局结束后这么多分钟，游戏带着已经准备的人开打（没准备的人不进战斗）；0 = 不强制，所有人准备好才开。房间里一直没人准备，15 分钟后房间会自己关掉">
               强制开打
-              <input type="number" min="0" max="60" step="1" bind:value={startMinutes} class="field w-16" />
+              <input type="number" min="0" max="15" step="1" bind:value={startMinutes} class="field w-16" />
               分钟后（0 = 不强制）
             </label>
           {/if}

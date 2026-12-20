@@ -249,7 +249,7 @@ test('lobby bot: auto start uses the game timer, set again after each battle; th
   const roster = { 11: { player_id: 'A', team: 1 }, 22: { player_id: 'B', team: 2 } };
   const before = Math.floor(Date.now() / 1000);
   await bot.create({ tournamentId: 't1', matchId: 3, request: { session_settings: { mission_url: 'x' } }, roster });
-  const deadline = socket.sent.find((s) => s.action === 'create').data.session_settings.match_start_time;
+  const deadline = socket.sent.find((s) => s.action === 'create').data.lobby_settings.match_start_time;
   assert.ok(deadline >= before + START_DEADLINE_S && deadline <= before + START_DEADLINE_S + 5);
   const starts = () => socket.sent.filter((s) => s.action === 'start').length;
   await bot.onEvent({ event: 'member_joined', lobby_id: '858', data: { uid: 11, team: 1, ready: true } });
@@ -268,7 +268,7 @@ test('lobby bot: auto start uses the game timer, set again after each battle; th
   await bot.onEvent({ event: 'session_finished', lobby_id: '858', data: { session_id: '9', ended_at: 2 } });
   const rearm = socket.sent.at(-1);
   assert.equal(rearm.action, 'settings');
-  assert.ok(rearm.data.session_settings.match_start_time >= before + START_DEADLINE_S);
+  assert.ok(rearm.data.lobby_settings.match_start_time >= before + START_DEADLINE_S);
   // Both still ready but the game didn't start: the bot does.
   await bot.onEvent({ event: 'member_updated', lobby_id: '858', data: { uid: 11, ready: true } });
   release();
@@ -280,7 +280,7 @@ test('lobby bot: auto start uses the game timer, set again after each battle; th
   const socket3 = fakeSocket({ create: { lobby_id: '860', invites: [] } });
   const forced = createLobbyBot({ repo, socket: socket3, log: {}, wait: () => new Promise(() => {}) });
   await forced.create({ tournamentId: 't3', matchId: 5, request: { session_settings: {} }, roster });
-  const t = socket3.sent[0].data.session_settings.match_start_time - Math.floor(Date.now() / 1000);
+  const t = socket3.sent[0].data.lobby_settings.match_start_time - Math.floor(Date.now() / 1000);
   assert.ok(t >= 298 && t <= 300, String(t));
   assert.equal(cleanPreset({ start_minutes: 999 }).start_minutes, START_MINUTES_MAX);
   assert.equal(cleanPreset({ start_minutes: -3 }).start_minutes, 0);
@@ -290,7 +290,7 @@ test('lobby bot: auto start uses the game timer, set again after each battle; th
   const socket2 = fakeSocket({ create: { lobby_id: '859', invites: [] } });
   const off = createLobbyBot({ repo, socket: socket2, log: {}, wait: async () => {} });
   await off.create({ tournamentId: 't2', matchId: 4, request: { session_settings: {} }, roster });
-  assert.equal(socket2.sent[0].data.session_settings.match_start_time, undefined);
+  assert.equal(socket2.sent[0].data.lobby_settings?.match_start_time, undefined);
   await off.onEvent({ event: 'member_joined', lobby_id: '859', data: { uid: 11, ready: true } });
   await off.onEvent({ event: 'member_joined', lobby_id: '859', data: { uid: 22, ready: true } });
   await tick(); await tick();
