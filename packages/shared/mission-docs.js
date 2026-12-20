@@ -34,7 +34,7 @@ export const TYPE_DOCS = {
   actions: {
     wait: { zh: '等待 time 秒再执行后面的动作（只在「依次执行」时有效）。', en: 'Waits `time` seconds before the actions after it (only with one-by-one).' },
     triggerEnable: { zh: '开启 target 列出的触发器，让它们开始被检查。', en: 'Turns on the triggers listed in target so they start being checked.' },
-    triggerDisable: { zh: '关闭 target 列出的触发器。周期触发器运行一次后常用它关掉自己。', en: 'Turns off the triggers listed in target. Periodic triggers often turn themselves off with it after running once.' },
+    triggerDisable: { zh: '关闭 target 列出的触发器。不要在动作中途关掉自己：游戏会立刻停止该触发器，后面的动作不执行；只运行一次请关掉「运行后保持开启」。', en: 'Turns off the triggers listed in target. Do not turn the trigger itself off midway: the game stops it right there and the actions after it never run; to run once, turn off "stay on after running".' },
     triggerActivate: { zh: '立即运行另一个触发器：activate_type 决定是先检查它的条件还是直接执行动作，after_activation 决定运行后开启还是关闭它。', en: 'Runs another trigger now: activate_type says whether its conditions are checked first, after_activation whether it is left on or off.' },
     varSetInt: { zh: '把整数变量 var 设为 value。', en: 'Sets the integer variable var to value.' },
     varSetReal: { zh: '把小数变量 var 设为 value。', en: 'Sets the decimal variable var to value.' },

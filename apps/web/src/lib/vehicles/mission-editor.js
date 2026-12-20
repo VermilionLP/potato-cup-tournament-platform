@@ -76,8 +76,8 @@ export function checkText(c) {
       return `「${t}」：回到重生界面后 ${secs(c.seconds)} 秒就开始下一回合（建议至少 1 秒）`;
     case "respawn-poll":
       return `「${t}」：每 ${secs(c.seconds)} 秒设置一次重生点，太频繁（建议 1 秒）`;
-    case "respawn-self-disable":
-      return `「${t}」：设置重生点后没有关掉自己，会反复设置重生点`;
+    case "self-disable-midway":
+      return `「${t}」：在动作中途关掉了自己，游戏会立刻停止这个触发器，后面的动作不会执行`;
     case "noop-var-modify":
       return `「${t}」：对变量 ${c.variable} 的修改不会改变它（乘 1 或加 0），可以删掉`;
     case "missing-trigger":
@@ -100,8 +100,8 @@ export function fixText(c) {
       return "在开始下一回合前等待 1 秒";
     case "respawn-poll":
       return "改成每 1 秒检查一次";
-    case "respawn-self-disable":
-      return "让它运行后关掉自己";
+    case "self-disable-midway":
+      return "从关闭列表里去掉它自己";
     case "noop-var-modify":
       return "删掉这个动作";
     default:

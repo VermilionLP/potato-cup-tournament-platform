@@ -13,8 +13,12 @@
 //                         1 s of wait between
 //   respawn-poll          a periodic trigger that marks respawn points is
 //                         checked more often than once a second
-//   respawn-self-disable  such a trigger doesn't turn itself off when it has
-//                         run, so it marks the respawn points again and again
+//   self-disable-midway   a trigger turns itself off (triggerDisable naming
+//                         itself) before its last action: the game stops the
+//                         running trigger there, so the actions after it never
+//                         run (WTApi's author, December 2026: our Sinai fix
+//                         did this and round 1 never began). A trigger that
+//                         should run once uses enableAfterComplete:b=no.
 //   noop-var-modify       varModify that changes nothing (× 1, + 0)
 //   missing-trigger       triggerEnable / Disable / Activate names a trigger
 //                         the file doesn't have
@@ -22,6 +26,7 @@
 //                         doesn't have
 //   undeclared-variable   a variable that isn't in variables{}
 
+import { replaceRanges } from './mission-blk.js';
 import { at, blkTree, child, setEntry, valueOf, valuesOf, addEntry, insertBlock, removeBlock } from './mission-tree.js';
 
 export const RESPAWN_SCREEN_WAIT = 3;
@@ -117,8 +122,12 @@ export function missionChecks(text) {
     if (marksSpawn && periodic) {
       const every = Number(valueOf(periodic, 'time', 1));
       if (every < RESPAWN_POLL) add('respawn-poll', 'warn', t, { seconds: every }, true);
-      const self = actions.some((a) => a.name === 'triggerDisable' && valuesOf(a, 'target').includes(t.node.name));
-      if (!self && valueOf(child(t.node, 'props'), 'enableAfterComplete', false) !== true) add('respawn-self-disable', 'warn', t, {}, true);
+    }
+    for (const section of ['actions', 'else_actions']) {
+      const list = child(t.node, section)?.children || [];
+      list.forEach((a, i) => {
+        if (a.name === 'triggerDisable' && i < list.length - 1 && valuesOf(a, 'target').includes(t.node.name)) add('self-disable-midway', 'warn', t, { index: i, section }, true);
+      });
     }
     for (const section of ['actions', 'else_actions']) {
       (child(t.node, section)?.children || []).forEach((a, i) => {
@@ -152,6 +161,13 @@ export function missionChecks(text) {
   return out;
 }
 
+/** An entry's whole line, to remove it: [from, to, '']. */
+function entryLine(text, entry) {
+  const from = text.lastIndexOf('\n', entry.at - 1) + 1;
+  const eol = text.indexOf('\n', entry.at);
+  return [from, eol < 0 ? text.length : eol + 1, ''];
+}
+
 /** The text with check `id` (from missionChecks) fixed; the text as it is when it can't be. */
 export function fixCheck(text, id) {
   const check = missionChecks(text).find((c) => c.id === id);
@@ -177,11 +193,13 @@ export function fixCheck(text, id) {
     const e = periodic.entries.find((x) => x.key === 'time');
     return e ? setEntry(text, e, RESPAWN_POLL) : addEntry(text, periodic, 'time', 'r', RESPAWN_POLL);
   }
-  if (check.code === 'respawn-self-disable') {
-    // Add itself to the trigger's first triggerDisable, or a new one at the end.
-    const disable = actions.children.find((a) => a.name === 'triggerDisable');
-    if (disable) return addEntry(text, disable, 'target', 't', t.node.name);
-    return insertBlock(text, actions, 'triggerDisable', [['target', 't', t.node.name]]);
+  if (check.code === 'self-disable-midway') {
+    // Take itself out of that triggerDisable (the whole block when it names only itself).
+    const disable = child(t.node, check.section)?.children[check.index];
+    if (!disable) return text;
+    const own = disable.entries.filter((e) => e.key === 'target' && e.value === t.node.name);
+    if (own.length === disable.entries.length) return removeBlock(text, disable);
+    return replaceRanges(text, own.map((e) => entryLine(text, e)));
   }
   if (check.code === 'noop-var-modify') {
     const item = child(t.node, check.section)?.children[check.index];
