@@ -489,6 +489,44 @@ test('lobby bot: battles are kept and the replay fills in who won', async () => 
   assert.equal(await bot.onReplay(frame(pb(light('99')), 'light')), null);
 });
 
+test('lobby replays: the frame goes with the match as a wtapi replay, scoreboard, winner and kills', async () => {
+  const { decodeReplayFrame } = await import('../lib/wtapi/replay-frame.js');
+  const { attachLobbyReplay, lobbyReplaySummary } = await import('../lib/wtapi/lobby-replay.js');
+  const kill = (by, victim, ms, crashed = false) => [[1, by], [2, 'bf-109f-4'], [6, 'MG 151'], [7, victim], [8, 'bf-109f-4'], ...(crashed ? [[11, true]] : []), [12, ms]];
+  const raw = frame(pb([[1, [...light('77'), [8, 'levels/avg_egypt_sinai.bin']]], [6, kill('22', '11', 61500)], [6, kill('0', '22', 9000, true)]]));
+  const decoded = decodeReplayFrame(raw);
+  const s = lobbyReplaySummary(decoded);
+  assert.equal(s.kind, 'wtapi');
+  assert.equal(s.sessionId, '77');
+  assert.equal(s.level, 'avg_egypt_sinai');
+  assert.equal(s.winner, 2);
+  assert.equal(s.duration, 312);
+  assert.deepEqual(s.teams.map((t) => [t.team, t.players[0].name, t.totals.kills]), [[1, 'Ace', 1], [2, 'Bob', 3]]);
+  assert.deepEqual(s.teams[0].players[0].vehicles[0], { unit: 'bf-109f-4', type: null, main: true });
+  assert.deepEqual(s.kills.map((k) => [k.time, k.killer?.name ?? null, k.victim.name, k.weapon]), [[9, null, 'Bob', 'MG 151'], [61.5, 'Bob', 'Ace', 'MG 151']]);
+
+  const saved = [];
+  let synced = null;
+  const repo = { async save(r) { saved.push(r); return { id: 1, ...r }; }, async syncTiming(id) { synced = id; } };
+  await attachLobbyReplay(null, { tournament_id: 't1', match_id: 3 }, decoded, raw, { repo });
+  assert.equal(saved[0].kind, 'wtapi');
+  assert.equal(saved[0].matchId, 3);
+  assert.ok(Buffer.isBuffer(saved[0].frame) && saved[0].frame.length === raw.length);
+  assert.equal(synced, 3);
+  // Practice lobbies (no match) keep nothing.
+  assert.equal(await attachLobbyReplay(null, { tournament_id: 't1', match_id: null }, decoded, raw, { repo }), null);
+
+  // The lobby bot hands each replay over.
+  const lobbies = memoryRepo();
+  lobbies.lobbyBySession = async (sid) => lobbies.lobbies.find((l) => (l.results || []).some((b) => b.session_id === sid)) || null;
+  const kept = [];
+  const bot = createLobbyBot({ repo: lobbies, socket: fakeSocket({ create: { lobby_id: '880', invites: [] } }), log: {}, keepReplay: async (row, d, f) => kept.push([row.match_id, d.light.session_id, f.length]) });
+  await bot.create({ tournamentId: 't1', matchId: 3, request: {}, roster: {} });
+  await bot.onEvent({ event: 'session_started', lobby_id: '880', data: { session_id: '77' } });
+  await bot.onReplay(raw);
+  assert.deepEqual(kept, [[3, '77', raw.length]]);
+});
+
 test('routes: inviting a spectator by nick, UID or the admin own account', async () => {
   const repo = memoryRepo();
   const wtapi = { enabled: true, async search() { return { 55: 'Caster' }; } };

@@ -39,7 +39,7 @@ export function lobbyBotConfig(env = process.env) {
  * @param {{ db: any, repo?: any, log?: any, emit?: (tournamentId: string, matchId: number) => void, socket?: any, config?: any }} opts
  */
 export function createLobbyBot({
-  db, repo = WtApiRepo(db), log = console, emit = () => {}, onBattle = null, onAbandoned = null, socket = null, config = lobbyBotConfig(), decode = decodeReplayFrame,
+  db, repo = WtApiRepo(db), log = console, emit = () => {}, onBattle = null, onAbandoned = null, keepReplay = null, socket = null, config = lobbyBotConfig(), decode = decodeReplayFrame,
   startFallbackMs = 15_000, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()),
 }) {
   const ws = socket || (config.enabled ? new LobbySocket({ url: config.url, key: config.key, log }) : null);
@@ -139,6 +139,14 @@ export function createLobbyBot({
     }
     const result = battleResult(frame.light);
     const next = await write(row, { results: withBattle(row.results, sessionId, { result }) });
+    // The whole replay with the match's replays (app.js: lobby-replay.js).
+    if (keepReplay) {
+      try {
+        await keepReplay(next || row, frame, data);
+      } catch (err) {
+        log.error?.({ err, lobby: row.lobby_id }, 'saving a lobby battle replay failed');
+      }
+    }
     if (onBattle) {
       try {
         await onBattle(next || row, result);

@@ -1,6 +1,6 @@
 // War Thunder replays attached to matches (axsuck.wt_replays, migration 061).
 
-const COLUMNS = 'id, tournament_id, match_id, kind, session_id, summary, file_name, uploaded_by, created_at';
+const COLUMNS = 'id, tournament_id, match_id, kind, session_id, summary, file_name, uploaded_by, created_at, (frame IS NOT NULL) AS has_frame';
 
 export function ReplayRepo(db) {
   return {
@@ -24,16 +24,23 @@ export function ReplayRepo(db) {
     },
 
     /** Adds a replay; the same battle again (match, session, kind) replaces its summary. */
-    async save({ tournamentId, matchId, kind, sessionId, summary, fileName = null, uploadedBy = null }) {
+    async save({ tournamentId, matchId, kind, sessionId, summary, fileName = null, uploadedBy = null, frame = null }) {
       const r = await db.query(
-        `INSERT INTO axsuck.wt_replays (tournament_id, match_id, kind, session_id, summary, file_name, uploaded_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO axsuck.wt_replays (tournament_id, match_id, kind, session_id, summary, file_name, uploaded_by, frame)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (match_id, session_id, kind) DO UPDATE
-           SET summary = EXCLUDED.summary, file_name = COALESCE(EXCLUDED.file_name, axsuck.wt_replays.file_name)
+           SET summary = EXCLUDED.summary, file_name = COALESCE(EXCLUDED.file_name, axsuck.wt_replays.file_name),
+               frame = COALESCE(EXCLUDED.frame, axsuck.wt_replays.frame)
          RETURNING ${COLUMNS}`,
-        [tournamentId, matchId, kind, sessionId, JSON.stringify(summary), fileName, uploadedBy],
+        [tournamentId, matchId, kind, sessionId, JSON.stringify(summary), fileName, uploadedBy, frame],
       );
       return r.rows[0];
+    },
+
+    /** The frame WTApi sent for a lobby battle's replay (kind 'wtapi'): { frame, session_id, match_id } or null. */
+    async frame(id) {
+      const r = await db.query('SELECT frame, session_id, match_id, tournament_id FROM axsuck.wt_replays WHERE id = $1 AND frame IS NOT NULL', [id]);
+      return r.rows[0] || null;
     },
 
     /**
