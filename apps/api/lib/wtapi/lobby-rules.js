@@ -40,6 +40,16 @@ export const ROOM = {
   has_team_designation: true,
 };
 
+// The game's own start timer (session_settings.match_start_time): it sends
+// everyone into battle as soon as every player is ready, or at the deadline
+// with whoever is ready. The deadline is set far ahead (the battle time
+// limit) so in practice it starts when both are ready; a lobby whose players
+// never get ready closes first (READINESS_TIMEOUT_S). Set again after each
+// battle for the next one.
+export const START_DEADLINE_S = 6 * 3600;
+/** match_start_time for a lobby opened / a battle ended at `now`. */
+export const startDeadline = (now = Date.now()) => Math.floor(now / 1000) + START_DEADLINE_S;
+
 /** The respawn rules plus, with one, the slotbar. */
 export function spawnSettings(slotbar = null) {
   return { ...RESPAWN, ...(slotbar ? { slotbar } : {}) };
@@ -173,10 +183,10 @@ export function applyLobbyEvent(row, msg) {
 }
 
 /**
- * Whether the bot should start the battle now: the lobby is waiting, no
- * battle is running, and both players of the match (the roster's team 1 and
- * 2, not spectators) are in the lobby and ready. Spectators don't count.
- * Also after a battle: once both are ready again the next one starts.
+ * Whether both players of the match (the roster's team 1 and 2, not
+ * spectators) are in the waiting lobby and ready with no battle running.
+ * The game's timer should start the battle then; if it hasn't a little
+ * later (a spectator not ready, say), the bot sends start itself.
  */
 export function readyToStart(row) {
   if (!row || row.status !== 'waiting') return false;

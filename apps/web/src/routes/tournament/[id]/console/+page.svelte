@@ -340,7 +340,7 @@
             <input type="checkbox" bind:checked={autoScore} />
             对局结束后自动填报比分
           </label>
-          <label class="inline-flex items-center gap-1.5 cursor-pointer" title="双方选手都在房间里点了准备，机器人就开始这一局；每局都一样，打完一局双方再准备就开下一局。观战者准不准备都不影响">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer" title="用游戏自带的开赛计时器：房间里所有人都准备好就开始这一局，每局结束后重新设置；双方选手都准备好但 15 秒后还没开（比如观战者没点准备），机器人直接开始">
             <input type="checkbox" bind:checked={autoStart} />
             双方准备好后自动开始
           </label>
