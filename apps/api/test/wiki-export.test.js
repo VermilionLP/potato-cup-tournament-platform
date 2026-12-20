@@ -182,7 +182,29 @@ test('Swiss groups + double-elimination playoff page', () => {
   assert.match(text, /\* '''Group Stage:''' \n\*\* Swiss-Round\n\*\* All matches are \{\{Abbr\/Bo3\}\}\n\*\* Top 2 of each group advance/);
   assert.match(text, /\*\* Double-Elimination bracket\n\*\* All matches are \{\{Abbr\/Bo5\}\}/);
   assert.match(text, /===\{\{Stage\|Group Stage\}\}===\n\{\{Toggle group start\|state=show\}\}/);
-  assert.match(text, /\{\{GroupTableLeague\|id=([A-Za-z0-9]{10})\n\|date=2026-06-13\n\|title=Group A\|width=320px\n\|pbg1=up\|pbg3=down\n\}\}\n\{\{Matchlist\|id=\1\|width=320\|title=Group A Matches\|collapsed=true/);
+  assert.doesNotMatch(text, /GroupTableLeague/);
+  const id = /\{\{Matchlist\|id=([A-Za-z0-9]{10})\|width=320\|title=Group A Matches\|collapsed=true/.exec(text)?.[1];
+  assert.ok(id);
+  assert.ok(text.includes([
+    '===={{HiddenSort|Group A}}====',
+    '{{GroupStandings',
+    '\t|bg=1-2=up,3-100=down',
+    '\t|exclusive=true',
+    '\t|finished=true',
+    '\t|format=srr',
+    '\t|import=true',
+    '\t|importopponents=true',
+    '\t|overtime=false',
+    '\t|points=win=3, draw=1, loss=0',
+    `\t|round1={{Round|matches=${id}_0001,${id}_0002|finished=true|title=Round 1|started=true}}`,
+    `\t|round2={{Round|matches=${id}_0003|finished=true|title=Round 2|started=true}}`,
+    '\t|started=true',
+    '\t|tabletype=group',
+    '\t|tiebreakers={{Json|1=matchscore|2=gamescore|3=ml.matchscore|4=ml.gamescore}}',
+    '\t|title=Group A',
+    '}}',
+    `{{Matchlist|id=${id}|width=320|title=Group A Matches|collapsed=true`,
+  ].join('\n')));
   assert.match(text, /\|M3=\{\{Match\|bestof=3\|matchsection=Round 2/);
   assert.match(text, /===\{\{Stage\|Playoffs\}\}===\n<section begin=Results \/>\n\{\{Toggle bracket start\|sdate=2026-06-14\|dateexact=true\}\}\n\{\{Bracket\|Bracket\/4U2L1D\|id=/);
   assert.equal((text.match(/\{\{Matchlist/g) || []).length, 2);
