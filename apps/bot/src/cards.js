@@ -46,7 +46,10 @@ export const TONES = {
   prize: ['#fef3c7', '#92400e'],
   special: ['#fae8ff', '#86198f'],
 };
-const WEIGHTS = { 400: 'Regular', 700: 'Bold' };
+// Regular and Bold for every card; Black only for trees that ask for 900
+// (the results image, discord/result-image.js, like the site's canvas).
+const WEIGHTS = { 400: 'Regular', 700: 'Bold', 900: 'Black' };
+const ALWAYS = new Set(['400', '700']);
 const DISPLAY = 'DISPLAY'; // replaced by Barlow Condensed + the HarmonyOS list
 export const DEFAULT_SITE_HOST = 'potatocup-warthunder.com';
 export const BOT = '@土豆杯机器人';
@@ -77,18 +80,32 @@ function textOf(node) {
   return textOf(node.props?.children);
 }
 
-/** The tree with every DISPLAY font family replaced. */
-function withFamilies(node, body, display) {
+/** Whether any node of a Satori tree has fontWeight 900. */
+function usesBlack(node) {
+  if (node == null || typeof node !== 'object') return false;
+  if (Array.isArray(node)) return node.some(usesBlack);
+  return Number(node.props?.style?.fontWeight) === 900 || usesBlack(node.props?.children);
+}
+
+/**
+ * The tree with every DISPLAY font family replaced. `black`: the Black
+ * files' names, put first for text of weight 900 (each split file is its
+ * own family, and Satori takes the first family with the glyph).
+ */
+function withFamilies(node, body, display, black = '') {
   if (node == null || typeof node !== 'object') return node;
-  if (Array.isArray(node)) return node.map((n) => withFamilies(n, body, display));
+  if (Array.isArray(node)) return node.map((n) => withFamilies(n, body, display, black));
   const style = node.props?.style;
-  const fontFamily = style?.fontFamily === DISPLAY ? display : style?.fontFamily;
+  let fontFamily = style?.fontFamily === DISPLAY ? display : style?.fontFamily;
+  if (black && Number(style?.fontWeight) === 900) {
+    fontFamily = `${style?.fontFamily === DISPLAY ? 'Barlow Condensed, ' : ''}${black}, ${body}`;
+  }
   return {
     ...node,
     props: {
       ...node.props,
       ...(style ? { style: { ...style, ...(fontFamily ? { fontFamily } : {}) } } : {}),
-      children: withFamilies(node.props?.children, body, display),
+      children: withFamilies(node.props?.children, body, display, black),
     },
   };
 }
@@ -138,10 +155,11 @@ export function createRenderer({
     return next;
   };
 
-  async function fontsFor(text) {
+  async function fontsFor(text, black = false) {
     const cps = [...new Set([...text].map((c) => c.codePointAt(0)))];
     const fonts = [];
     for (const [weight, list] of Object.entries(sets)) {
+      if (!ALWAYS.has(weight) && !black) continue;
       for (const f of list) {
         if (!cps.some((cp) => f.ranges.some(([a, b]) => cp >= a && cp <= b))) continue;
         if (!ttf.has(f.file)) {
@@ -158,9 +176,10 @@ export function createRenderer({
 
   /** PNG of a card tree (`width` wide, 720 by default), 2x for sharp text on phones (`scale` 1 for big pictures). */
   async function render(tree, width = WIDTH, scale = 2) {
-    const hm = await fontsFor(textOf(tree));
-    const body = hm.map((f) => f.name).join(', ');
-    const root = withFamilies(tree, body, `Barlow Condensed, ${body}`);
+    const hm = await fontsFor(textOf(tree), usesBlack(tree));
+    const body = hm.filter((f) => f.weight !== 900).map((f) => f.name).join(', ');
+    const black = hm.filter((f) => f.weight === 900).map((f) => f.name).join(', ');
+    const root = withFamilies(tree, body, `Barlow Condensed, ${body}`, black);
     root.props.style = { ...root.props.style, fontFamily: body };
     const svg = await satori(root, { width, fonts: [...barlow, ...hm] });
     return new Resvg(svg, { fitTo: { mode: 'width', value: width * scale }, font: { loadSystemFonts: false } }).render().asPng();

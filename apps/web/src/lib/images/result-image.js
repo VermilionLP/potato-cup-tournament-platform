@@ -46,7 +46,16 @@ export const load = (src) =>
     img.src = src;
   });
 
-export const FONT = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+// The site's HarmonyOS Sans SC (Black 900 and Bold 700), like the Discord
+// bot's copy of this image; split by unicode-range, so loadFonts() fetches
+// the files for the picture's characters before drawing.
+export const FONT = '"HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+
+/** Loads the font files `text` needs (Black and Bold); never fails. */
+export async function loadFonts(text) {
+  if (typeof document === "undefined" || !document.fonts?.load) return;
+  await Promise.all([900, 700].map((w) => document.fonts.load(`${w} 16px ${FONT}`, text))).catch(() => {});
+}
 const MEDAL = { 1: "#fbbf24", 2: "#cbd5e1", 3: "#f59e0b" };
 
 // Rounded rectangle path (ctx.roundRect is missing on older phone browsers).
@@ -109,7 +118,8 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
   slash(W * 0.72 + 64, 12, 0.6);
   slash(-W * 0.32, 22, 0.5);
 
-  const [logo, ...flags] = await Promise.all([load("/overlay/potato-cup-logo.webp"), ...rows.map((r) => load(flagSrc(r.flag)))]);
+  const words = [t.name, infoLine(t), "CHAMPION 0123456789-,· GE PTS Most played vehicle: matches", vehicle?.name, ...rows.map((r) => r.name)].filter(Boolean).join(" ");
+  const [, logo, ...flags] = await Promise.all([loadFonts(words), load("/overlay/potato-cup-logo.webp"), ...rows.map((r) => load(flagSrc(r.flag)))]);
   let y = 70;
   if (logo) {
     const lw = 760;
@@ -123,7 +133,7 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
   ctx.fillStyle = "#ffffff";
   fit(ctx, t.name || "", W - 140, 60);
   ctx.fillText(t.name || "", W / 2, y + 50);
-  ctx.font = `600 26px ${FONT}`;
+  ctx.font = `700 26px ${FONT}`;
   ctx.fillStyle = "#94a3b8";
   ctx.fillText(infoLine(t), W / 2, y + 100);
   y += 150;
@@ -143,7 +153,7 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
     ctx.stroke();
     ctx.restore();
     ctx.textAlign = "center";
-    ctx.font = `800 28px ${FONT}`;
+    ctx.font = `900 28px ${FONT}`;
     ctx.fillStyle = "#fbbf24";
     ctx.fillText("🏆  CHAMPION", W / 2, y + 52);
     const size = fit(ctx, champ.name, w - 200, 76);
@@ -189,7 +199,7 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
     if (flag) ctx.drawImage(flag, x + 116, top + mid - 15, 40, 30);
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffffff";
-    fit(ctx, r.name, w - 470, 34, 800);
+    fit(ctx, r.name, w - 470, 34, 900);
     ctx.fillText(r.name, x + 172, top + mid + 12);
     // Points on the right (grey), the prize before them (gold).
     ctx.textAlign = "right";
@@ -210,7 +220,7 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
   // Footer: the vehicle played most.
   if (vehicle) {
     ctx.textAlign = "center";
-    ctx.font = `600 24px ${FONT}`;
+    ctx.font = `700 24px ${FONT}`;
     ctx.fillStyle = "#64748b";
     ctx.fillText(vehicleLine(vehicle), W / 2, H - 40);
   }

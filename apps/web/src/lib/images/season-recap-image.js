@@ -4,7 +4,7 @@
 // recapTiles / recapRows are pure (tested); drawSeasonRecap needs a browser.
 
 import { flagSrc } from "../player/flags.js";
-import { IMAGE_W, IMAGE_H, FONT, fit, load, rounded } from "./result-image.js";
+import { IMAGE_W, IMAGE_H, FONT, fit, load, loadFonts, rounded } from "./result-image.js";
 
 /** "1st", "2nd", "3-4th"… for a place { place, to }. */
 export function ordinal(place, to = place) {
@@ -70,6 +70,8 @@ export function pointsLine(r) {
 
 /** Draws the recap on `canvas` (sized IMAGE_W × IMAGE_H). */
 export async function drawSeasonRecap(canvas, r) {
+  // The site's font for every character the recap can show (its data and the fixed English words).
+  await loadFonts(`${JSON.stringify(r)} ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 ·%#+-:,.`);
   canvas.width = IMAGE_W;
   canvas.height = IMAGE_H;
   const ctx = canvas.getContext("2d");

@@ -7,6 +7,8 @@
 // points in grey) and the most played vehicle at the bottom. Its words come
 // from @potato-cup/shared/result-image.js through the notice's data
 // (apps/api/lib/event-final-notice.js: { event, rows, info, vehicle }).
+// Both use the site's HarmonyOS Sans SC in the same weights: Black (900)
+// for names, places and the title, Bold (700) for the rest.
 // Keep the two drawings in step when either changes.
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -61,7 +63,8 @@ export function textWidth(text, size) {
 /** The canvas's fit(): the font size (2 px steps, at least 12) at which `text` fits in `max`. */
 export function fitSize(text, max, size) {
   let s = size;
-  while (s > 12 && textWidth(text, s) > max) s -= 2;
+  // Black is a little wider than the estimate.
+  while (s > 12 && textWidth(text, s) * 1.08 > max) s -= 2;
   return s;
 }
 
@@ -109,7 +112,7 @@ export function resultImageCard({ event = '', rows = [], info = '', vehicle = nu
 
   // Event name and line.
   const nameSize = fitSize(event, W - 140, 60);
-  parts.push(centred(y + 50, nameSize, { fontWeight: 700, color: '#ffffff' }, event));
+  parts.push(centred(y + 50, nameSize, { fontWeight: 900, color: '#ffffff' }, event));
   if (info) parts.push(centred(y + 100, 26, { fontWeight: 700, color: '#94a3b8' }, info));
   y += 150;
 
@@ -127,11 +130,11 @@ export function resultImageCard({ event = '', rows = [], info = '', vehicle = nu
     }, []));
     parts.push(box({ position: 'absolute', left: 0, width: W, top: y + 24, height: 36, justifyContent: 'center', alignItems: 'center', gap: 14 }, [
       img(iconUri('trophy', '#fbbf24'), 30, 30),
-      txt({ fontSize: 28, fontWeight: 700, color: '#fbbf24', letterSpacing: 1 }, 'CHAMPION'),
+      txt({ fontSize: 28, fontWeight: 900, color: '#fbbf24' }, 'CHAMPION'),
     ]));
     parts.push(box({ position: 'absolute', left: x, width: w, top: y + 72, height: 88, justifyContent: 'center', alignItems: 'center', gap: 20 }, [
       flag ? img(flag, 64, 48, { flexShrink: 0 }) : null,
-      txt({ fontSize: size, fontWeight: 700, color: '#ffffff', maxWidth: w - 200, overflow: 'hidden' }, champ.name),
+      txt({ fontSize: size, fontWeight: 900, color: '#ffffff', maxWidth: w - 200, overflow: 'hidden' }, champ.name),
     ]));
     if (reward(champ)) parts.push(centred(y + 186, 26, { fontWeight: 700, color: '#fcd34d' }, reward(champ)));
     y += h + 36;
@@ -157,16 +160,16 @@ export function resultImageCard({ event = '', rows = [], info = '', vehicle = nu
       box({
         marginLeft: 18, width: 76, height: 44, borderRadius: 12, flexShrink: 0, alignItems: 'center', justifyContent: 'center',
         background: MEDAL[r.from] || '#334155',
-      }, [txt({ fontSize: 26, fontWeight: 700, color: MEDAL[r.from] ? '#0f172a' : '#e2e8f0' }, r.place)]),
+      }, [txt({ fontSize: 26, fontWeight: 900, color: MEDAL[r.from] ? '#0f172a' : '#e2e8f0' }, r.place)]),
       box({ width: 40, height: 30, marginLeft: 22, flexShrink: 0 }, [flag ? img(flag, 40, 30) : null]),
-      txt({ marginLeft: 16, fontSize: fitSize(r.name, w - 470, 34), fontWeight: 700, color: '#ffffff', flexGrow: 1, flexShrink: 1, minWidth: 0, overflow: 'hidden' }, r.name),
+      txt({ marginLeft: 16, fontSize: fitSize(r.name, w - 470, 34), fontWeight: 900, color: '#ffffff', flexGrow: 1, flexShrink: 1, minWidth: 0, overflow: 'hidden' }, r.name),
       box({ marginRight: 24, gap: 28, alignItems: 'center', flexShrink: 0 }, right),
     ]));
   });
 
   // Footer: the vehicle played most.
   if (vehicle?.name) {
-    parts.push(centred(H - 40, 24, { fontWeight: 400, color: '#64748b' }, `Most played vehicle: ${vehicle.name} (${vehicle.count} ${vehicle.count === 1 ? 'match' : 'matches'})`));
+    parts.push(centred(H - 40, 24, { fontWeight: 700, color: '#64748b' }, `Most played vehicle: ${vehicle.name} (${vehicle.count} ${vehicle.count === 1 ? 'match' : 'matches'})`));
   }
   return box({ position: 'relative', width: W, height: H, background: '#07090c' }, parts.filter(Boolean));
 }
