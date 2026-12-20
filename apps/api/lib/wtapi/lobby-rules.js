@@ -172,6 +172,21 @@ export function applyLobbyEvent(row, msg) {
   }
 }
 
+/**
+ * Whether the bot should start the battle now: the lobby is waiting, no
+ * battle is running, and both players of the match (the roster's team 1 and
+ * 2, not spectators) are in the lobby and ready. Spectators don't count.
+ * Also after a battle: once both are ready again the next one starts.
+ */
+export function readyToStart(row) {
+  if (!row || row.status !== 'waiting') return false;
+  if (row.session && row.session.session_id && !row.session.ended_at) return false;
+  const players = Object.entries(row.roster || {}).filter(([, r]) => !r?.spectator && (r?.team === 1 || r?.team === 2));
+  if (players.length < 2) return false;
+  const members = Array.isArray(row.members) ? row.members : [];
+  return players.every(([uid]) => members.some((m) => String(m.uid) === String(uid) && m.ready === true && !m.spectator));
+}
+
 /** Battles kept per lobby (the oldest are dropped). */
 export const MAX_BATTLES = 30;
 
@@ -209,7 +224,7 @@ const CUSTOM_MAX = 500;
 
 /**
  * An event's lobby defaults (tournaments.lobby_preset), cleaned: { mission_id,
- * mission_custom, spectate, give_vehicle, auto_score, spectators: [{ uid, name, player_id }] }.
+ * mission_custom, spectate, give_vehicle, auto_score, auto_start, spectators: [{ uid, name, player_id }] }.
  * Spectators must already be resolved to UIDs (unknown entries are dropped).
  */
 export function cleanPreset(raw) {
@@ -229,6 +244,7 @@ export function cleanPreset(raw) {
     spectate: Boolean(p.spectate),
     give_vehicle: p.give_vehicle !== false,
     auto_score: p.auto_score !== false,
+    auto_start: p.auto_start !== false,
     spectators,
   };
 }

@@ -58,13 +58,14 @@ export function presetPick(preset, missions = []) {
 }
 
 /** The body of PUT /tournaments/:id/lobby-preset from the console's choices. */
-export function presetBody({ pick, custom, spectate, giveVehicle, autoScore = true, spectators = [] }) {
+export function presetBody({ pick, custom, spectate, giveVehicle, autoScore = true, autoStart = true, spectators = [] }) {
   return {
     mission_id: pick && pick !== "custom" ? pick : null,
     mission_custom: String(custom || "").trim(),
     spectate: Boolean(spectate),
     give_vehicle: giveVehicle !== false,
     auto_score: autoScore !== false,
+    auto_start: autoStart !== false,
     spectators: spectators.map((s) => (s.uid ? { uid: String(s.uid), name: s.name || null } : { nick: s.nick })),
   };
 }

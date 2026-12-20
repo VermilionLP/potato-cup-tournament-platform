@@ -3996,4 +3996,8 @@ export default {
   "意大利": "Italy",
   "法国": "France",
   "瑞典": "Sweden",
+  // Lobby auto start (match-day console).
+  "双方准备好后自动开始": "Start when both players are ready",
+  "双方选手都在房间里点了准备，机器人就开始这一局；每局都一样，打完一局双方再准备就开下一局。观战者准不准备都不影响": "Once both players are ready in the lobby, the bot starts the battle; the same for every battle: after one, the next starts when both are ready again. Spectators don't count",
+  "自动开始失败：{0}": "Auto start failed: {0}",
 };

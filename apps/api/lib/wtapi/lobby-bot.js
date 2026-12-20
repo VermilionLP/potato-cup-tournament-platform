@@ -5,7 +5,9 @@
 // console shows it live. After each battle WTApi sends its replay as a
 // binary frame: the bot reads who won and the scoreboard from it
 // (replay-frame.js) into the lobby's `results`, and `onBattle` reports the
-// match score from it (auto-score.js).
+// match score from it (auto-score.js). When both players are ready in the
+// lobby the bot starts the battle itself (readyToStart; the event's console
+// can turn it off: lobby_preset.auto_start).
 //
 // Settings (apps/api/.env):
 //   WTAPI_KEY      the key, with the ws_custom permission (secret: only in .env)
@@ -15,7 +17,7 @@
 // per key, so the deploy's try-out copy must not take it from production.
 
 import { LobbySocket, Uid } from './lobby-socket.js';
-import { applyLobbyEvent, fromState, isOpen, spawnSettings, withBattle } from './lobby-rules.js';
+import { applyLobbyEvent, cleanPreset, fromState, isOpen, readyToStart, spawnSettings, withBattle } from './lobby-rules.js';
 import { battleResult, decodeReplayFrame } from './replay-frame.js';
 import { wtapiConfig } from './http.js';
 import { WtApiRepo } from '../../repositories/wtapi-repo.js';
@@ -48,7 +50,31 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
     if (!msg?.lobby_id) return;
     const row = await repo.lobbyByLobbyId(msg.lobby_id);
     if (!row) return;
-    await write(row, applyLobbyEvent(row, msg));
+    const next = await write(row, applyLobbyEvent(row, msg));
+    await autoStart(next);
+  }
+
+  // Lobby id → when we last asked it to start, so a burst of events sends one start.
+  const startedAt = new Map();
+  const START_AGAIN_MS = 20_000;
+
+  /** Starts the battle when both players are ready (and the event lets the bot). */
+  async function autoStart(row, now = Date.now()) {
+    if (!ws || !readyToStart(row)) return false;
+    const last = startedAt.get(row.lobby_id);
+    if (last && now - last < START_AGAIN_MS) return false;
+    if (!cleanPreset(await repo.preset(row.tournament_id)).auto_start) return false;
+    startedAt.set(row.lobby_id, now);
+    try {
+      await ws.send('start', { lobbyId: row.lobby_id });
+      log.info?.({ lobby: row.lobby_id }, 'both players ready: battle started');
+      await write(row, { error: null });
+      return true;
+    } catch (err) {
+      log.warn?.({ err, lobby: row.lobby_id }, 'auto start failed');
+      await write(row, { error: `自动开始失败：${String(err?.message || err).slice(0, 200)}` });
+      return false;
+    }
   }
 
   // A battle's replay: its header says who won. The frame names the battle

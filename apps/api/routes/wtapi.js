@@ -10,7 +10,7 @@
 //   GET    /tournaments/:id/lobbies                   the event's lobbies (newest first), meta: bot status, players without an account
 //   POST   /tournaments/:id/matches/:matchId/lobby    admins: open one {mission_id | mission_url | mission_name, spectate, vehicle: false to skip the drawn vehicle}
 //   GET    /tournaments/:id/online?players=a,b        admins: whether players are in the game now { playerId: true | false | null } (null: no UID / unknown)
-//   PUT    /tournaments/:id/lobby-preset              admins: the console's lobby defaults {mission_id, mission_custom, spectate, give_vehicle,
+//   PUT    /tournaments/:id/lobby-preset              admins: the console's lobby defaults {mission_id, mission_custom, spectate, give_vehicle, auto_score, auto_start,
 //                                                      spectators: [{uid, name} | {nick}]}; the spectators are invited to every lobby opened
 //   POST   /tournaments/:id/lobbies/:lobbyId/:action  admins: invite | start | close | refresh | chat {text} | vehicle (the Ban / Pick result now)
 //                                                      | spectator {nick | uid | me: true} (invite someone to watch)

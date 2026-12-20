@@ -52,6 +52,7 @@
   let giveVehicle = $state(true);
   // Report the battle's winner as the score (both players confirm, lib/wtapi/auto-score.js).
   let autoScore = $state(true);
+  let autoStart = $state(true);
   // The event's saved defaults (map, the two options, spectators invited to
   // every lobby): applied once per event, then saved on each change.
   let presetSpectators = $state([]); // [{ uid, name, player_id }]
@@ -100,7 +101,7 @@
 
   // Saves the map and the two options shortly after they change.
   $effect(() => {
-    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, spectators: untrack(() => presetSpectators) });
+    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, spectators: untrack(() => presetSpectators) });
     const key = JSON.stringify(body);
     if (presetFor !== tid || !isAdmin || key === presetSaved) return;
     const id = tid;
@@ -112,13 +113,13 @@
     const r = await API.setLobbyPreset(id, body);
     if (id !== tid) return;
     presetSpectators = r.data?.spectators || [];
-    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, spectators: presetSpectators }));
+    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, spectators: presetSpectators }));
   }
 
   async function changeSpectators(next) {
     presetBusy = true;
     try {
-      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, spectators: next }));
+      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, spectators: next }));
       spectatorInput = "";
     } catch (e) {
       toast.error(e.message);
@@ -165,8 +166,9 @@
       spectate = Boolean(preset?.spectate);
       giveVehicle = preset ? preset.give_vehicle !== false : true;
       autoScore = preset ? preset.auto_score !== false : true;
+      autoStart = preset ? preset.auto_start !== false : true;
       presetSpectators = preset?.spectators || [];
-      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, autoScore, spectators: presetSpectators }));
+      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, autoScore, autoStart, spectators: presetSpectators }));
       presetFor = id;
     });
     return liveSync(id, {
@@ -337,6 +339,10 @@
           <label class="inline-flex items-center gap-1.5 cursor-pointer" title="按录像里的胜负和击落数填报比分，双方任意一人确认或 10 分钟无异议后生效；已经有人报分的比赛不会覆盖">
             <input type="checkbox" bind:checked={autoScore} />
             对局结束后自动填报比分
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer" title="双方选手都在房间里点了准备，机器人就开始这一局；每局都一样，打完一局双方再准备就开下一局。观战者准不准备都不影响">
+            <input type="checkbox" bind:checked={autoStart} />
+            双方准备好后自动开始
           </label>
         </div>
         <div class="flex flex-wrap items-center gap-2">
