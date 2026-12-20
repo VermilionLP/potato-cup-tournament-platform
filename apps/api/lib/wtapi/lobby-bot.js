@@ -94,7 +94,7 @@ export function createLobbyBot({
     const timer = ws && row && isOpen(row) ? await timerOf(row.tournament_id) : null;
     if (!timer) return;
     try {
-      await ws.send('settings', { lobbyId: row.lobby_id, data: { session_settings: timer } });
+      await ws.send('settings', { lobbyId: row.lobby_id, data: { lobby_settings: timer } });
     } catch (err) {
       log.warn?.({ err, lobby: row.lobby_id }, 'setting the start timer failed');
     }
@@ -204,7 +204,7 @@ export function createLobbyBot({
       const sock = requireSocket();
       // Auto start: the game's own timer (see the top of this file).
       const timer = request?.session_settings ? await timerOf(tournamentId) : null;
-      if (timer) request = { ...request, session_settings: { ...request.session_settings, ...timer } };
+      if (timer) request = { ...request, lobby_settings: { ...request.lobby_settings, ...timer } };
       let row = await repo.insertLobby({ tournamentId, matchId, missionId, vehicle, roster, createdBy });
       emit(tournamentId, matchId);
       let data;
@@ -262,8 +262,8 @@ export function createLobbyBot({
 
     /** Gives both players another vehicle (between battles): `slotbar` from match-vehicle.js. */
     async setVehicle(row, vehicle, slotbar) {
-      const timer = (isOpen(row) && (await timerOf(row.tournament_id))) || {};
-      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: { ...spawnSettings(slotbar), ...timer } } });
+      const timer = isOpen(row) ? await timerOf(row.tournament_id) : null;
+      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: spawnSettings(slotbar), ...(timer ? { lobby_settings: timer } : {}) } });
       return write(row, { vehicle, error: null });
     },
 
