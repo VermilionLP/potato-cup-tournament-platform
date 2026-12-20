@@ -38,6 +38,7 @@ import { BotRepo } from '../repositories/bot-repo.js';
 import { banpickView, runBanpick } from '../lib/banpick-action.js';
 import { matchCard } from '../lib/match-card.js';
 import { discordIdsOf } from '../lib/bot-notices.js';
+import { pickOpenMatch } from '../lib/bot-match-pick.js';
 import { availableGroups, availableVehicles, banTurn, bannedBy, canConfirm as canConfirmDraw, rerollsLeft } from '@potato-cup/shared/banpick.js';
 
 export const BIND_CODE_TTL_MINUTES = 10;
@@ -289,17 +290,12 @@ export default async function botRoutes(fastify) {
     err.code = 'NO_MATCH';
     return err;
   };
-  // With several open matches, one has to be picked (by event name or id).
-  function pickMatch(list, tournament, what) {
-    if (!list.length) throw notFoundMatch(what);
-    if (tournament) {
-      const q = String(tournament).trim().toLowerCase();
-      const hit = list.filter((m) => m.tournament_id === tournament || String(m.tournament_name).toLowerCase().includes(q));
-      if (hit.length === 1) return hit[0];
-    }
-    if (list.length === 1) return list[0];
-    const err = fastify.httpErrors.conflict(RESULT_MESSAGES.several(list.map((m) => m.tournament_name)));
-    err.code = 'SEVERAL';
+  // With several open matches, one has to be picked (lib/bot-match-pick.js).
+  function pickMatch(list, which, what, matchId = null) {
+    const out = pickOpenMatch(list, { which, matchId, none: what });
+    if (out.match) return out.match;
+    const err = out.status === 404 ? notFoundMatch(out.message) : fastify.httpErrors.conflict(out.message);
+    if (out.status !== 404) err.code = out.code;
     throw err;
   }
 
@@ -311,7 +307,7 @@ export default async function botRoutes(fastify) {
     const theirs = Number(req.body?.theirs);
     const problem = scoreProblem(mine, theirs);
     if (problem) throw fastify.httpErrors.badRequest(problem);
-    const m = pickMatch(await openMatchesOf(playerId), req.body?.tournament_id, RESULT_MESSAGES.noMatch);
+    const m = pickMatch(await openMatchesOf(playerId), req.body?.tournament_id, RESULT_MESSAGES.noMatch, req.body?.match_id);
     requireOpenMatch(fastify, m);
     await rejectGroupEditDuringPlayoffs(fastify, m);
     const first = m.player1_id === playerId;
@@ -325,7 +321,7 @@ export default async function botRoutes(fastify) {
     const playerId = await boundPlayer(openidOf(fastify, req.body?.openid));
     const allowed = action === 'confirm' ? canConfirm : canDispute;
     const list = (await openMatchesOf(playerId)).filter((m) => allowed(m, playerId));
-    const m = pickMatch(list, req.body?.tournament_id, action === 'confirm' ? RESULT_MESSAGES.nothingToConfirm : RESULT_MESSAGES.nothingToDispute);
+    const m = pickMatch(list, req.body?.tournament_id, action === 'confirm' ? RESULT_MESSAGES.nothingToConfirm : RESULT_MESSAGES.nothingToDispute, req.body?.match_id);
     if (action === 'confirm') await confirmReport(fastify, m.tournament_id, m, { by: playerId });
     else await disputeReport(fastify, m.tournament_id, m, { by: playerId });
     const after = await MatchRepo(fastify.db).getById(m.id);

@@ -206,17 +206,17 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
     }
   });
 
-  qq.command('确认', '确认对手报的比分').alias('confirm').action(async ({ session }) => {
+  qq.command('确认 [which:text]', '确认对手报的比分（同时有两场时写「确认 天梯」或赛事名）').alias('confirm').action(async ({ session }, which) => {
     try {
-      return formatAnswered(await site.confirm(userKey(session)));
+      return formatAnswered(await site.confirm(userKey(session), which?.trim() || undefined));
     } catch (err) {
       return failed(err);
     }
   });
 
-  qq.command('有异议', '对对手报的比分提出异议').alias('异议').alias('dispute').action(async ({ session }) => {
+  qq.command('有异议 [which:text]', '对对手报的比分提出异议（同时有两场时写「有异议 天梯」或赛事名）').alias('异议').alias('dispute').action(async ({ session }, which) => {
     try {
-      return formatAnswered(await site.dispute(userKey(session)));
+      return formatAnswered(await site.dispute(userKey(session), which?.trim() || undefined));
     } catch (err) {
       return failed(err);
     }

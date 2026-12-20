@@ -90,3 +90,15 @@ test('QQ ladder cards fetch the vehicle pictures from the site; a missing one is
   assert.match(pics.vehicle, /^data:image\/png;base64,/);
   assert.deepEqual(await ladderPictures('season', { period: null }, 'http://api', fetcher), {});
 });
+
+test('a match thread name gives its match id', async () => {
+  const { matchOfThreadName, threadName } = await import('../src/discord/threads.js');
+  assert.equal(matchOfThreadName(threadName({ match_id: 123, a: 'A', b: 'B' })), 123);
+  assert.equal(matchOfThreadName('general'), null);
+});
+
+test('the several-matches reply has English for Discord', async () => {
+  const { en } = await import('../src/discord/text.js');
+  const zh = '你同时有 2 场比赛：Prop Cup 5、Ranked Ladder - S1。请在指令后面写上是哪一场：天梯比赛写「天梯」，锦标赛写赛事名，例如「报分 3:1 天梯」「确认 天梯」；在 Discord 上也可以直接在那场比赛的子区里发。';
+  assert.match(en(zh), /^You have 2 matches at once \(Prop Cup 5、Ranked Ladder - S1\)\. Say which one/);
+});

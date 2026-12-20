@@ -185,7 +185,10 @@ export const RESULT_MESSAGES = {
   noMatch: '你现在没有可以报分的比赛。',
   nothingToConfirm: '你现在没有等你确认的比分。',
   nothingToDispute: '你现在没有可以提出异议的结果。',
-  several: (names) => `你同时有 ${names.length} 场比赛：${names.join('、')}，请到网站操作。`,
+  noLadderMatch: '你现在没有进行中的天梯比赛。',
+  noEventMatch: '你现在没有进行中的锦标赛比赛。',
+  // (No "·" in the names: Discord's translation of this line can't take one.)
+  several: (names) => `你同时有 ${names.length} 场比赛：${names.map((n) => String(n).replace(/\s*[·•|]\s*/g, ' - ')).join('、')}。请在指令后面写上是哪一场：天梯比赛写「天梯」，锦标赛写赛事名，例如「报分 3:1 天梯」「确认 天梯」；在 Discord 上也可以直接在那场比赛的子区里发。`,
 };
 
 // Which notices go first: someone is waiting on these.
