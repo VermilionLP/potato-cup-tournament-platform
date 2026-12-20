@@ -58,6 +58,9 @@ test('queued once per event and champion, with the podium @-ed', async () => {
     assert.equal(inserted[0].kind, 'final');
     assert.equal(inserted[0].data.rows.length, 4);
     assert.equal(inserted[0].data.players, 4);
+    // The results image's words: the info line and the most played vehicle (none without Ban / Picks).
+    assert.equal(inserted[0].data.info, 'Single Elimination  ·  4 Players');
+    assert.equal(inserted[0].data.vehicle, null);
   } finally {
     if (prev === undefined) delete process.env.BOT_TOKEN; else process.env.BOT_TOKEN = prev;
   }

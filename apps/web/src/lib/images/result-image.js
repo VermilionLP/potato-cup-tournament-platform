@@ -1,18 +1,18 @@
-// Results image of a finished event (a PNG to post in QQ / Discord): the
+// Results image of a finished event (a PNG to post in QQ / Discord; the
+// Discord bot posts the same picture with the final standings): the
 // rows it lists (the top 8 places) and the drawing on a <canvas>. The
 // image's own text is English (players' names stay as they are). resultRows is pure (tested);
 // drawResultImage needs a browser.
 
 import { flagSrc } from "../player/flags.js";
+import { infoLine, placeOf, rewardText, vehicleLine } from "@potato-cup/shared/result-image.js";
+
+// The words (info line, rewards, most played vehicle) are shared with the
+// Discord bot's copy of this image (apps/bot/src/discord/result-image.js).
+export { placeOf, topVehicle, infoLine, rewardText } from "@potato-cup/shared/result-image.js";
 
 export const IMAGE_W = 1080;
 export const IMAGE_H = 1350;
-
-/** "第 3-4 名" / "第 1 名 (冠军)" → { from: 3, to: 4 }. */
-export function placeOf(rank) {
-  const m = String(rank || "").match(/(\d+)(?:\s*-\s*(\d+))?/);
-  return m ? { from: Number(m[1]), to: Number(m[2] || m[1]) } : null;
-}
 
 /**
  * The first `n` placings with their prize and points from the points table:
@@ -37,41 +37,6 @@ export function resultRows(standings = [], table = [], n = 8) {
     });
 }
 
-/** The vehicle played most often in the event's confirmed Ban / Picks, or null. */
-export function topVehicle(matches = []) {
-  const count = new Map();
-  for (const m of matches) {
-    const s = m.banpick?.state;
-    if (s?.phase !== "done") continue;
-    const v = s.vehicle || s.group;
-    if (v) count.set(v, (count.get(v) || 0) + 1);
-  }
-  const best = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
-  return best ? { name: best[0], count: best[1] } : null;
-}
-
-const MODES = { ab: "AB", rb: "RB", sb: "SB" };
-const POOLS = { prop: "Prop", "legacy-jet": "Legacy Jet", "top-jet": "Top Jet", proleague: "Pro League BVR" };
-const FORMATS = { single_elim: "Single Elimination", double_elim: "Double Elimination", swiss: "Swiss" };
-
-/** "2026-10-31 · RB · Prop · Single Elimination · 15 Players". */
-export function infoLine(t = {}) {
-  const day = String(t.scheduled_time || "").match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-  const date = day ? `${day[1]}-${day[2].padStart(2, "0")}-${day[3].padStart(2, "0")}` : "";
-  const format = t.playoff_format
-    ? `${t.format === "swiss" ? "Swiss Groups" : "Groups"} + ${FORMATS[t.playoff_format] || t.playoff_format}`
-    : FORMATS[t.format] || "";
-  const count = (t.players || []).length || t.player_count || 0;
-  return [date, MODES[t.game_mode] || "", POOLS[t.vehicle_pool] || "", format, count ? `${count} Players` : ""].filter(Boolean).join("  ·  ");
-}
-
-/** "10,000 GE  ·  60 PTS" (prize and points of a row, either may be missing); "" without both. */
-export function rewardText(r) {
-  const prize = r.prize ? `${r.prize.toLocaleString("en-US")} GE` : "";
-  const points = r.points ? `${r.points} PTS` : "";
-  return [prize, points].filter(Boolean).join("  ·  ");
-}
-
 export const load = (src) =>
   new Promise((resolve) => {
     if (!src) return resolve(null);
@@ -81,7 +46,16 @@ export const load = (src) =>
     img.src = src;
   });
 
-export const FONT = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+// The site's HarmonyOS Sans SC (Black 900 and Bold 700), like the Discord
+// bot's copy of this image; split by unicode-range, so loadFonts() fetches
+// the files for the picture's characters before drawing.
+export const FONT = '"HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+
+/** Loads the font files `text` needs (Black and Bold); never fails. */
+export async function loadFonts(text) {
+  if (typeof document === "undefined" || !document.fonts?.load) return;
+  await Promise.all([900, 700].map((w) => document.fonts.load(`${w} 16px ${FONT}`, text))).catch(() => {});
+}
 const MEDAL = { 1: "#fbbf24", 2: "#cbd5e1", 3: "#f59e0b" };
 
 // Rounded rectangle path (ctx.roundRect is missing on older phone browsers).
@@ -94,6 +68,29 @@ export function rounded(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+// Lucide's trophy (24 × 24, stroke 2): the bot draws the same icon (apps/bot/src/icons.js).
+const TROPHY = [
+  "M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2",
+  "M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2",
+  "M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3",
+  "M4 22h16",
+  "M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z",
+  "M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3",
+];
+
+function drawTrophy(ctx, x, y, size, color) {
+  if (typeof Path2D === "undefined") return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 24, size / 24);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const d of TROPHY) ctx.stroke(new Path2D(d));
+  ctx.restore();
 }
 
 export function fit(ctx, text, max, size, weight = 900) {
@@ -144,7 +141,8 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
   slash(W * 0.72 + 64, 12, 0.6);
   slash(-W * 0.32, 22, 0.5);
 
-  const [logo, ...flags] = await Promise.all([load("/overlay/potato-cup-logo.webp"), ...rows.map((r) => load(flagSrc(r.flag)))]);
+  const words = [t.name, infoLine(t), "CHAMPION 0123456789-,· GE PTS Most played vehicle: matches", vehicle?.name, ...rows.map((r) => r.name)].filter(Boolean).join(" ");
+  const [, logo, ...flags] = await Promise.all([loadFonts(words), load("/overlay/potato-cup-logo.webp"), ...rows.map((r) => load(flagSrc(r.flag)))]);
   let y = 70;
   if (logo) {
     const lw = 760;
@@ -158,7 +156,7 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
   ctx.fillStyle = "#ffffff";
   fit(ctx, t.name || "", W - 140, 60);
   ctx.fillText(t.name || "", W / 2, y + 50);
-  ctx.font = `600 26px ${FONT}`;
+  ctx.font = `700 26px ${FONT}`;
   ctx.fillStyle = "#94a3b8";
   ctx.fillText(infoLine(t), W / 2, y + 100);
   y += 150;
@@ -177,10 +175,15 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-    ctx.textAlign = "center";
-    ctx.font = `800 28px ${FONT}`;
+    // The trophy (lucide, like the Discord bot's copy) and CHAMPION, centred together.
+    ctx.font = `900 28px ${FONT}`;
+    const label = "CHAMPION";
+    const labelW = ctx.measureText(label).width;
+    const left = W / 2 - (30 + 14 + labelW) / 2;
+    drawTrophy(ctx, left, y + 24, 30, "#fbbf24");
+    ctx.textAlign = "left";
     ctx.fillStyle = "#fbbf24";
-    ctx.fillText("🏆  CHAMPION", W / 2, y + 52);
+    ctx.fillText(label, left + 44, y + 52);
     const size = fit(ctx, champ.name, w - 200, 76);
     const nameW = ctx.measureText(champ.name).width;
     const flagW = flags[0] ? 64 : 0;
@@ -224,7 +227,7 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
     if (flag) ctx.drawImage(flag, x + 116, top + mid - 15, 40, 30);
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffffff";
-    fit(ctx, r.name, w - 470, 34, 800);
+    fit(ctx, r.name, w - 470, 34, 900);
     ctx.fillText(r.name, x + 172, top + mid + 12);
     // Points on the right (grey), the prize before them (gold).
     ctx.textAlign = "right";
@@ -245,9 +248,9 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
   // Footer: the vehicle played most.
   if (vehicle) {
     ctx.textAlign = "center";
-    ctx.font = `600 24px ${FONT}`;
+    ctx.font = `700 24px ${FONT}`;
     ctx.fillStyle = "#64748b";
-    ctx.fillText(`Most played vehicle: ${vehicle.name} (${vehicle.count} ${vehicle.count === 1 ? "match" : "matches"})`, W / 2, H - 40);
+    ctx.fillText(vehicleLine(vehicle), W / 2, H - 40);
   }
   return canvas;
 }

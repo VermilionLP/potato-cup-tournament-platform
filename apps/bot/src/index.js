@@ -20,6 +20,7 @@ import { registerDiscord } from './discord/commands.js';
 import { noticePayload } from './discord/text.js';
 import { sendToChannel } from './discord/rest.js';
 import { duelPayload } from './discord/duel.js';
+import { resultImagePayload } from './discord/result-image.js';
 import { createChannelLog } from './discord/log.js';
 import { createThreads, matchOf } from './discord/threads.js';
 import { challengeCard, dayPayload, expireCardLater, withRolePing } from './discord/ladder.js';
@@ -177,10 +178,13 @@ if (config.botToken) {
         const base = notice.kind === 'ladder_day' && notice.items?.[0]
           ? dayPayload(notice.items[0], publicUrl, config.discord.ladderRole)
           : noticePayload(notice, publicUrl);
-        // Results as duel cards (discord/duel.js) when they can be drawn, else the ordinary card.
-        const duel = notice.kind === 'result' ? await duelPayload(notice, base, { site, render, bot, publicUrl }) : null;
+        // Results as duel cards (discord/duel.js) and final standings as the
+        // site's results image (discord/result-image.js) when they can be drawn, else the ordinary card.
+        const drawn = notice.kind === 'result' ? await duelPayload(notice, base, { site, render, bot, publicUrl })
+          : notice.kind === 'final' ? await resultImagePayload(notice, base, { render, logger: discordLog })
+            : null;
         const to = channelOf(notice);
-        const sent = await sendToChannel(bot, to, duel || base);
+        const sent = await sendToChannel(bot, to, drawn || base);
         discordLog.info(`Notice #${ids} (${notice.kind}) posted in <#${to}>`);
         // The match is over: close its thread.
         if (threads && notice.kind === 'result' && matchOf(notice)) {
