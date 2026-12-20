@@ -19,6 +19,7 @@
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import PlayIcon from "@lucide/svelte/icons/play";
+  import DownloadIcon from "@lucide/svelte/icons/download";
 
   let { match, tournamentId, isAdmin = false, viewerId = "", playerName = (id) => id } = $props();
 
@@ -34,6 +35,7 @@
   let timingText = $derived(matchTimingLabel(timing ?? match, formatInZone));
 
   let canAttach = $derived(isAdmin || (!!viewerId && (viewerId === match?.player1_id || viewerId === match?.player2_id)));
+  const frameUrl = (r) => `/api/tournaments/${encodeURIComponent(tournamentId)}/matches/${match.id}/replays/${r.id}/frame`;
   const playUrl = (r) => `/replay?t=${encodeURIComponent(tournamentId)}&m=${match.id}&r=${r.id}&play=1`;
 
   async function load() {
@@ -112,6 +114,9 @@
               <a href={playUrl(r)} target="_blank" rel="noopener" class="flex h-8 shrink-0 items-center gap-1 rounded-md bg-primary px-3 font-semibold text-primary-foreground hover:bg-primary/90"><PlayIcon class="h-3.5 w-3.5" />打开回放</a>
             {:else}
               <a href={playUrl(r)} target="_blank" rel="noopener" class="flex shrink-0 items-center gap-1 text-muted-foreground hover:text-brand-ink" title="在录像回放页打开并开始播放（新标签页）"><PlayIcon class="h-3.5 w-3.5" /><span class="hidden sm:inline">回放</span></a>
+            {/if}
+            {#if r.has_frame}
+              <a href={frameUrl(r)} download class="shrink-0 text-muted-foreground hover:text-brand-ink" title="下载 WTApi 发来的原始录像数据（protobuf，zstd 压缩）"><DownloadIcon class="h-3.5 w-3.5" /></a>
             {/if}
             {#if isAdmin || (viewerId && viewerId === r.uploaded_by)}
               <button type="button" class="shrink-0 cursor-pointer text-muted-foreground hover:text-destructive" title="移除" onclick={() => remove(r)}><Trash2Icon class="h-3.5 w-3.5" /></button>

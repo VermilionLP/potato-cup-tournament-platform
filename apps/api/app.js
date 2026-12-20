@@ -44,6 +44,7 @@ import pointsRoutes from './routes/points.js';
 import wtapiRoutes from './routes/wtapi.js';
 import { reportBattle } from './lib/wtapi/auto-score.js';
 import { cancelAbandoned } from './lib/ladder-queue.js';
+import { attachLobbyReplay } from './lib/wtapi/lobby-replay.js';
 import { createLobbyBot } from './lib/wtapi/lobby-bot.js';
 import { startPushScheduler } from './lib/push-scheduler.js';
 import { startReportScheduler } from './lib/report-scheduler.js';
@@ -141,6 +142,8 @@ const lobbyBot = createLobbyBot({
   onBattle: (row, result) => reportBattle(fastify, row, result),
   // The game closed a ladder match's lobby before any battle (someone never came): the match is called off, unscored.
   onAbandoned: (row) => cancelAbandoned(fastify, row),
+  // Each battle's replay goes with the match's replays (lib/wtapi/lobby-replay.js).
+  keepReplay: (row, decoded, frame) => attachLobbyReplay(fastify.db, row, decoded, frame),
 });
 fastify.decorate('lobbyBot', lobbyBot);
 fastify.addHook('onClose', async () => lobbyBot.disconnect());

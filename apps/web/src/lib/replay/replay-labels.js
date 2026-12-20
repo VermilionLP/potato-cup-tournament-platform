@@ -53,8 +53,8 @@ export function matchTimingLabel(timing, format = (d) => d.toISOString()) {
   return [start, length].filter(Boolean).join(" · ");
 }
 
-/** "客户端录像" / "服务器录像". */
-export const kindLabel = (kind) => (kind === "server" ? "服务器录像" : "客户端录像");
+/** "客户端录像" / "服务器录像" / "机器人录像" (the lobby bot's battles, from WTApi). */
+export const kindLabel = (kind) => (kind === "server" ? "服务器录像" : kind === "wtapi" ? "机器人录像" : "客户端录像");
 
 /**
  * The result line: who won, as far as the replay says.
@@ -64,6 +64,7 @@ export function outcomeLabel(summary) {
   if (!summary?.hasResults) return { text: "没有结算数据", tone: "" };
   if (summary.winner) return { text: `队伍 ${summary.winner} 获胜`, tone: "win" };
   if (summary.outcome === "left") return { text: "录制者提前离开", tone: "" };
+  if (summary.outcome === "draw") return { text: "平局", tone: "" };
   if (summary.kind === "server") return { text: "服务器录像不记录胜负", tone: "" };
   return { text: "胜负未知", tone: "" };
 }

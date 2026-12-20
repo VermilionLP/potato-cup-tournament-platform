@@ -12,6 +12,7 @@
 //   GET    /tournaments/:id/matches/:matchId/replays   a match's replays (+ match: its two players)
 //   POST   /tournaments/:id/matches/:matchId/replays   attach: { parts: { header, settings, results, events } (base64), file_name } or { server: id }
 //   DELETE /tournaments/:id/matches/:matchId/replays/:replayId
+//   GET    /tournaments/:id/matches/:matchId/replays/:replayId/frame   a lobby battle's replay as WTApi sent it (kind 'wtapi')
 //
 // Adding or removing a replay updates the match's start time and length
 // (matches.started_at / duration_seconds, ReplayRepo.syncTiming); both
@@ -137,5 +138,15 @@ export default async function replayRoutes(fastify, opts = {}) {
     }
     await replays.remove(row.id);
     return { data: { removed: true }, meta: { timing: await timingChanged(match) } };
+  });
+
+  // The lobby bot's replays (lib/wtapi/lobby-replay.js): the whole frame, zstd(Envelope) of WTApi's replay schema.
+  fastify.get('/tournaments/:id/matches/:matchId/replays/:replayId/frame', async (req, reply) => {
+    const match = await matchOf(req);
+    const row = await replays.frame(parseInt(req.params.replayId));
+    if (!row || row.match_id !== match.id) throw fastify.httpErrors.notFound('没有这个录像的原始数据');
+    reply.header('Content-Type', 'application/octet-stream');
+    reply.header('Content-Disposition', `attachment; filename="wtapi-replay-${String(row.session_id).replace(/[^0-9a-z]/gi, '')}.zst"`);
+    return reply.send(row.frame);
   });
 }

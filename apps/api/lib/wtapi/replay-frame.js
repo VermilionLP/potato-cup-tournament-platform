@@ -1,8 +1,9 @@
 // The replay WTApi sends to the lobby socket after each battle of a lobby
 // the bot opened: a binary frame, zstd(Envelope), Envelope and the replay
 // as protobuf (schema https://wtapi.dev/schemas/v3/replay.proto). Only the
-// header (LightReplay: who won, the scoreboard) is read here; the heavy
-// sections of a full Replay (tracks, hits, chat) are skipped.
+// header (LightReplay: who won, the scoreboard) and the kills of a full
+// Replay are read here; the heavy sections (tracks, hits, chat) are skipped,
+// but the whole frame is kept with the match's replays (lobby-replay.js).
 //
 // A small protobuf reader instead of a library: the header is a few flat
 // messages, and the field numbers below are frozen for schema 3 (each
@@ -76,12 +77,14 @@ function playerOf(f) {
   return {
     uid: str(f, 2),
     name: str(f, 3),
+    tag: str(f, 4),
     team: num(f, 5),
     country: str(f, 6),
     air_kills: num(f, 7),
     ground_kills: num(f, 8),
     assists: num(f, 9),
     deaths: num(f, 10),
+    captures: num(f, 11),
     score: num(f, 12),
     team_kills: num(f, 15),
     units: messages(f, 16).map(unitOf),
@@ -99,6 +102,7 @@ export function lightReplay(fields) {
     start_ts: num(f, 5) || null,
     end_ts: num(f, 6) || null,
     duration: num(f, 7) || null,
+    level_path: str(f, 8),
     mission_path: str(f, 9),
     difficulty: str(f, 10),
     draw: bool(f, 12),
@@ -107,6 +111,20 @@ export function lightReplay(fields) {
     status: str(f, 18),
     players: messages(f, 23).map(playerOf),
   };
+}
+
+/** Replay.kills (field 6) of a full replay: who killed whom, when (ms of battle time), with what. */
+export function replayKills(body) {
+  return messages(protoFields(body), 6).map((f) => ({
+    offender_uid: str(f, 1) === '0' ? null : str(f, 1) || null,
+    offender_unit_id: str(f, 2),
+    weapon_id: str(f, 5),
+    weapon_name: str(f, 6),
+    offended_uid: str(f, 7) || null,
+    offended_unit_id: str(f, 8),
+    crashed: bool(f, 11),
+    time_ms: num(f, 12),
+  }));
 }
 
 /**
@@ -132,7 +150,15 @@ export function decodeReplayFrame(data, { zstd = zlib.zstdDecompressSync } = {})
   // A full Replay carries the header as field 1.
   const header = kind === 'light' ? body : last(protoFields(body), 1);
   if (!(header instanceof Uint8Array)) throw new ReplayFrameError('录像数据里没有结算信息');
-  return { schema, kind, light: lightReplay(header) };
+  let kills = [];
+  if (kind === 'full') {
+    try {
+      kills = replayKills(body);
+    } catch {
+      // kills that cannot be read are left out; the header still counts
+    }
+  }
+  return { schema, kind, light: lightReplay(header), kills };
 }
 
 /** What one battle's result looks like in match_lobbies.results[].result. */
