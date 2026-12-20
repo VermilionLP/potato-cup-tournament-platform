@@ -167,6 +167,8 @@ export const API = {
   // The 天梯赛 tab: every period, and one period's matches and table.
   getLadderPeriods: () => request('/ladder/periods'),
   getLadderPeriod: (id) => request(`/ladder/periods/${enc(id)}`),
+  /** Admins: call off a ladder match with no result yet (closes its lobby, no MMR). */
+  cancelLadderMatch: (id) => request(`/ladder/matches/${enc(id)}`, { method: 'DELETE' }),
   createLadderSeason: (body) => request('/ladder/seasons', { method: 'POST', body: JSON.stringify(body) }),
   updateLadderSeason: (id, body) => request(`/ladder/seasons/${enc(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteLadderSeason: (id) => request(`/ladder/seasons/${enc(id)}`, { method: 'DELETE' }),

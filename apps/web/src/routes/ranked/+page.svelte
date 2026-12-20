@@ -4,6 +4,8 @@
   // picked period's table (wins, losses, games) and every match of it
   // (GET /ladder/periods, /ladder/periods/:id; apps/api/lib/ladder-queue.js).
   // Names, flags and current MMR come from the period's division ladder.
+  // Admins can call off a match with no result yet (关闭比赛: closes its
+  // lobby, deletes it, no MMR; DELETE /ladder/matches/:id).
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { page } from "$app/state";
@@ -13,6 +15,7 @@
   import { slotImage } from "#lib/vehicles/wt-units.js";
   import { GAME_MODES, VEHICLE_POOLS } from "#lib/event/tournament.js";
   import { userState } from "#lib/player/user.svelte.js";
+  import { askConfirm } from "#lib/confirm.svelte.js";
   import PageHeader from "#lib/components/common/PageHeader.svelte";
   import RankingTabs from "#lib/components/rankings/RankingTabs.svelte";
   import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
@@ -27,6 +30,7 @@
   import SwordsIcon from "@lucide/svelte/icons/swords";
   import ListOrderedIcon from "@lucide/svelte/icons/list-ordered";
   import HistoryIcon from "@lucide/svelte/icons/history";
+  import XCircleIcon from "@lucide/svelte/icons/circle-x";
 
   const STEP = 30;
 
@@ -36,6 +40,8 @@
   let people = $state(new Map());
   let loading = $state(true);
   let shown = $state(STEP);
+  let isAdmin = $derived(!!userState.adminToken);
+  let cancelling = $state(null);
 
   /** Today in Beijing, "2026-12-20" (periods run on Beijing dates). */
   const beijingToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
@@ -92,6 +98,22 @@
     url.searchParams.set("period", String(id));
     replaceState(url, {});
     await load();
+  }
+
+  /** Admins: calls off a ladder match that has no result yet. */
+  async function cancelMatch(m) {
+    const ok = await askConfirm(`关闭 ${nameOf(m.player1_id)} vs ${nameOf(m.player2_id)} 这场天梯比赛？游戏里的房间会被关掉，比赛会删除，不计分、不影响天梯分，双方可以重新发起排位。`, { danger: true, confirmText: "关闭比赛" });
+    if (!ok) return;
+    cancelling = m.id;
+    try {
+      const res = (await API.cancelLadderMatch(m.id))?.data;
+      toast.success(res?.lobby_closed ? "已关闭比赛和游戏里的房间" : "已关闭比赛");
+      await load();
+    } catch (e) {
+      toast.error("关闭比赛失败: " + e.message);
+    } finally {
+      cancelling = null;
+    }
   }
 
   const nameOf = (id) => people.get(id)?.display_name || id;
@@ -233,6 +255,17 @@
                   {/if}
                   <a href="/player/{encodeURIComponent(m.player2_id)}" class="truncate hover:underline {done && m.winner_id === m.player2_id ? 'font-bold' : 'text-muted-foreground'}">{nameOf(m.player2_id)}</a>
                 </div>
+                {#if isAdmin && m.status === "pending"}
+                  <button
+                    type="button"
+                    onclick={() => cancelMatch(m)}
+                    disabled={cancelling === m.id}
+                    class="mt-1 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-rose-600 hover:bg-rose-500/10 disabled:opacity-50 sm:order-last sm:mt-0 dark:text-rose-400"
+                    title="比赛卡住了或不打了：关掉房间、删除比赛，不计分"
+                  >
+                    <XCircleIcon class="h-3.5 w-3.5" />关闭比赛
+                  </button>
+                {/if}
               </li>
             {/each}
           </ul>

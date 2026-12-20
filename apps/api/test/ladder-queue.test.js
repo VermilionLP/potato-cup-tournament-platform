@@ -232,3 +232,31 @@ test('a period record hides the vehicles and maps, and 404s an unknown period', 
   assert.equal(r.standings[0].player_id, 'A');
   assert.equal(await periodRecord(null, 2, { repo }), null);
 });
+
+test('admins call off a stuck ladder match: its open lobby closes, the match goes, nothing scored', async () => {
+  const { cancelLadderMatch } = await import('../lib/ladder-queue.js');
+  const matches = { 7: { id: 7, tournament_id: 'ladder-1', status: 'pending', player1_id: 'A', player2_id: 'B' }, 8: { id: 8, tournament_id: 'ladder-1', status: 'completed' } };
+  const repo = {
+    async ladderMatch(id) { return matches[Number(id)] || null; },
+    async deletePendingMatch(id) { const m = matches[id]; if (!m || m.status !== 'pending') return null; delete matches[id]; return { id }; },
+  };
+  const closed = [];
+  const wt = { async lobbyOfMatch(id) { return id === 7 ? { lobby_id: '858', status: 'waiting' } : null; } };
+  const bot = { enabled: true, async close(row) { closed.push(row.lobby_id); return row; } };
+  const emitted = [];
+  const fastify = { tournamentEvents: { emit: (...a) => emitted.push(a) }, log: {} };
+
+  const res = await cancelLadderMatch(fastify, '7', { repo, wt, bot });
+  assert.deepEqual(res, { id: 7, player1_id: 'A', player2_id: 'B', lobby_closed: true });
+  assert.deepEqual(closed, ['858']);
+  assert.equal(matches[7], undefined);
+  assert.equal(emitted[0][0], 'update:ladder-1');
+  await assert.rejects(cancelLadderMatch(fastify, 8, { repo, wt, bot }), { statusCode: 409 });
+  await assert.rejects(cancelLadderMatch(fastify, 99, { repo, wt, bot }), { statusCode: 404 });
+  // A lobby that won't close doesn't keep the match.
+  matches[9] = { id: 9, tournament_id: 'ladder-1', status: 'pending', player1_id: 'A', player2_id: 'C' };
+  const stuck = { enabled: true, async close() { throw new Error('socket down'); } };
+  const wt9 = { async lobbyOfMatch() { return { lobby_id: '900', status: 'waiting' } } };
+  assert.equal((await cancelLadderMatch(fastify, 9, { repo, wt: wt9, bot: stuck })).lobby_closed, false);
+  assert.equal(matches[9], undefined);
+});

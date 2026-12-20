@@ -137,6 +137,7 @@ export function describeEntry(entry) {
     case "ladder.season_create": return `新建天梯赛期「${d.name || ""}」`;
     case "ladder.season_update": return `修改天梯赛期「${d.name || target}」`;
     case "ladder.season_delete": return `删除天梯赛期 ${target}`;
+    case "ladder.match_cancel": return `取消天梯比赛 #${target}（未计分）`;
     default: return String(entry?.action || "");
   }
 }

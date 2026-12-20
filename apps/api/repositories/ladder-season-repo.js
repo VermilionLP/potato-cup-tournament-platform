@@ -114,6 +114,21 @@ export function LadderSeasonRepo(db) {
     },
 
     /** The player's unplayed ladder match (any period), or null. */
+    /** A match of a ladder period's event, or null. */
+    async ladderMatch(id) {
+      const n = Number(id);
+      if (!Number.isInteger(n) || n <= 0) return null;
+      return one(
+        `SELECT m.* FROM axsuck.matches m JOIN axsuck.tournaments t ON t.id = m.tournament_id WHERE m.id = $1 AND t.event_kind = $2`,
+        [n, LADDER_KIND],
+      );
+    },
+
+    /** Deletes a ladder match that has no result yet (its lobby rows, notices and reports go with it). */
+    async deletePendingMatch(id) {
+      return one(`DELETE FROM axsuck.matches WHERE id = $1 AND status = 'pending' RETURNING id, tournament_id`, [id]);
+    },
+
     async openLadderMatch(playerId) {
       return one(
         `SELECT m.* FROM axsuck.matches m JOIN axsuck.tournaments t ON t.id = m.tournament_id
