@@ -32,6 +32,9 @@ way, kept in one place so they cannot drift apart:
   the packet stream and the aircraft's flight paths (`eventPackets`,
   `streamEvents`, `readFlight`, `addKills`; the caller decompresses the
   stream); server replay ids and their CDN links.
+- `result-image.js` — the words on a finished event's results image (info
+  line, rewards, most played vehicle): the website's 「分享到 Discord」 image
+  and the Discord bot's final standings picture say the same.
 
 Plain ES modules without dependencies. Import as
 `@potato-cup/shared/banpick.js`; both apps list the package as

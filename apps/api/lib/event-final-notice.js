@@ -2,11 +2,15 @@
 // completed, the community bot posts the final placings (text naming the
 // podium, @-ing them, plus a results picture the bot draws from `data`:
 // apps/bot/src/cards-more.js finalCard). Once per event and champion (a
-// reopened event that ends the same way is not announced again).
+// reopened event that ends the same way is not announced again). The
+// Discord bot draws the site's results image from the same data (the
+// 「分享到 Discord」 picture: `info` line and most played `vehicle` too,
+// apps/bot/src/discord/result-image.js).
 
 import { botNoticesEnabled, noticeText, queueBotNotice } from './bot-notices.js';
 import { eventPlacements } from './placements.js';
 import { pointsFor } from './points.js';
+import { infoLine, topVehicle } from '@potato-cup/shared/result-image.js';
 
 export const FINAL_ROWS = 8;
 
@@ -59,6 +63,8 @@ export async function notifyEventFinished(db, { event, players = [], matches = [
       day: String(event.played_at || event.scheduled_time || '').slice(0, 10),
       players: players.length,
       rows,
+      info: infoLine({ ...event, players: undefined, player_count: players.length }),
+      vehicle: topVehicle(matches),
     },
   }, log);
 }

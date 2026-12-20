@@ -1,18 +1,18 @@
-// Results image of a finished event (a PNG to post in QQ / Discord): the
+// Results image of a finished event (a PNG to post in QQ / Discord; the
+// Discord bot posts the same picture with the final standings): the
 // rows it lists (the top 8 places) and the drawing on a <canvas>. The
 // image's own text is English (players' names stay as they are). resultRows is pure (tested);
 // drawResultImage needs a browser.
 
 import { flagSrc } from "../player/flags.js";
+import { infoLine, placeOf, rewardText, vehicleLine } from "@potato-cup/shared/result-image.js";
+
+// The words (info line, rewards, most played vehicle) are shared with the
+// Discord bot's copy of this image (apps/bot/src/discord/result-image.js).
+export { placeOf, topVehicle, infoLine, rewardText } from "@potato-cup/shared/result-image.js";
 
 export const IMAGE_W = 1080;
 export const IMAGE_H = 1350;
-
-/** "第 3-4 名" / "第 1 名 (冠军)" → { from: 3, to: 4 }. */
-export function placeOf(rank) {
-  const m = String(rank || "").match(/(\d+)(?:\s*-\s*(\d+))?/);
-  return m ? { from: Number(m[1]), to: Number(m[2] || m[1]) } : null;
-}
 
 /**
  * The first `n` placings with their prize and points from the points table:
@@ -35,41 +35,6 @@ export function resultRows(standings = [], table = [], n = 8) {
         points: Number(r?.points) || 0,
       };
     });
-}
-
-/** The vehicle played most often in the event's confirmed Ban / Picks, or null. */
-export function topVehicle(matches = []) {
-  const count = new Map();
-  for (const m of matches) {
-    const s = m.banpick?.state;
-    if (s?.phase !== "done") continue;
-    const v = s.vehicle || s.group;
-    if (v) count.set(v, (count.get(v) || 0) + 1);
-  }
-  const best = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
-  return best ? { name: best[0], count: best[1] } : null;
-}
-
-const MODES = { ab: "AB", rb: "RB", sb: "SB" };
-const POOLS = { prop: "Prop", "legacy-jet": "Legacy Jet", "top-jet": "Top Jet", proleague: "Pro League BVR" };
-const FORMATS = { single_elim: "Single Elimination", double_elim: "Double Elimination", swiss: "Swiss" };
-
-/** "2026-10-31 · RB · Prop · Single Elimination · 15 Players". */
-export function infoLine(t = {}) {
-  const day = String(t.scheduled_time || "").match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-  const date = day ? `${day[1]}-${day[2].padStart(2, "0")}-${day[3].padStart(2, "0")}` : "";
-  const format = t.playoff_format
-    ? `${t.format === "swiss" ? "Swiss Groups" : "Groups"} + ${FORMATS[t.playoff_format] || t.playoff_format}`
-    : FORMATS[t.format] || "";
-  const count = (t.players || []).length || t.player_count || 0;
-  return [date, MODES[t.game_mode] || "", POOLS[t.vehicle_pool] || "", format, count ? `${count} Players` : ""].filter(Boolean).join("  ·  ");
-}
-
-/** "10,000 GE  ·  60 PTS" (prize and points of a row, either may be missing); "" without both. */
-export function rewardText(r) {
-  const prize = r.prize ? `${r.prize.toLocaleString("en-US")} GE` : "";
-  const points = r.points ? `${r.points} PTS` : "";
-  return [prize, points].filter(Boolean).join("  ·  ");
 }
 
 export const load = (src) =>
@@ -247,7 +212,7 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
     ctx.textAlign = "center";
     ctx.font = `600 24px ${FONT}`;
     ctx.fillStyle = "#64748b";
-    ctx.fillText(`Most played vehicle: ${vehicle.name} (${vehicle.count} ${vehicle.count === 1 ? "match" : "matches"})`, W / 2, H - 40);
+    ctx.fillText(vehicleLine(vehicle), W / 2, H - 40);
   }
   return canvas;
 }

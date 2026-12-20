@@ -260,3 +260,45 @@ test('Ban / Pick picture: status, tiles with pictures, the drawn vehicle large; 
   const failed = await boardPicture(v, { publicUrl: SITE, render: async () => { throw new Error('x'); }, pictures: async () => ({}), logger: { warn() {} } });
   assert.equal(failed.embeds.length, 1);
 });
+
+import { fitSize, resultImageCard, resultImagePayload, IMAGE_W, IMAGE_H } from '../src/discord/result-image.js';
+
+const finalData = {
+  event: 'Potato Cup December Season - Prop',
+  info: '2026-12-19  ·  RB  ·  Prop  ·  14 Players',
+  vehicle: { name: 'La-7', count: 2 },
+  rows: [
+    { from: 1, to: 1, place: '1', name: 'Alpha', flag: 'cn', prize: 10000, points: 300 },
+    { from: 2, to: 2, place: '2', name: 'Bravo', flag: '', prize: 5000, points: 180 },
+    { from: 3, to: 4, place: '3-4', name: '弥赛亚', flag: 'jp', prize: 0, points: 75 },
+  ],
+};
+
+test('final standings: the site\'s results image, 1080 × 1350', async () => {
+  const words = (n) => (n == null || typeof n !== 'object' ? (n == null ? '' : String(n)) : Array.isArray(n) ? n.map(words).join('|') : words(n.props?.children));
+  const tree = resultImageCard(finalData, { logo: () => null, flag: () => null });
+  assert.equal(tree.props.style.width, IMAGE_W);
+  assert.equal(tree.props.style.height, IMAGE_H);
+  const all = words(tree);
+  for (const w of ['Potato Cup December Season - Prop', 'CHAMPION', 'Alpha', '10,000 GE  ·  300 PTS', '5,000 GE', '180 PTS', '3-4', '75 PTS', 'Most played vehicle: La-7 (2 matches)']) assert.ok(all.includes(w), w);
+  assert.ok(fitSize('x'.repeat(80), 900, 60) < 60);
+  assert.equal(fitSize('Short', 900, 60), 60);
+
+  const { createRenderer } = await import('../src/cards.js');
+  const png = await createRenderer().render(tree, IMAGE_W, 1);
+  assert.equal(png.readUInt32BE(16), IMAGE_W); // PNG width
+  assert.equal(png.readUInt32BE(20), IMAGE_H);
+});
+
+test('final notice: posted as the results image with the @s and the site link', async () => {
+  const base = { content: '<@1>', allowed_mentions: { users: ['1'] }, embeds: [{ title: 'x', url: 'https://example.test/tournament/w1' }] };
+  const out = await resultImagePayload({ kind: 'final', data: finalData }, base, { render: async () => Buffer.from('png') });
+  assert.equal(out.content, '<@1>');
+  assert.deepEqual(out.allowed_mentions, { users: ['1'] });
+  assert.equal(out.files[0].name, 'results.png');
+  assert.equal(out.components[0].components[0].url, 'https://example.test/tournament/w1');
+  assert.equal(out.embeds, undefined);
+  assert.equal(await resultImagePayload({ kind: 'final', data: { rows: [] } }, base, { render: async () => Buffer.from('x') }), null);
+  const failing = await resultImagePayload({ kind: 'final', data: finalData }, base, { render: async () => { throw new Error('no'); }, logger: { warn() {} } });
+  assert.equal(failing, null);
+});

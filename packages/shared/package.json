@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Rules shared by the API and the website: Ban / Pick, vehicle pool templates, games per round, groups of two-stage events, ladder weights and Elo rule, event format numbers, player contacts and War Thunder mission files, War Thunder replays (.wrpl), who reported a score, and the Discord ranked ladder's periods and daily vehicle.",
+  "description": "Rules shared by the API and the website: Ban / Pick, vehicle pool templates, games per round, groups of two-stage events, ladder weights and Elo rule, event format numbers, player contacts and War Thunder mission files, War Thunder replays (.wrpl), who reported a score, the Discord ranked ladder's periods and daily vehicle, and the words on an event's results image.",
   "exports": {
     "./banpick.js": "./banpick.js",
     "./vehicle-pools.js": "./vehicle-pools.js",
@@ -22,6 +22,7 @@
     "./mission-checks.js": "./mission-checks.js",
     "./mission-docs.js": "./mission-docs.js",
     "./reporters.js": "./reporters.js",
-    "./ladder-season.js": "./ladder-season.js"
+    "./ladder-season.js": "./ladder-season.js",
+    "./result-image.js": "./result-image.js"
   }
 }
