@@ -40,21 +40,12 @@ export const ROOM = {
   has_team_designation: true,
 };
 
-// The game's own start timer (lobby_settings.match_start_time: a LOBBY
-// setting in WTApi's docs, not a session one): it sends
-// everyone into battle as soon as every player is ready, or at the deadline
-// with whoever is ready. Admins set the deadline per event in minutes after
-// the lobby opens / the last battle ends (lobby_preset.start_minutes); 0 =
-// no forced start: the deadline goes far ahead (the battle time limit), so
-// the battle starts when everyone is ready, and a lobby whose players never
-// get ready closes first (READINESS_TIMEOUT_S). Set again after each battle.
-export const START_DEADLINE_S = 6 * 3600;
-// A waiting lobby with players closes after readiness_timeout_seconds (at
-// most 900 s, READINESS_TIMEOUT_S): a later forced start would never come.
+// Forced start (lobby_preset.start_minutes): the bot starts the battle that
+// many minutes after the lobby opens / the last battle ends, with whoever is
+// ready (lobby-bot.js). 0 = only when both players are ready. A waiting
+// lobby with players closes after READINESS_TIMEOUT_S (900 s), so later than
+// 15 minutes never comes.
 export const START_MINUTES_MAX = 15;
-/** match_start_time for a lobby opened / a battle ended at `now`: `minutes` later, or far ahead with 0. */
-export const startDeadline = (minutes = 0, now = Date.now()) =>
-  Math.floor(now / 1000) + (minutes > 0 ? Math.round(minutes * 60) : START_DEADLINE_S);
 
 /** The respawn rules plus, with one, the slotbar. */
 export function spawnSettings(slotbar = null) {

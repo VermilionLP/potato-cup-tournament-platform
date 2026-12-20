@@ -343,12 +343,12 @@
             <input type="checkbox" bind:checked={autoScore} />
             对局结束后自动填报比分
           </label>
-          <label class="inline-flex items-center gap-1.5 cursor-pointer" title="用游戏自带的开赛计时器：房间里所有人都准备好就开始这一局，每局结束后重新设置；双方选手都准备好但 15 秒后还没开（比如观战者没点准备），机器人直接开始">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer" title="双方选手都在房间里点了准备，机器人几秒后就开始这一局；每局结束后同样处理">
             <input type="checkbox" bind:checked={autoStart} />
             双方准备好后自动开始
           </label>
           {#if autoStart}
-            <label class="inline-flex items-center gap-1.5" title="开房或上一局结束后这么多分钟，游戏带着已经准备的人开打（没准备的人不进战斗）；0 = 不强制，所有人准备好才开。房间里一直没人准备，15 分钟后房间会自己关掉">
+            <label class="inline-flex items-center gap-1.5" title="开房或上一局结束后这么多分钟，机器人带着已经准备的人开打（没准备的人不进战斗）；0 = 不强制，双方都准备好才开。房间里一直没人准备，15 分钟后房间会自己关掉">
               强制开打
               <input type="number" min="0" max="15" step="1" bind:value={startMinutes} class="field w-16" />
               分钟后（0 = 不强制）
