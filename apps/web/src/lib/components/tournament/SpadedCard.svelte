@@ -8,7 +8,29 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
 
-  let { tid, players = [], spaded = {}, statshark = false, isAdmin = false, onspaded } = $props();
+  let { tid, players = [], spaded = {}, statshark = false, isAdmin = false, onspaded, filter = $bindable("premium") } = $props();
+
+  // Which vehicles are left out when not both players have spaded them (tournaments.spaded_filter).
+  const FILTERS = [
+    ["premium", "只过滤高级载具"],
+    ["all", "过滤全部载具"],
+    ["off", "不过滤"],
+  ];
+  let saving = $state(false);
+  async function setFilter(value) {
+    const before = filter;
+    filter = value;
+    saving = true;
+    try {
+      await API.updateTournament(tid, { spaded_filter: value });
+      toast.success("黑桃过滤已更新，之后开始 Ban/Pick 的比赛按新设置");
+    } catch (e) {
+      filter = before;
+      toast.error(e.message);
+    } finally {
+      saving = false;
+    }
+  }
 
   let busy = $state(false);
   let quota = $state(null);
@@ -49,9 +71,27 @@
       <div>
         <h3 class="text-sm font-bold">黑桃过滤（Statshark）</h3>
         <p class="text-small text-muted-foreground">
-          Ban/Pick 只过滤高级载具（金币、礼包、活动载具）：双方没有都满黑桃的就去掉；可研发的普通载具都保留，开房机器人会直接发给选手。复制载具（载具池里的「复制自」）算同一辆；有一方没有数据时这场不过滤。选手在「个人资料」里填 Statshark ID，比赛开始时读取。
+          {#if filter === "all"}
+            Ban/Pick 过滤全部载具：双方没有都满黑桃的都去掉。
+          {:else if filter === "off"}
+            Ban/Pick 不按黑桃过滤，载具池里的载具都保留。
+          {:else}
+            Ban/Pick 只过滤高级载具（金币、礼包、活动载具）：双方没有都满黑桃的就去掉；可研发的普通载具都保留，开房机器人会直接发给选手。
+          {/if}
+          复制载具（载具池里的「复制自」）算同一辆；有一方没有数据时这场不过滤。选手在「个人资料」里填 Statshark ID，比赛开始时读取。
         </p>
       </div>
+      {#if isAdmin}
+        <select
+          class="h-8 rounded-md border border-input bg-background px-2 text-small"
+          value={filter}
+          disabled={saving}
+          onchange={(e) => setFilter(e.currentTarget.value)}
+          title="双方没有都满黑桃时，Ban/Pick 去掉哪些载具。已经开始 Ban/Pick 的比赛不变。"
+        >
+          {#each FILTERS as [value, label] (value)}<option {value}>{label}</option>{/each}
+        </select>
+      {/if}
       {#if isAdmin && statshark}
         <div class="flex items-center gap-2">
           {#if quota?.left !== null && quota?.left !== undefined}<span class="text-small text-muted-foreground num">今天还剩 {quota.left} 次</span>{/if}

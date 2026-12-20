@@ -87,7 +87,7 @@
   // when Ban / Pick started, or (before) as it will.
   let bpExcluded = $derived(
     bpRecord?.excluded ??
-      spadedExcluded(bpTemplate?.vehicles || [], bpSpaded?.[liveRow?.player1_id]?.has ?? null, bpSpaded?.[liveRow?.player2_id]?.has ?? null),
+      spadedExcluded(bpTemplate?.vehicles || [], bpSpaded?.[liveRow?.player1_id]?.has ?? null, bpSpaded?.[liveRow?.player2_id]?.has ?? null, tournament?.spaded_filter),
   );
   // Before the server has one: the start it will make (no bans when few groups are left).
   let bpState = $derived(
