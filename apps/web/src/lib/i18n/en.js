@@ -4007,11 +4007,11 @@ export default {
   "瑞典": "Sweden",
   // Lobby auto start (match-day console).
   "双方准备好后自动开始": "Start when both players are ready",
-  "用游戏自带的开赛计时器：房间里所有人都准备好就开始这一局，每局结束后重新设置；双方选手都准备好但 15 秒后还没开（比如观战者没点准备），机器人直接开始": "Uses the game's own start timer: the battle starts once everyone in the lobby is ready, set again after each battle; if both players are ready and it hasn't started 15 seconds later (a spectator not ready, say), the bot starts it",
+  "双方选手都在房间里点了准备，机器人几秒后就开始这一局；每局结束后同样处理": "Once both players are ready in the lobby, the bot starts the battle a few seconds later; the same after every battle",
   "自动开始失败：{0}": "Auto start failed: {0}",
   "强制开打": "Force start after",
   "分钟后（0 = 不强制）": "minutes (0 = don't force)",
-  "开房或上一局结束后这么多分钟，游戏带着已经准备的人开打（没准备的人不进战斗）；0 = 不强制，所有人准备好才开。房间里一直没人准备，15 分钟后房间会自己关掉": "This many minutes after the lobby opens or the last battle ends, the game starts with whoever is ready (players who aren't stay out); 0 = don't force, start only when everyone is ready. A lobby where nobody gets ready closes after 15 minutes",
+  "开房或上一局结束后这么多分钟，机器人带着已经准备的人开打（没准备的人不进战斗）；0 = 不强制，双方都准备好才开。房间里一直没人准备，15 分钟后房间会自己关掉": "This many minutes after the lobby opens or the last battle ends, the bot starts the battle with whoever is ready (players not ready stay out); 0 = no forced start, only when both are ready. A lobby where nobody gets ready closes by itself after 15 minutes",
   // Calling off a ladder match (routes/ranked, admins).
   "取消天梯比赛 #{0}（未计分）": "Called off ladder match #{0} (not scored)",
   "关闭 {0} vs {1} 这场天梯比赛？游戏里的房间会被关掉，比赛会删除，不计分、不影响天梯分，双方可以重新发起排位。": "Call off the ladder match {0} vs {1}? Its in-game lobby closes and the match is deleted: not scored, no MMR change, and both players can post challenges again.",

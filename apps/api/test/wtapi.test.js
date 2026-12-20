@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import zlib from 'node:zlib';
 import { createWtApi, exactAccount, WtApiError } from '../lib/wtapi/http.js';
 import { LobbySocket, Uid, commandJson } from '../lib/wtapi/lobby-socket.js';
-import { applyLobbyEvent, cleanPreset, createRequest, fromState, isOpen, lobbyName, lobbyProblem, missionOf, readyToStart, rosterOf, START_DEADLINE_S, START_MINUTES_MAX } from '../lib/wtapi/lobby-rules.js';
+import { applyLobbyEvent, cleanPreset, createRequest, fromState, isOpen, lobbyName, lobbyProblem, missionOf, readyToStart, rosterOf, START_MINUTES_MAX } from '../lib/wtapi/lobby-rules.js';
 import { createLobbyBot } from '../lib/wtapi/lobby-bot.js';
 import wtapiRoutes, { hashCode } from '../routes/wtapi.js';
 import { buildRoutes } from './helpers/route-harness.js';
@@ -240,57 +240,63 @@ test('readyToStart: both players of the roster ready, lobby waiting, no battle r
   assert.equal(readyToStart({ status: 'waiting', roster: { 11: roster[11] }, members: ready }), false);
 });
 
-test('lobby bot: auto start uses the game timer, set again after each battle; the bot starts only if the game did not', async () => {
+test('lobby bot: the bot starts the battle once both players are ready, and at the forced start; no game timer', async () => {
   const repo = memoryRepo();
   const socket = fakeSocket({ create: { lobby_id: '858', invites: [] } });
   const tick = () => new Promise((r) => setImmediate(r));
   let release = () => {};
   const bot = createLobbyBot({ repo, socket, log: {}, wait: () => new Promise((r) => { release = r; }) });
   const roster = { 11: { player_id: 'A', team: 1 }, 22: { player_id: 'B', team: 2 } };
-  const before = Math.floor(Date.now() / 1000);
   await bot.create({ tournamentId: 't1', matchId: 3, request: { session_settings: { mission_url: 'x' } }, roster });
-  const deadline = socket.sent.find((s) => s.action === 'create').data.lobby_settings.match_start_time;
-  assert.ok(deadline >= before + START_DEADLINE_S && deadline <= before + START_DEADLINE_S + 5);
+  const created = socket.sent.find((s) => s.action === 'create').data;
+  assert.equal(created.lobby_settings?.match_start_time, undefined);
+  assert.equal(created.session_settings.match_start_time, undefined);
   const starts = () => socket.sent.filter((s) => s.action === 'start').length;
   await bot.onEvent({ event: 'member_joined', lobby_id: '858', data: { uid: 11, team: 1, ready: true } });
   await bot.onEvent({ event: 'member_joined', lobby_id: '858', data: { uid: 22, team: 2, ready: false } });
   await tick();
   assert.equal(starts(), 0);
-  // Both ready, and the game moved on by itself: nothing to do.
-  repo.lobbies[0].status = 'waiting';
+  // Both ready: started a moment later.
   await bot.onEvent({ event: 'member_updated', lobby_id: '858', data: { uid: 22, ready: true } });
-  repo.lobbies[0].status = 'in_match';
   release();
   await tick(); await tick();
-  assert.equal(starts(), 0);
-  // The battle ends: the timer is set again for the next one.
+  assert.equal(starts(), 1);
+  // Already running by then: nothing more.
   repo.lobbies[0].status = 'waiting';
-  await bot.onEvent({ event: 'session_finished', lobby_id: '858', data: { session_id: '9', ended_at: 2 } });
-  const rearm = socket.sent.at(-1);
-  assert.equal(rearm.action, 'settings');
-  assert.ok(rearm.data.lobby_settings.match_start_time >= before + START_DEADLINE_S);
-  // Both still ready but the game didn't start: the bot does.
+  repo.lobbies[0].session = null;
   await bot.onEvent({ event: 'member_updated', lobby_id: '858', data: { uid: 11, ready: true } });
+  repo.lobbies[0].status = 'in_match';
   release();
   await tick(); await tick();
   assert.equal(starts(), 1);
 
-  // A forced start set by the admins: the deadline is that many minutes ahead.
+  // A forced start: that many minutes after the lobby opens and after each battle.
   repo.presets.t3 = { start_minutes: 5 };
+  const timers = [];
   const socket3 = fakeSocket({ create: { lobby_id: '860', invites: [] } });
-  const forced = createLobbyBot({ repo, socket: socket3, log: {}, wait: () => new Promise(() => {}) });
+  const forced = createLobbyBot({ repo, socket: socket3, log: {}, wait: () => new Promise(() => {}), later: (ms, fn) => { timers.push({ ms, fn }); return timers.length; }, cancel: () => {} });
   await forced.create({ tournamentId: 't3', matchId: 5, request: { session_settings: {} }, roster });
-  const t = socket3.sent[0].data.lobby_settings.match_start_time - Math.floor(Date.now() / 1000);
-  assert.ok(t >= 298 && t <= 300, String(t));
+  assert.deepEqual(timers.map((t) => t.ms), [300_000]);
+  await timers[0].fn();
+  await tick(); await tick();
+  assert.equal(socket3.sent.filter((s) => s.action === 'start').length, 1);
+  const row3 = repo.lobbies.find((l) => l.lobby_id === '860');
+  row3.status = 'waiting';
+  await forced.onEvent({ event: 'session_finished', lobby_id: '860', data: { session_id: '9', ended_at: 2 } });
+  assert.equal(timers.length, 2);
+  // Not while a battle runs.
+  row3.session = { session_id: '10', ended_at: null };
+  await timers[1].fn();
+  await tick(); await tick();
+  assert.equal(socket3.sent.filter((s) => s.action === 'start').length, 1);
   assert.equal(cleanPreset({ start_minutes: 999 }).start_minutes, START_MINUTES_MAX);
   assert.equal(cleanPreset({ start_minutes: -3 }).start_minutes, 0);
 
-  // Turned off for the event: no timer, no start.
+  // Turned off for the event: no start.
   repo.presets.t2 = { auto_start: false };
   const socket2 = fakeSocket({ create: { lobby_id: '859', invites: [] } });
   const off = createLobbyBot({ repo, socket: socket2, log: {}, wait: async () => {} });
   await off.create({ tournamentId: 't2', matchId: 4, request: { session_settings: {} }, roster });
-  assert.equal(socket2.sent[0].data.lobby_settings?.match_start_time, undefined);
   await off.onEvent({ event: 'member_joined', lobby_id: '859', data: { uid: 11, ready: true } });
   await off.onEvent({ event: 'member_joined', lobby_id: '859', data: { uid: 22, ready: true } });
   await tick(); await tick();
