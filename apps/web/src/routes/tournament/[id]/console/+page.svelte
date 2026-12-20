@@ -53,6 +53,8 @@
   // Report the battle's winner as the score (both players confirm, lib/wtapi/auto-score.js).
   let autoScore = $state(true);
   let autoStart = $state(true);
+  // Minutes after the lobby opens / a battle ends when the game starts anyway (0 = only when everyone is ready).
+  let startMinutes = $state(0);
   // The event's saved defaults (map, the two options, spectators invited to
   // every lobby): applied once per event, then saved on each change.
   let presetSpectators = $state([]); // [{ uid, name, player_id }]
@@ -101,7 +103,7 @@
 
   // Saves the map and the two options shortly after they change.
   $effect(() => {
-    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, spectators: untrack(() => presetSpectators) });
+    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, spectators: untrack(() => presetSpectators) });
     const key = JSON.stringify(body);
     if (presetFor !== tid || !isAdmin || key === presetSaved) return;
     const id = tid;
@@ -113,13 +115,13 @@
     const r = await API.setLobbyPreset(id, body);
     if (id !== tid) return;
     presetSpectators = r.data?.spectators || [];
-    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, spectators: presetSpectators }));
+    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, spectators: presetSpectators }));
   }
 
   async function changeSpectators(next) {
     presetBusy = true;
     try {
-      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, spectators: next }));
+      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, spectators: next }));
       spectatorInput = "";
     } catch (e) {
       toast.error(e.message);
@@ -167,8 +169,9 @@
       giveVehicle = preset ? preset.give_vehicle !== false : true;
       autoScore = preset ? preset.auto_score !== false : true;
       autoStart = preset ? preset.auto_start !== false : true;
+      startMinutes = Number(preset?.start_minutes) || 0;
       presetSpectators = preset?.spectators || [];
-      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, autoScore, autoStart, spectators: presetSpectators }));
+      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, autoScore, autoStart, startMinutes, spectators: presetSpectators }));
       presetFor = id;
     });
     return liveSync(id, {
@@ -344,6 +347,13 @@
             <input type="checkbox" bind:checked={autoStart} />
             双方准备好后自动开始
           </label>
+          {#if autoStart}
+            <label class="inline-flex items-center gap-1.5" title="开房或上一局结束后这么多分钟，游戏带着已经准备的人开打（没准备的人不进战斗）；0 = 不强制，所有人准备好才开。房间里一直没人准备，15 分钟后房间会自己关掉">
+              强制开打
+              <input type="number" min="0" max="60" step="1" bind:value={startMinutes} class="field w-16" />
+              分钟后（0 = 不强制）
+            </label>
+          {/if}
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-small font-semibold text-muted-foreground">预设观战者</span>

@@ -66,12 +66,18 @@ export function createLobbyBot({
   }
 
   const autoStartOn = async (tournamentId) => cleanPreset(await repo.preset(tournamentId)).auto_start;
+  /** The game timer's session setting for the event's lobbies, or null with auto start off. */
+  async function timerOf(tournamentId) {
+    const preset = cleanPreset(await repo.preset(tournamentId));
+    return preset.auto_start ? { match_start_time: startDeadline(preset.start_minutes) } : null;
+  }
 
   /** After a battle: the game's start timer again, for the next one. */
   async function rearmTimer(row) {
-    if (!ws || !row || !isOpen(row) || !(await autoStartOn(row.tournament_id))) return;
+    const timer = ws && row && isOpen(row) ? await timerOf(row.tournament_id) : null;
+    if (!timer) return;
     try {
-      await ws.send('settings', { lobbyId: row.lobby_id, data: { session_settings: { match_start_time: startDeadline() } } });
+      await ws.send('settings', { lobbyId: row.lobby_id, data: { session_settings: timer } });
     } catch (err) {
       log.warn?.({ err, lobby: row.lobby_id }, 'setting the start timer failed');
     }
@@ -180,9 +186,8 @@ export function createLobbyBot({
     async create({ tournamentId, matchId, missionId = null, vehicle = null, request, roster, createdBy = null }) {
       const sock = requireSocket();
       // Auto start: the game's own timer (see the top of this file).
-      if (request?.session_settings && (await autoStartOn(tournamentId))) {
-        request = { ...request, session_settings: { ...request.session_settings, match_start_time: startDeadline() } };
-      }
+      const timer = request?.session_settings ? await timerOf(tournamentId) : null;
+      if (timer) request = { ...request, session_settings: { ...request.session_settings, ...timer } };
       let row = await repo.insertLobby({ tournamentId, matchId, missionId, vehicle, roster, createdBy });
       emit(tournamentId, matchId);
       let data;
@@ -240,7 +245,7 @@ export function createLobbyBot({
 
     /** Gives both players another vehicle (between battles): `slotbar` from match-vehicle.js. */
     async setVehicle(row, vehicle, slotbar) {
-      const timer = isOpen(row) && (await autoStartOn(row.tournament_id)) ? { match_start_time: startDeadline() } : {};
+      const timer = (isOpen(row) && (await timerOf(row.tournament_id))) || {};
       await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: { ...spawnSettings(slotbar), ...timer } } });
       return write(row, { vehicle, error: null });
     },

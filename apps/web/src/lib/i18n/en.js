@@ -4000,4 +4000,7 @@ export default {
   "双方准备好后自动开始": "Start when both players are ready",
   "用游戏自带的开赛计时器：房间里所有人都准备好就开始这一局，每局结束后重新设置；双方选手都准备好但 15 秒后还没开（比如观战者没点准备），机器人直接开始": "Uses the game's own start timer: the battle starts once everyone in the lobby is ready, set again after each battle; if both players are ready and it hasn't started 15 seconds later (a spectator not ready, say), the bot starts it",
   "自动开始失败：{0}": "Auto start failed: {0}",
+  "强制开打": "Force start after",
+  "分钟后（0 = 不强制）": "minutes (0 = don't force)",
+  "开房或上一局结束后这么多分钟，游戏带着已经准备的人开打（没准备的人不进战斗）；0 = 不强制，所有人准备好才开。房间里一直没人准备，15 分钟后房间会自己关掉": "This many minutes after the lobby opens or the last battle ends, the game starts with whoever is ready (players who aren't stay out); 0 = don't force, start only when everyone is ready. A lobby where nobody gets ready closes after 15 minutes",
 };

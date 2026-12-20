@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import zlib from 'node:zlib';
 import { createWtApi, exactAccount, WtApiError } from '../lib/wtapi/http.js';
 import { LobbySocket, Uid, commandJson } from '../lib/wtapi/lobby-socket.js';
-import { applyLobbyEvent, createRequest, fromState, isOpen, lobbyName, lobbyProblem, missionOf, readyToStart, rosterOf, START_DEADLINE_S } from '../lib/wtapi/lobby-rules.js';
+import { applyLobbyEvent, cleanPreset, createRequest, fromState, isOpen, lobbyName, lobbyProblem, missionOf, readyToStart, rosterOf, START_DEADLINE_S, START_MINUTES_MAX } from '../lib/wtapi/lobby-rules.js';
 import { createLobbyBot } from '../lib/wtapi/lobby-bot.js';
 import wtapiRoutes, { hashCode } from '../routes/wtapi.js';
 import { buildRoutes } from './helpers/route-harness.js';
@@ -271,6 +271,16 @@ test('lobby bot: auto start uses the game timer, set again after each battle; th
   await tick(); await tick();
   assert.equal(starts(), 1);
 
+  // A forced start set by the admins: the deadline is that many minutes ahead.
+  repo.presets.t3 = { start_minutes: 5 };
+  const socket3 = fakeSocket({ create: { lobby_id: '860', invites: [] } });
+  const forced = createLobbyBot({ repo, socket: socket3, log: {}, wait: () => new Promise(() => {}) });
+  await forced.create({ tournamentId: 't3', matchId: 5, request: { session_settings: {} }, roster });
+  const t = socket3.sent[0].data.session_settings.match_start_time - Math.floor(Date.now() / 1000);
+  assert.ok(t >= 298 && t <= 300, String(t));
+  assert.equal(cleanPreset({ start_minutes: 999 }).start_minutes, START_MINUTES_MAX);
+  assert.equal(cleanPreset({ start_minutes: -3 }).start_minutes, 0);
+
   // Turned off for the event: no timer, no start.
   repo.presets.t2 = { auto_start: false };
   const socket2 = fakeSocket({ create: { lobby_id: '859', invites: [] } });
@@ -326,7 +336,7 @@ test('routes: binding by code and opening a lobby', async () => {
   const saved = await inject({ method: 'PUT', url: presetUrl, headers: ADMIN, body: preset });
   assert.equal(saved.statusCode, 200, saved.error?.message);
   assert.deepEqual(saved.payload.data, {
-    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false, auto_score: true, auto_start: true,
+    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false, auto_score: true, auto_start: true, start_minutes: 0,
     spectators: [{ uid: '11', name: 'Ace', player_id: 'A' }, { uid: '55', name: 'Caster', player_id: null }],
   });
   const listed = await inject({ method: 'GET', url: '/tournaments/t1/lobbies' });

@@ -42,13 +42,16 @@ export const ROOM = {
 
 // The game's own start timer (session_settings.match_start_time): it sends
 // everyone into battle as soon as every player is ready, or at the deadline
-// with whoever is ready. The deadline is set far ahead (the battle time
-// limit) so in practice it starts when both are ready; a lobby whose players
-// never get ready closes first (READINESS_TIMEOUT_S). Set again after each
-// battle for the next one.
+// with whoever is ready. Admins set the deadline per event in minutes after
+// the lobby opens / the last battle ends (lobby_preset.start_minutes); 0 =
+// no forced start: the deadline goes far ahead (the battle time limit), so
+// the battle starts when everyone is ready, and a lobby whose players never
+// get ready closes first (READINESS_TIMEOUT_S). Set again after each battle.
 export const START_DEADLINE_S = 6 * 3600;
-/** match_start_time for a lobby opened / a battle ended at `now`. */
-export const startDeadline = (now = Date.now()) => Math.floor(now / 1000) + START_DEADLINE_S;
+export const START_MINUTES_MAX = 60;
+/** match_start_time for a lobby opened / a battle ended at `now`: `minutes` later, or far ahead with 0. */
+export const startDeadline = (minutes = 0, now = Date.now()) =>
+  Math.floor(now / 1000) + (minutes > 0 ? Math.round(minutes * 60) : START_DEADLINE_S);
 
 /** The respawn rules plus, with one, the slotbar. */
 export function spawnSettings(slotbar = null) {
@@ -234,7 +237,7 @@ const CUSTOM_MAX = 500;
 
 /**
  * An event's lobby defaults (tournaments.lobby_preset), cleaned: { mission_id,
- * mission_custom, spectate, give_vehicle, auto_score, auto_start, spectators: [{ uid, name, player_id }] }.
+ * mission_custom, spectate, give_vehicle, auto_score, auto_start, start_minutes, spectators: [{ uid, name, player_id }] }.
  * Spectators must already be resolved to UIDs (unknown entries are dropped).
  */
 export function cleanPreset(raw) {
@@ -255,6 +258,7 @@ export function cleanPreset(raw) {
     give_vehicle: p.give_vehicle !== false,
     auto_score: p.auto_score !== false,
     auto_start: p.auto_start !== false,
+    start_minutes: Math.min(START_MINUTES_MAX, Math.max(0, Math.round(Number(p.start_minutes) || 0))),
     spectators,
   };
 }
