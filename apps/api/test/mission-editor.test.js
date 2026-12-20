@@ -121,20 +121,18 @@ test('checks find the duel maps\' respawn problems, and the fixes match the hand
   const codes = missionChecks(duel).map((c) => `${c.code}:${c.trigger}`);
   assert.deepEqual(codes, [
     'respawn-poll:unit respawn',
-    'respawn-self-disable:unit respawn',
     'noop-var-modify:unit respawn',
     'respawn-screen-wait:round_01_end',
     'next-round-wait:round_01_end',
   ]);
   const fixed = fixAllChecks(duel);
   assert.deepEqual(missionChecks(fixed), []);
-  // What the WTApi author changed by hand: 1 s checks, the trigger turns
-  // itself off, the no-op counter goes, 3 s before the respawn screen, 1 s
+  // What the WTApi author changed by hand: 1 s checks, the no-op counter goes, 3 s before the respawn screen, 1 s
   // before the next round.
   const [before, after] = changedLines(duel, fixed);
   assert.ok(before.some((l) => l.includes('operator:t="mul"')));
   assert.ok(!after.some((l) => l.includes('num_of_round')));
-  assert.ok(after.some((l) => l.includes('target:t="unit respawn"')));
+  assert.ok(!after.some((l) => l.includes('target:t="unit respawn"')));
   const t = flatTriggers(missionLogic(fixed));
   assert.equal(t.find((x) => x.name === 'unit respawn').events[0].params[0].value, 1);
   const end = t.find((x) => x.name === 'round_01_end').actions;
@@ -143,8 +141,24 @@ test('checks find the duel maps\' respawn problems, and the fixes match the hand
   assert.equal(lastWait.params[0].value, 1);
   // One fix at a time works too, and fixing twice changes nothing more.
   const one = fixCheck(duel, missionChecks(duel)[0].id);
-  assert.equal(missionChecks(one).length, 4);
+  assert.equal(missionChecks(one).length, 3);
   assert.equal(fixAllChecks(fixed), fixed);
+});
+
+test('a trigger that turns itself off before its last action is flagged, and the fix takes it out again', () => {
+  // Our first Sinai fix added "unit respawn" to its own triggerDisable, in
+  // the middle of its actions: the game stops the trigger there, so round 1
+  // never began (time stayed slowed, no countdown).
+  const fixed = fixAllChecks(duel);
+  const bad = fixed.replace(/(target:t="disqualification_t2_check"\r?\n)/, '$1            target:t="unit respawn"\n');
+  assert.notEqual(bad, fixed);
+  const checks = missionChecks(bad);
+  assert.deepEqual(checks.map((c) => `${c.code}:${c.trigger}`), ['self-disable-midway:unit respawn']);
+  assert.equal(fixCheck(bad, checks[0].id), fixed);
+  // Turning itself off as the very last action is fine.
+  const last = fixed.replace(/(missionSetTimeSpeed\{\s*speed:r=1\s*realtimeTriggers:b=no\s*\})/, '$1\n\n          triggerDisable{\n            target:t="unit respawn"\n          }');
+  assert.notEqual(last, fixed);
+  assert.deepEqual(missionChecks(last), []);
 });
 
 test('checks with Windows line ends keep them', () => {
