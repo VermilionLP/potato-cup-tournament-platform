@@ -95,11 +95,11 @@ export function createThreads({ site, channel, publicUrl, render = null, logger 
   }
 
   /** After the result: a last line, then the thread is archived and locked. */
-  async function close(bot, matchId, where = null) {
+  async function close(bot, matchId, where = null, note = null) {
     const thread = await find(bot, matchId);
     if (!thread) return false;
     await send(bot, thread, {
-      content: `🏁 Match over.${where ? ` The result is in <#${where}>.` : ''} This thread is now closed.`,
+      content: note || `🏁 Match over.${where ? ` The result is in <#${where}>.` : ''} This thread is now closed.`,
       allowed_mentions: { parse: [] },
     }).catch(() => {});
     try {

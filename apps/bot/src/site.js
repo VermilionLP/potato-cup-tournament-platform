@@ -91,6 +91,10 @@ export function createSite({ siteUrl, botToken, timeoutMs = 8000, fetchImpl = fe
     ladderCancel: (openid, id, lang = 'en') => call('POST', `/bot/ladder/challenges/${enc(id)}/cancel`, { openid, lang }),
     /** Withdraws the player's own open challenge (QQ 取消排位). */
     ladderCancelMine: (openid, lang = 'zh') => call('POST', '/bot/ladder/cancel', { openid, lang }),
+    /** Invites both players of the player's ladder match to its lobby again (/invite, 重新邀请). */
+    ladderReinvite: (openid, lang = 'en') => call('POST', '/bot/ladder/invite', { openid, lang }),
+    /** Calls off the player's ladder match while no battle was played (/cancelmatch, 取消比赛). */
+    ladderCancelMatch: (openid, lang = 'en') => call('POST', '/bot/ladder/match/cancel', { openid, lang }),
     // Public data for the ranking cards.
     ladderBoard: () => call('GET', '/ladder'),
     pointsSeasons: () => call('GET', '/points-seasons'),

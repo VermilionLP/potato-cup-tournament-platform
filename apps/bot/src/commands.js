@@ -344,6 +344,25 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
     }
   });
 
+  // The player's ladder match: someone missed the lobby invite, or never came.
+  qq.command('重新邀请', '把天梯比赛的房间邀请重新发给双方').action(async ({ session }) => {
+    try {
+      const r = await site.ladderReinvite(userKey(session), 'zh');
+      return `已重新邀请比赛 #${r.match_id} 的双方进房${r.failed ? `（${r.failed} 个邀请没发出去，对方可能不在游戏里）` : ''}，请在游戏里接受邀请。`;
+    } catch (err) {
+      return failed(err);
+    }
+  });
+
+  qq.command('取消比赛', '一局还没打时取消自己的天梯比赛（不计分）').action(async ({ session }) => {
+    try {
+      const r = await site.ladderCancelMatch(userKey(session), 'zh');
+      return `已取消天梯比赛 #${r.id}，不计分。可以重新发「排位」了。`;
+    } catch (err) {
+      return failed(err);
+    }
+  });
+
   qq.command('天梯赛', '本期天梯赛：今日载具、接下来几天、等待应战的挑战').action(async () => {
     try {
       const s = await site.ladderSeason();

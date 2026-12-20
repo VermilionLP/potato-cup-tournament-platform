@@ -214,6 +214,16 @@ export function noticePayload(notice, site = DEFAULT_SITE) {
           : `**${d.a}** vs **${d.b}**\nThe room **${d.room}** is open in War Thunder and both of you have been invited: accept the invite in game to join.${d.vehicle ? `\nVehicle: **${d.vehicle}** (given to you in the room).` : ''}\nNo invite? Ask the referee.`,
       };
       break;
+    case 'ladder_cancel':
+      embed = {
+        ...base,
+        color: COLORS.loss,
+        title: `Ranked match #${d.match_id} called off`,
+        description: `**${d.a}** vs **${d.b}**: not scored, nobody's MMR changes.\n${d.reason === 'player'
+          ? `${d.by || 'A player'} cancelled it before any battle was played.`
+          : 'The in-game lobby timed out (someone never joined or got ready) before any battle was played.'}\nYou can both post or accept a new challenge with \`/queue\`.`,
+      };
+      break;
     default:
       embed = { ...base, description: en(notice.text) };
   }
@@ -245,7 +255,7 @@ export function helpEmbed(site = DEFAULT_SITE) {
     ['Account', '`/bind 123456` link your player (code from the bell on the site) · `/unbind`'],
     ['Events', '`/register` open events · `/register 1` sign up · `/withdraw 1` · `/checkin`'],
     ['Matches', '`/schedule` your events and what to do now · `/banpick` your Ban / Pick · `/report 2:1` (your score first) · `/confirm` · `/dispute`'],
-    ['Ranked ladder', '`/queue` post a ranked challenge (BO5, vehicle of the day): the first to press Accept plays you · `/practice` an unrated practice lobby · `/ranked` this period and its vehicles'],
+    ['Ranked ladder', '`/queue` post a ranked challenge (BO5, vehicle of the day): the first to press Accept plays you · `/practice` an unrated practice lobby · `/ranked` this period and its vehicles · `/invite` the lobby invite again · `/cancelmatch` call off your match before any battle'],
     ['Stats', '`/stats [player]` · `/vs player` or `/vs A B` · `/ladder` · `/points` · `/top20` · `/badges [player]` · `/recap [player]`'],
     ['Other', '`/status` is the bot online · `/help`'],
   ];

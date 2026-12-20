@@ -17,6 +17,8 @@
 //   POST   /bot/ladder/challenges/:id/accept    {openid}: the first other player takes it
 //   POST   /bot/ladder/challenges/:id/cancel    {openid}: the challenger withdraws it
 //   POST   /bot/ladder/cancel                   {openid}: withdraws the player's open challenge (QQ 取消排位)
+//   POST   /bot/ladder/invite                   {openid}: invites both players to their match's lobby again (/invite, 重新邀请)
+//   POST   /bot/ladder/match/cancel             {openid}: calls off the player's match while no battle was played (/cancelmatch, 取消比赛)
 //
 // The bot routes take `lang: 'zh'` for Chinese messages (the QQ bot); the
 // platform a challenge came from (for announcing it on the other one) is
@@ -25,7 +27,8 @@
 import { cleanPeriod, periodProblem } from '@potato-cup/shared/ladder-season.js';
 import { isAdminRequest, requireAdmin } from '../lib/admin.js';
 import { requireBot } from '../lib/bot-auth.js';
-import { acceptChallenge, cancelChallenge, cancelLadderMatch, challengeView, periodList, periodRecord, postChallenge, seasonView } from '../lib/ladder-queue.js';
+import { acceptChallenge, cancelChallenge, cancelLadderMatch, cancelMyMatch, challengeView, periodList, periodRecord, postChallenge, reinviteMine, seasonView } from '../lib/ladder-queue.js';
+import { createWtApi } from '../lib/wtapi/http.js';
 import { isPremiumUnit, unitIndex } from '../lib/wt-unit-index.js';
 import { unitIdOf } from '../../web/src/lib/vehicles/wt-units.js';
 import { LadderSeasonRepo } from '../repositories/ladder-season-repo.js';
@@ -36,8 +39,11 @@ import { REGISTER_MESSAGES, discordIdsOf } from '../lib/bot-notices.js';
 const OPENID = /^[A-Za-z0-9_-]{8,128}$/;
 const langOf = (req) => (req.body?.lang === 'zh' ? 'zh' : 'en');
 
-export default async function ladderSeasonRoutes(fastify) {
+export default async function ladderSeasonRoutes(fastify, opts = {}) {
   const repo = LadderSeasonRepo(fastify.db);
+  // Accepting checks both players are in the game (WTApi /v1/game/online), when a key is set.
+  const wtapi = opts.wtapi || createWtApi();
+  const online = wtapi.enabled ? (uids) => wtapi.online(uids) : null;
   const bots = BotRepo(fastify.db);
   const missions = MissionRepo(fastify.db);
 
@@ -162,7 +168,7 @@ export default async function ladderSeasonRoutes(fastify) {
     requireBot(fastify, req);
     const playerId = await boundPlayer(req.body?.openid);
     try {
-      return { data: await withDiscord(await acceptChallenge(fastify, { playerId, challengeId: req.params.id }, { repo, lang: langOf(req) })) };
+      return { data: await withDiscord(await acceptChallenge(fastify, { playerId, challengeId: req.params.id }, { repo, online, lang: langOf(req) })) };
     } catch (err) {
       if (err?.view) return reply.code(409).send({ statusCode: 409, code: err.code, message: err.message, view: await withDiscord(err.view) });
       throw httpOf(err);
@@ -184,6 +190,27 @@ export default async function ladderSeasonRoutes(fastify) {
     const playerId = await boundPlayer(req.body?.openid);
     try {
       return { data: await withDiscord(await cancelChallenge(fastify, { playerId }, { repo, lang: langOf(req) })) };
+    } catch (err) {
+      throw httpOf(err);
+    }
+  });
+
+  // A player's own ladder match: the lobby invite again, or calling it off before any battle.
+  fastify.post('/bot/ladder/invite', async (req) => {
+    requireBot(fastify, req);
+    const playerId = await boundPlayer(req.body?.openid);
+    try {
+      return { data: await reinviteMine(fastify, { playerId }, { repo, lang: langOf(req) }) };
+    } catch (err) {
+      throw httpOf(err);
+    }
+  });
+
+  fastify.post('/bot/ladder/match/cancel', async (req) => {
+    requireBot(fastify, req);
+    const playerId = await boundPlayer(req.body?.openid);
+    try {
+      return { data: await cancelMyMatch(fastify, { playerId }, { repo, lang: langOf(req) }) };
     } catch (err) {
       throw httpOf(err);
     }

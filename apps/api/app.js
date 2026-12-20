@@ -43,6 +43,7 @@ import vehiclePoolRoutes from './routes/vehicle-pools.js';
 import pointsRoutes from './routes/points.js';
 import wtapiRoutes from './routes/wtapi.js';
 import { reportBattle } from './lib/wtapi/auto-score.js';
+import { cancelAbandoned } from './lib/ladder-queue.js';
 import { createLobbyBot } from './lib/wtapi/lobby-bot.js';
 import { startPushScheduler } from './lib/push-scheduler.js';
 import { startReportScheduler } from './lib/report-scheduler.js';
@@ -138,6 +139,8 @@ const lobbyBot = createLobbyBot({
   emit: (tournamentId, matchId) => tournamentEvents.emit(`update:${tournamentId}`, { type: 'match_lobby', matchId }),
   // The battle's winner as the match score, for the players to confirm (lib/wtapi/auto-score.js).
   onBattle: (row, result) => reportBattle(fastify, row, result),
+  // The game closed a ladder match's lobby before any battle (someone never came): the match is called off, unscored.
+  onAbandoned: (row) => cancelAbandoned(fastify, row),
 });
 fastify.decorate('lobbyBot', lobbyBot);
 fastify.addHook('onClose', async () => lobbyBot.disconnect());
