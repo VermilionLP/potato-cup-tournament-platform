@@ -78,6 +78,7 @@ export const ACTIONS = {
   'POST /ladder/seasons': 'ladder.season_create',
   'PUT /ladder/seasons/:id': 'ladder.season_update',
   'DELETE /ladder/seasons/:id': 'ladder.season_delete',
+  'DELETE /ladder/matches/:id': 'ladder.match_cancel',
 };
 
 const SECRET = /token|secret|password|passwd|key$|^key|private|auth/i;

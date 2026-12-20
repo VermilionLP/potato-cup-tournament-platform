@@ -4003,4 +4003,12 @@ export default {
   "强制开打": "Force start after",
   "分钟后（0 = 不强制）": "minutes (0 = don't force)",
   "开房或上一局结束后这么多分钟，游戏带着已经准备的人开打（没准备的人不进战斗）；0 = 不强制，所有人准备好才开。房间里一直没人准备，15 分钟后房间会自己关掉": "This many minutes after the lobby opens or the last battle ends, the game starts with whoever is ready (players who aren't stay out); 0 = don't force, start only when everyone is ready. A lobby where nobody gets ready closes after 15 minutes",
+  // Calling off a ladder match (routes/ranked, admins).
+  "取消天梯比赛 #{0}（未计分）": "Called off ladder match #{0} (not scored)",
+  "关闭 {0} vs {1} 这场天梯比赛？游戏里的房间会被关掉，比赛会删除，不计分、不影响天梯分，双方可以重新发起排位。": "Call off the ladder match {0} vs {1}? Its in-game lobby closes and the match is deleted: not scored, no MMR change, and both players can post challenges again.",
+  "关闭比赛": "Call off",
+  "已关闭比赛和游戏里的房间": "Match called off and its lobby closed",
+  "已关闭比赛": "Match called off",
+  "关闭比赛失败:": "Couldn't call off the match:",
+  "比赛卡住了或不打了：关掉房间、删除比赛，不计分": "Stuck or not played: close the lobby and delete the match, not scored",
 };

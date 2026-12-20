@@ -2,6 +2,7 @@
 //
 //   GET    /ladder/periods                      every period (the 天梯赛 tab's picker)
 //   GET    /ladder/periods/:id                  a period, its matches (newest first) and its table (wins, losses, games)
+//   DELETE /ladder/matches/:id                  admins: call off a ladder match with no result yet (closes its lobby, deletes it, no MMR)
 //   GET    /ladder/season                       the running period, today's vehicle, the next days, open challenges,
 //                                               recent matches; admins also get every period (`periods`)
 //   POST   /ladder/seasons                      admins: a new period {name, game_mode, vehicle_pool, starts_on, ends_on,
@@ -24,7 +25,7 @@
 import { cleanPeriod, periodProblem } from '@potato-cup/shared/ladder-season.js';
 import { isAdminRequest, requireAdmin } from '../lib/admin.js';
 import { requireBot } from '../lib/bot-auth.js';
-import { acceptChallenge, cancelChallenge, challengeView, periodList, periodRecord, postChallenge, seasonView } from '../lib/ladder-queue.js';
+import { acceptChallenge, cancelChallenge, cancelLadderMatch, challengeView, periodList, periodRecord, postChallenge, seasonView } from '../lib/ladder-queue.js';
 import { isPremiumUnit, unitIndex } from '../lib/wt-unit-index.js';
 import { unitIdOf } from '../../web/src/lib/vehicles/wt-units.js';
 import { LadderSeasonRepo } from '../repositories/ladder-season-repo.js';
@@ -58,6 +59,16 @@ export default async function ladderSeasonRoutes(fastify) {
     const record = await periodRecord(fastify.db, req.params.id, { repo });
     if (!record) throw fastify.httpErrors.notFound('No such ladder period');
     return { data: record };
+  });
+
+  // Admins: call off a stuck ladder match (no result yet).
+  fastify.delete('/ladder/matches/:id', async (req) => {
+    requireAdmin(fastify, req);
+    try {
+      return { data: await cancelLadderMatch(fastify, req.params.id, { repo }) };
+    } catch (err) {
+      throw httpOf(err);
+    }
   });
 
   /** The admin's form, cleaned and checked, with each vehicle's game unit filled in. */

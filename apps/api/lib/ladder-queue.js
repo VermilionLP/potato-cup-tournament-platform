@@ -23,7 +23,7 @@ import { LadderSeasonRepo, ladderEventName } from '../repositories/ladder-season
 import { LadderRepo } from '../repositories/ladder-repo.js';
 import { WtApiRepo } from '../repositories/wtapi-repo.js';
 import { getPlayerDisplayName } from '../repositories/player-repo.js';
-import { uidOf } from './wtapi/lobby-rules.js';
+import { isOpen, uidOf } from './wtapi/lobby-rules.js';
 import { openLobby } from './wtapi/open-lobby.js';
 import { claimNotice } from './push-sender.js';
 import { NOTICE_PLATFORMS, noticeText, queueBotNotice } from './bot-notices.js';
@@ -307,4 +307,30 @@ export async function periodList(db, { repo = LadderSeasonRepo(db) } = {}) {
   return (await repo.periods()).map((p) => ({
     id: p.id, name: p.name, game_mode: p.game_mode, vehicle_pool: p.vehicle_pool, starts_on: p.starts_on, ends_on: p.ends_on,
   }));
+}
+
+/**
+ * Admins: calls off a ladder match that has no result yet (stuck, never
+ * played): closes its in-game lobby when one is open, then deletes the match.
+ * Nothing is scored, so nobody's MMR changes, and both players can post
+ * challenges again.
+ */
+export async function cancelLadderMatch(fastify, matchId, { repo = LadderSeasonRepo(fastify.db), wt = WtApiRepo(fastify.db), bot = fastify.lobbyBot } = {}) {
+  const match = await repo.ladderMatch(matchId);
+  if (!match) throw fail(404, '没有这场天梯比赛');
+  if (match.status !== 'pending') throw fail(409, '这场比赛已经出结果了，不能取消');
+  const lobby = await wt.lobbyOfMatch(match.id);
+  let lobbyClosed = false;
+  if (lobby && isOpen(lobby) && bot?.enabled) {
+    try {
+      await bot.close(lobby);
+      lobbyClosed = true;
+    } catch (err) {
+      fastify.log?.warn?.({ err, lobby: lobby.lobby_id }, 'closing the lobby of a called-off ladder match failed');
+    }
+  }
+  const gone = await repo.deletePendingMatch(match.id);
+  if (!gone) throw fail(409, '这场比赛已经出结果了，不能取消');
+  fastify.tournamentEvents?.emit?.(`update:${match.tournament_id}`, { type: 'matches_cleared' });
+  return { id: match.id, player1_id: match.player1_id, player2_id: match.player2_id, lobby_closed: lobbyClosed };
 }
