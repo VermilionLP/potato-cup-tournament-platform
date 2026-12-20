@@ -488,14 +488,36 @@ export function buildWikiPage({ t, players = [], matches = [], groupStage = null
           const k = Number(t.advance_per_group) || 0;
           w();
           w(`===={{HiddenSort|Group ${label}}}====`);
-          w(`{{GroupTableLeague|id=${id}`);
-          w(`|date=${day}`);
-          w(`|title=Group ${label}|width=320px`);
-          w(`|pbg1=up${k && k < g.rows.length ? `|pbg${k + 1}=down` : ''}`);
+          // {{GroupStandings}} reads the results from the match list below:
+          // each {{Round}} names its matches as <matchlist id>_<M number>.
+          const rounds = swissRounds(own, 's');
+          const flag = (v) => (v ? 'true' : 'false');
+          const allDone = own.length > 0 && own.every(decided);
+          const anyDone = own.some(decided);
+          const advance = k === 1 ? '1=up,2-100=down' : `1-${k}=up,${k + 1}-100=down`;
+          w('{{GroupStandings');
+          if (k && k < g.rows.length) w(`\t|bg=${advance}`);
+          w('\t|exclusive=true');
+          w(`\t|finished=${flag(allDone)}`);
+          w('\t|format=srr');
+          w('\t|import=true');
+          w('\t|importopponents=true');
+          w('\t|overtime=false');
+          w('\t|points=win=3, draw=1, loss=0');
+          let n = 0;
+          rounds.forEach((r, ri) => {
+            const ids = r.matches.map(() => `${id}_${String(++n).padStart(4, '0')}`);
+            const done = r.matches.every(decided);
+            w(`\t|round${ri + 1}={{Round|matches=${ids.join(',')}|finished=${flag(done)}|title=Round ${r.round}|started=${flag(done || r.matches.some(decided))}}}`);
+          });
+          w(`\t|started=${flag(anyDone)}`);
+          w('\t|tabletype=group');
+          w('\t|tiebreakers={{Json|1=matchscore|2=gamescore|3=ml.matchscore|4=ml.gamescore}}');
+          w(`\t|title=Group ${label}`);
           w('}}');
           w(`{{Matchlist|id=${id}|width=320|title=Group ${label} Matches|collapsed=true`);
           let i = 0;
-          for (const r of swissRounds(own, 's')) {
+          for (const r of rounds) {
             r.matches.forEach((m, j) => {
               i += 1;
               w(`|M${i}=${matchBody(m, `|bestof=${bestOfFor(t, m) ?? boGroup}${j === 0 ? `|matchsection=Round ${r.round}` : ''}`, day)}`);
