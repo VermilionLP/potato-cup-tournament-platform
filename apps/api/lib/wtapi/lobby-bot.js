@@ -5,7 +5,11 @@
 // console shows it live. After each battle WTApi sends its replay as a
 // binary frame: the bot reads who won and the scoreboard from it
 // (replay-frame.js) into the lobby's `results`, and `onBattle` reports the
-// match score from it (auto-score.js).
+// match score from it (auto-score.js). Auto start (the event's console can
+// turn it off: lobby_preset.auto_start): the lobby gets the game's own start
+// timer (match_start_time, startDeadline), set again after every battle, so
+// the game starts as soon as everyone is ready; if both players are ready and
+// it still hasn't started a little later, the bot sends start (readyToStart).
 //
 // Settings (apps/api/.env):
 //   WTAPI_KEY      the key, with the ws_custom permission (secret: only in .env)
@@ -15,7 +19,7 @@
 // per key, so the deploy's try-out copy must not take it from production.
 
 import { LobbySocket, Uid } from './lobby-socket.js';
-import { applyLobbyEvent, fromState, isOpen, spawnSettings, withBattle } from './lobby-rules.js';
+import { applyLobbyEvent, cleanPreset, fromState, isOpen, readyToStart, spawnSettings, startDeadline, withBattle } from './lobby-rules.js';
 import { battleResult, decodeReplayFrame } from './replay-frame.js';
 import { wtapiConfig } from './http.js';
 import { WtApiRepo } from '../../repositories/wtapi-repo.js';
@@ -34,7 +38,10 @@ export function lobbyBotConfig(env = process.env) {
 /**
  * @param {{ db: any, repo?: any, log?: any, emit?: (tournamentId: string, matchId: number) => void, socket?: any, config?: any }} opts
  */
-export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit = () => {}, onBattle = null, socket = null, config = lobbyBotConfig(), decode = decodeReplayFrame }) {
+export function createLobbyBot({
+  db, repo = WtApiRepo(db), log = console, emit = () => {}, onBattle = null, socket = null, config = lobbyBotConfig(), decode = decodeReplayFrame,
+  startFallbackMs = 15_000, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()),
+}) {
   const ws = socket || (config.enabled ? new LobbySocket({ url: config.url, key: config.key, log }) : null);
 
   async function write(row, patch) {
@@ -48,7 +55,55 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
     if (!msg?.lobby_id) return;
     const row = await repo.lobbyByLobbyId(msg.lobby_id);
     if (!row) return;
-    await write(row, applyLobbyEvent(row, msg));
+    const next = await write(row, applyLobbyEvent(row, msg));
+    if (msg.event === 'session_finished') await rearmTimer(next);
+    else if (readyToStart(next) && !watching.has(next.lobby_id)) {
+      watching.add(next.lobby_id);
+      fallbackStart(next.lobby_id)
+        .catch((err) => log.error?.({ err, lobby: next.lobby_id }, 'auto start check failed'))
+        .finally(() => watching.delete(next.lobby_id));
+    }
+  }
+
+  const autoStartOn = async (tournamentId) => cleanPreset(await repo.preset(tournamentId)).auto_start;
+  /** The game timer's session setting for the event's lobbies, or null with auto start off. */
+  async function timerOf(tournamentId) {
+    const preset = cleanPreset(await repo.preset(tournamentId));
+    return preset.auto_start ? { match_start_time: startDeadline(preset.start_minutes) } : null;
+  }
+
+  /** After a battle: the game's start timer again, for the next one. */
+  async function rearmTimer(row) {
+    const timer = ws && row && isOpen(row) ? await timerOf(row.tournament_id) : null;
+    if (!timer) return;
+    try {
+      await ws.send('settings', { lobbyId: row.lobby_id, data: { session_settings: timer } });
+    } catch (err) {
+      log.warn?.({ err, lobby: row.lobby_id }, 'setting the start timer failed');
+    }
+  }
+
+  // Lobbies whose start we're waiting on (one wait each).
+  const watching = new Set();
+
+  /**
+   * Both players are ready: the game's timer should start the battle now.
+   * If the lobby is still waiting with both ready a little later, start it.
+   */
+  async function fallbackStart(lobbyId) {
+    await wait(startFallbackMs);
+    const row = await repo.lobbyByLobbyId(lobbyId);
+    if (!ws || !readyToStart(row) || !(await autoStartOn(row.tournament_id))) return false;
+    try {
+      await ws.send('start', { lobbyId: row.lobby_id });
+      log.info?.({ lobby: row.lobby_id }, 'both players ready but the game timer did not start: started by the bot');
+      await write(row, { error: null });
+      return true;
+    } catch (err) {
+      log.warn?.({ err, lobby: row.lobby_id }, 'auto start failed');
+      await write(row, { error: `自动开始失败：${String(err?.message || err).slice(0, 200)}` });
+      return false;
+    }
   }
 
   // A battle's replay: its header says who won. The frame names the battle
@@ -130,6 +185,9 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
      */
     async create({ tournamentId, matchId, missionId = null, vehicle = null, request, roster, createdBy = null }) {
       const sock = requireSocket();
+      // Auto start: the game's own timer (see the top of this file).
+      const timer = request?.session_settings ? await timerOf(tournamentId) : null;
+      if (timer) request = { ...request, session_settings: { ...request.session_settings, ...timer } };
       let row = await repo.insertLobby({ tournamentId, matchId, missionId, vehicle, roster, createdBy });
       emit(tournamentId, matchId);
       let data;
@@ -187,7 +245,8 @@ export function createLobbyBot({ db, repo = WtApiRepo(db), log = console, emit =
 
     /** Gives both players another vehicle (between battles): `slotbar` from match-vehicle.js. */
     async setVehicle(row, vehicle, slotbar) {
-      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: spawnSettings(slotbar) } });
+      const timer = (isOpen(row) && (await timerOf(row.tournament_id))) || {};
+      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: { ...spawnSettings(slotbar), ...timer } } });
       return write(row, { vehicle, error: null });
     },
 

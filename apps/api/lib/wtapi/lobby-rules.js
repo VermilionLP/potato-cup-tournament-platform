@@ -40,6 +40,19 @@ export const ROOM = {
   has_team_designation: true,
 };
 
+// The game's own start timer (session_settings.match_start_time): it sends
+// everyone into battle as soon as every player is ready, or at the deadline
+// with whoever is ready. Admins set the deadline per event in minutes after
+// the lobby opens / the last battle ends (lobby_preset.start_minutes); 0 =
+// no forced start: the deadline goes far ahead (the battle time limit), so
+// the battle starts when everyone is ready, and a lobby whose players never
+// get ready closes first (READINESS_TIMEOUT_S). Set again after each battle.
+export const START_DEADLINE_S = 6 * 3600;
+export const START_MINUTES_MAX = 60;
+/** match_start_time for a lobby opened / a battle ended at `now`: `minutes` later, or far ahead with 0. */
+export const startDeadline = (minutes = 0, now = Date.now()) =>
+  Math.floor(now / 1000) + (minutes > 0 ? Math.round(minutes * 60) : START_DEADLINE_S);
+
 /** The respawn rules plus, with one, the slotbar. */
 export function spawnSettings(slotbar = null) {
   return { ...RESPAWN, ...(slotbar ? { slotbar } : {}) };
@@ -172,6 +185,21 @@ export function applyLobbyEvent(row, msg) {
   }
 }
 
+/**
+ * Whether both players of the match (the roster's team 1 and 2, not
+ * spectators) are in the waiting lobby and ready with no battle running.
+ * The game's timer should start the battle then; if it hasn't a little
+ * later (a spectator not ready, say), the bot sends start itself.
+ */
+export function readyToStart(row) {
+  if (!row || row.status !== 'waiting') return false;
+  if (row.session && row.session.session_id && !row.session.ended_at) return false;
+  const players = Object.entries(row.roster || {}).filter(([, r]) => !r?.spectator && (r?.team === 1 || r?.team === 2));
+  if (players.length < 2) return false;
+  const members = Array.isArray(row.members) ? row.members : [];
+  return players.every(([uid]) => members.some((m) => String(m.uid) === String(uid) && m.ready === true && !m.spectator));
+}
+
 /** Battles kept per lobby (the oldest are dropped). */
 export const MAX_BATTLES = 30;
 
@@ -209,7 +237,7 @@ const CUSTOM_MAX = 500;
 
 /**
  * An event's lobby defaults (tournaments.lobby_preset), cleaned: { mission_id,
- * mission_custom, spectate, give_vehicle, auto_score, spectators: [{ uid, name, player_id }] }.
+ * mission_custom, spectate, give_vehicle, auto_score, auto_start, start_minutes, spectators: [{ uid, name, player_id }] }.
  * Spectators must already be resolved to UIDs (unknown entries are dropped).
  */
 export function cleanPreset(raw) {
@@ -229,6 +257,8 @@ export function cleanPreset(raw) {
     spectate: Boolean(p.spectate),
     give_vehicle: p.give_vehicle !== false,
     auto_score: p.auto_score !== false,
+    auto_start: p.auto_start !== false,
+    start_minutes: Math.min(START_MINUTES_MAX, Math.max(0, Math.round(Number(p.start_minutes) || 0))),
     spectators,
   };
 }

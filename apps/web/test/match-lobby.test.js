@@ -61,7 +61,7 @@ test("lobby defaults: the saved map comes back, a removed one falls back to the 
   assert.deepEqual(presetPick({ mission_custom: "http://x/m.blk" }, missions), { pick: "custom", custom: "http://x/m.blk" });
   assert.deepEqual(presetPick(null, []), { pick: "custom", custom: "" });
   assert.deepEqual(presetBody({ pick: "custom", custom: " m ", spectate: 1, giveVehicle: false, spectators: [{ uid: 55, name: "Caster", player_id: "C" }, { nick: "Ref" }] }), {
-    mission_id: null, mission_custom: "m", spectate: true, give_vehicle: false, auto_score: true, spectators: [{ uid: "55", name: "Caster" }, { nick: "Ref" }],
+    mission_id: null, mission_custom: "m", spectate: true, give_vehicle: false, auto_score: true, auto_start: true, start_minutes: 0, spectators: [{ uid: "55", name: "Caster" }, { nick: "Ref" }],
   });
   assert.equal(presetBody({ pick: "joust", custom: "", spectate: false, giveVehicle: true }).mission_id, "joust");
 });
