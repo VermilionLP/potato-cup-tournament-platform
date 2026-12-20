@@ -53,6 +53,7 @@
   // Report the battle's winner as the score (both players confirm, lib/wtapi/auto-score.js).
   let autoScore = $state(true);
   let autoStart = $state(true);
+  let roomRules = $state("manual");
   // Minutes after the lobby opens / a battle ends when the game starts anyway (0 = only when everyone is ready).
   let startMinutes = $state(0);
   // The event's saved defaults (map, the two options, spectators invited to
@@ -103,7 +104,7 @@
 
   // Saves the map and the two options shortly after they change.
   $effect(() => {
-    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, spectators: untrack(() => presetSpectators) });
+    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, spectators: untrack(() => presetSpectators) });
     const key = JSON.stringify(body);
     if (presetFor !== tid || !isAdmin || key === presetSaved) return;
     const id = tid;
@@ -115,13 +116,13 @@
     const r = await API.setLobbyPreset(id, body);
     if (id !== tid) return;
     presetSpectators = r.data?.spectators || [];
-    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, spectators: presetSpectators }));
+    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, spectators: presetSpectators }));
   }
 
   async function changeSpectators(next) {
     presetBusy = true;
     try {
-      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, spectators: next }));
+      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, spectators: next }));
       spectatorInput = "";
     } catch (e) {
       toast.error(e.message);
@@ -170,8 +171,9 @@
       autoScore = preset ? preset.auto_score !== false : true;
       autoStart = preset ? preset.auto_start !== false : true;
       startMinutes = Number(preset?.start_minutes) || 0;
+      roomRules = preset?.room_rules || "manual";
       presetSpectators = preset?.spectators || [];
-      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, autoScore, autoStart, startMinutes, spectators: presetSpectators }));
+      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, spectators: presetSpectators }));
       presetFor = id;
     });
     return liveSync(id, {
@@ -354,6 +356,14 @@
               分钟后（0 = 不强制）
             </label>
           {/if}
+          <label class="inline-flex items-center gap-1.5" title="机器人在地图自带设置之外额外加的规则。和手动开房一样：无限重生、保留残骸、6 小时、不能中途加入；全部：再加上不扣重生点、允许备用机等（地图卡在开局时别用）；只用地图：什么都不加">
+            房间规则
+            <select bind:value={roomRules} class="field">
+              <option value="manual">和手动开房一样</option>
+              <option value="full">全部额外规则</option>
+              <option value="map">只用地图设置</option>
+            </select>
+          </label>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-small font-semibold text-muted-foreground">预设观战者</span>
