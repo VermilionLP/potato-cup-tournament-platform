@@ -4010,6 +4010,11 @@ export default {
   "双方选手都在房间里点了准备，机器人几秒后就开始这一局；每局结束后同样处理": "Once both players are ready in the lobby, the bot starts the battle a few seconds later; the same after every battle",
   "自动开始失败：{0}": "Auto start failed: {0}",
   "强制开打": "Force start after",
+  "房间规则": "Room rules",
+  "和手动开房一样": "Like a hand-made room",
+  "全部额外规则": "All extra rules",
+  "只用地图设置": "The map's settings only",
+  "机器人在地图自带设置之外额外加的规则。和手动开房一样：无限重生、保留残骸、6 小时、不能中途加入；全部：再加上不扣重生点、允许备用机等（地图卡在开局时别用）；只用地图：什么都不加": "What the bot adds to the map's own settings. Like a hand-made room: unlimited respawns, keep destroyed units, 6 h, no join in progress. All: also free spawns, backups and more (don't use it if the map gets stuck at the start). Map only: nothing added",
   "分钟后（0 = 不强制）": "minutes (0 = don't force)",
   "开房或上一局结束后这么多分钟，机器人带着已经准备的人开打（没准备的人不进战斗）；0 = 不强制，双方都准备好才开。房间里一直没人准备，15 分钟后房间会自己关掉": "This many minutes after the lobby opens or the last battle ends, the bot starts the battle with whoever is ready (players not ready stay out); 0 = no forced start, only when both are ready. A lobby where nobody gets ready closes by itself after 15 minutes",
   // Calling off a ladder match (routes/ranked, admins).

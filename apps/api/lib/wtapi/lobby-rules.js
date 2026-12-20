@@ -47,6 +47,34 @@ export const ROOM = {
 // 15 minutes never comes.
 export const START_MINUTES_MAX = 15;
 
+// How much the bot adds to the mission's own rules (lobby_preset.room_rules):
+//   manual  as the admins' hand-made room that works: unlimited respawns,
+//           keep destroyed units, 6 h battle time, no join in progress
+//   full    everything above in RESPAWN and ROOM (the respawn hunt of
+//           2026-12-19, before the mission's own round logic was fixed)
+//   map     nothing: the mission's settings only
+// 2026-12-20: with `full`, bot rooms on the fixed Sinai Bo5 got stuck before
+// the first round (time slowed, no countdown) while hand-made rooms didn't.
+export const ROOM_RULES = ['manual', 'full', 'map'];
+const MANUAL = { spawn_limit: -2, keep_dead: true, time_limit_minutes: 360 };
+const ADDED = [...new Set([...Object.keys(RESPAWN), ...Object.keys(ROOM)])];
+
+/** The bot's session settings for `rules`. */
+export function roomSettings(rules = 'manual') {
+  if (rules === 'full') return { ...ROOM, ...RESPAWN };
+  if (rules === 'map') return {};
+  return { ...MANUAL };
+}
+
+/** A create / settings request with only the rules `rules` allows (slotbar, mission and difficulty stay). */
+export function withRoomRules(request, rules = 'manual') {
+  if (!request?.session_settings) return request;
+  const session = Object.fromEntries(Object.entries(request.session_settings).filter(([k]) => !ADDED.includes(k)));
+  const lobby = request.lobby_settings ? { ...request.lobby_settings } : null;
+  if (lobby && rules === 'map') delete lobby.allow_jip;
+  return { ...request, ...(lobby ? { lobby_settings: lobby } : {}), session_settings: { ...session, ...roomSettings(rules) } };
+}
+
 /** The respawn rules plus, with one, the slotbar. */
 export function spawnSettings(slotbar = null) {
   return { ...RESPAWN, ...(slotbar ? { slotbar } : {}) };
@@ -231,7 +259,7 @@ const CUSTOM_MAX = 500;
 
 /**
  * An event's lobby defaults (tournaments.lobby_preset), cleaned: { mission_id,
- * mission_custom, spectate, give_vehicle, auto_score, auto_start, start_minutes, spectators: [{ uid, name, player_id }] }.
+ * mission_custom, spectate, give_vehicle, auto_score, auto_start, start_minutes, room_rules, spectators: [{ uid, name, player_id }] }.
  * Spectators must already be resolved to UIDs (unknown entries are dropped).
  */
 export function cleanPreset(raw) {
@@ -252,6 +280,7 @@ export function cleanPreset(raw) {
     give_vehicle: p.give_vehicle !== false,
     auto_score: p.auto_score !== false,
     auto_start: p.auto_start !== false,
+    room_rules: ROOM_RULES.includes(p.room_rules) ? p.room_rules : 'manual',
     start_minutes: Math.min(START_MINUTES_MAX, Math.max(0, Math.round(Number(p.start_minutes) || 0))),
     spectators,
   };

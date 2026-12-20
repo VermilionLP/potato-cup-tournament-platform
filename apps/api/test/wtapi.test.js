@@ -326,6 +326,33 @@ test('lobby bot: the game closing a match lobby before any battle calls the hook
   assert.equal(abandoned.length, 1);
 });
 
+test('room rules: manual (like the hand-made room) by default, full or the map only per event', async () => {
+  const { withRoomRules, roomSettings } = await import('../lib/wtapi/lobby-rules.js');
+  const req = createRequest({ event: { name: 'Cup', game_mode: 'rb' }, p1: { wt_uid: '1' }, p2: { wt_uid: '2' }, mission: { mission_url: 'u' }, slotbar: { country_usa: [] } });
+  const manual = withRoomRules(req);
+  assert.deepEqual(Object.keys(manual.session_settings).sort(), ['difficulty', 'keep_dead', 'mission_url', 'slotbar', 'spawn_limit', 'time_limit_minutes']);
+  assert.equal(manual.lobby_settings.allow_jip, false);
+  const full = withRoomRules(req, 'full');
+  assert.equal(full.session_settings.personal_spawn_points, false);
+  assert.equal(full.session_settings.allow_empty_teams, true);
+  const map = withRoomRules(req, 'map');
+  assert.deepEqual(Object.keys(map.session_settings).sort(), ['difficulty', 'mission_url', 'slotbar']);
+  assert.equal(map.lobby_settings.allow_jip, undefined);
+  assert.deepEqual(roomSettings('nope'), { spawn_limit: -2, keep_dead: true, time_limit_minutes: 360 });
+  assert.equal(cleanPreset({ room_rules: 'full' }).room_rules, 'full');
+  assert.equal(cleanPreset({ room_rules: 'x' }).room_rules, 'manual');
+
+  // The bot opens with the event's rules, and a vehicle change keeps them.
+  const repo = memoryRepo();
+  repo.presets.t9 = { room_rules: 'map' };
+  const socket = fakeSocket({ create: { lobby_id: '990', invites: [] } });
+  const bot = createLobbyBot({ repo, socket, log: {} });
+  const row = await bot.create({ tournamentId: 't9', matchId: 1, request: req, roster: {} });
+  assert.equal(socket.sent[0].data.session_settings.spawn_limit, undefined);
+  await bot.setVehicle(row, { name: 'X' }, { country_usa: [] });
+  assert.deepEqual(Object.keys(socket.sent.at(-1).data.session_settings), ['slotbar']);
+});
+
 test('routes: binding by code and opening a lobby', async () => {
   const repo = memoryRepo();
   const sentCodes = [];
@@ -369,7 +396,7 @@ test('routes: binding by code and opening a lobby', async () => {
   const saved = await inject({ method: 'PUT', url: presetUrl, headers: ADMIN, body: preset });
   assert.equal(saved.statusCode, 200, saved.error?.message);
   assert.deepEqual(saved.payload.data, {
-    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false, auto_score: true, auto_start: true, start_minutes: 0,
+    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false, auto_score: true, auto_start: true, start_minutes: 0, room_rules: 'manual',
     spectators: [{ uid: '11', name: 'Ace', player_id: 'A' }, { uid: '55', name: 'Caster', player_id: null }],
   });
   const listed = await inject({ method: 'GET', url: '/tournaments/t1/lobbies' });

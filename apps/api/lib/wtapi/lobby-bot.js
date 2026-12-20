@@ -23,7 +23,7 @@
 // per key, so the deploy's try-out copy must not take it from production.
 
 import { LobbySocket, Uid } from './lobby-socket.js';
-import { applyLobbyEvent, cleanPreset, fromState, isOpen, readyToStart, spawnSettings, withBattle } from './lobby-rules.js';
+import { applyLobbyEvent, cleanPreset, fromState, isOpen, readyToStart, spawnSettings, withBattle, withRoomRules } from './lobby-rules.js';
 import { battleResult, decodeReplayFrame } from './replay-frame.js';
 import { wtapiConfig } from './http.js';
 import { WtApiRepo } from '../../repositories/wtapi-repo.js';
@@ -225,6 +225,8 @@ export function createLobbyBot({
      */
     async create({ tournamentId, matchId, missionId = null, vehicle = null, request, roster, createdBy = null }) {
       const sock = requireSocket();
+      // The event's room rules (lobby_preset.room_rules, lobby-rules.js ROOM_RULES).
+      request = withRoomRules(request, cleanPreset(await repo.preset(tournamentId)).room_rules);
       let row = await repo.insertLobby({ tournamentId, matchId, missionId, vehicle, roster, createdBy });
       emit(tournamentId, matchId);
       let data;
@@ -284,7 +286,8 @@ export function createLobbyBot({
 
     /** Gives both players another vehicle (between battles): `slotbar` from match-vehicle.js. */
     async setVehicle(row, vehicle, slotbar) {
-      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: { session_settings: spawnSettings(slotbar) } });
+      const rules = cleanPreset(await repo.preset(row.tournament_id)).room_rules;
+      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: withRoomRules({ session_settings: spawnSettings(slotbar) }, rules) });
       return write(row, { vehicle, error: null });
     },
 
