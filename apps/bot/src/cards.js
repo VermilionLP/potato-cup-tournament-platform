@@ -88,24 +88,26 @@ function usesBlack(node) {
 }
 
 /**
- * The tree with every DISPLAY font family replaced. `black`: the Black
- * files' names, put first for text of weight 900 (each split file is its
- * own family, and Satori takes the first family with the glyph).
+ * The tree with every DISPLAY font family replaced, and the HarmonyOS
+ * files of each text's weight listed first. Every split file is its own
+ * family and Satori takes the first family that has the glyph, so without
+ * this bold text could come out in a Regular file. `families(weight)`: the
+ * list for that weight.
  */
-function withFamilies(node, body, display, black = '') {
+function withFamilies(node, families, weight = 400) {
   if (node == null || typeof node !== 'object') return node;
-  if (Array.isArray(node)) return node.map((n) => withFamilies(n, body, display, black));
+  if (Array.isArray(node)) return node.map((n) => withFamilies(n, families, weight));
   const style = node.props?.style;
-  let fontFamily = style?.fontFamily === DISPLAY ? display : style?.fontFamily;
-  if (black && Number(style?.fontWeight) === 900) {
-    fontFamily = `${style?.fontFamily === DISPLAY ? 'Barlow Condensed, ' : ''}${black}, ${body}`;
-  }
+  const own = Number(style?.fontWeight) || weight;
+  let fontFamily = style?.fontFamily;
+  if (fontFamily === DISPLAY) fontFamily = `Barlow Condensed, ${families(own)}`;
+  else if (!fontFamily && style && own !== weight) fontFamily = families(own);
   return {
     ...node,
     props: {
       ...node.props,
       ...(style ? { style: { ...style, ...(fontFamily ? { fontFamily } : {}) } } : {}),
-      children: withFamilies(node.props?.children, body, display, black),
+      children: withFamilies(node.props?.children, families, own),
     },
   };
 }
@@ -177,10 +179,15 @@ export function createRenderer({
   /** PNG of a card tree (`width` wide, 720 by default), 2x for sharp text on phones (`scale` 1 for big pictures). */
   async function render(tree, width = WIDTH, scale = 2) {
     const hm = await fontsFor(textOf(tree), usesBlack(tree));
-    const body = hm.filter((f) => f.weight !== 900).map((f) => f.name).join(', ');
-    const black = hm.filter((f) => f.weight === 900).map((f) => f.name).join(', ');
-    const root = withFamilies(tree, body, `Barlow Condensed, ${body}`, black);
-    root.props.style = { ...root.props.style, fontFamily: body };
+    // Each weight's files first, then the nearest other weights (for characters a weight lacks).
+    const names = (w) => hm.filter((f) => f.weight === w).map((f) => f.name);
+    const weights = [...new Set(hm.map((f) => f.weight))];
+    const families = (w) => {
+      const near = weights.includes(w) ? w : weights.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a), 400);
+      return [near, ...weights.filter((x) => x !== near).sort((a, b) => Math.abs(a - near) - Math.abs(b - near))].flatMap(names).join(', ');
+    };
+    const root = withFamilies(tree, families);
+    root.props.style = { ...root.props.style, fontFamily: families(Number(root.props.style?.fontWeight) || 400) };
     const svg = await satori(root, { width, fonts: [...barlow, ...hm] });
     return new Resvg(svg, { fitTo: { mode: 'width', value: width * scale }, font: { loadSystemFonts: false } }).render().asPng();
   }

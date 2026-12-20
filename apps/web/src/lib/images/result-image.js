@@ -70,6 +70,29 @@ export function rounded(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// Lucide's trophy (24 × 24, stroke 2): the bot draws the same icon (apps/bot/src/icons.js).
+const TROPHY = [
+  "M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2",
+  "M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2",
+  "M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3",
+  "M4 22h16",
+  "M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z",
+  "M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3",
+];
+
+function drawTrophy(ctx, x, y, size, color) {
+  if (typeof Path2D === "undefined") return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 24, size / 24);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const d of TROPHY) ctx.stroke(new Path2D(d));
+  ctx.restore();
+}
+
 export function fit(ctx, text, max, size, weight = 900) {
   let s = size;
   ctx.font = `${weight} ${s}px ${FONT}`;
@@ -152,10 +175,15 @@ export async function drawResultImage(canvas, { t, rows = [], vehicle = null }) 
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-    ctx.textAlign = "center";
+    // The trophy (lucide, like the Discord bot's copy) and CHAMPION, centred together.
     ctx.font = `900 28px ${FONT}`;
+    const label = "CHAMPION";
+    const labelW = ctx.measureText(label).width;
+    const left = W / 2 - (30 + 14 + labelW) / 2;
+    drawTrophy(ctx, left, y + 24, 30, "#fbbf24");
+    ctx.textAlign = "left";
     ctx.fillStyle = "#fbbf24";
-    ctx.fillText("🏆  CHAMPION", W / 2, y + 52);
+    ctx.fillText(label, left + 44, y + 52);
     const size = fit(ctx, champ.name, w - 200, 76);
     const nameW = ctx.measureText(champ.name).width;
     const flagW = flags[0] ? 64 : 0;
