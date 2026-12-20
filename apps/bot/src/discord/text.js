@@ -36,7 +36,9 @@ const BOT_EN = {
   '没有可抽的大组了': 'There are no groups left to draw.',
   '这个大组没有可抽的载具了': 'This group has no vehicles left to draw.',
   '现在不能进行这个操作': "That can't be done right now.",
-  '你同时有 {0} 场比赛：{1}，请到网站操作。': 'You have {0} matches at once ({1}). Please use the site.',
+  '你同时有 {0} 场比赛：{1}。请在指令后面写上是哪一场：天梯比赛写「天梯」，锦标赛写赛事名，例如「报分 3:1 天梯」「确认 天梯」；在 Discord 上也可以直接在那场比赛的子区里发。': 'You have {0} matches at once ({1}). Say which one after the command: `ranked` for the ladder match, or the event\'s name, e.g. `/report 3:1 ranked` or `/confirm ranked`. Or send the command in that match\'s thread.',
+  '你现在没有进行中的天梯比赛。': 'You have no ranked ladder match in progress.',
+  '你现在没有进行中的锦标赛比赛。': 'You have no tournament match in progress.',
 };
 
 const translator = createTranslator({ ...EN, ...BOT_EN });
@@ -254,7 +256,7 @@ export function helpEmbed(site = DEFAULT_SITE) {
   const lines = [
     ['Account', '`/bind 123456` link your player (code from the bell on the site) · `/unbind`'],
     ['Events', '`/register` open events · `/register 1` sign up · `/withdraw 1` · `/checkin`'],
-    ['Matches', '`/schedule` your events and what to do now · `/banpick` your Ban / Pick · `/report 2:1` (your score first) · `/confirm` · `/dispute`'],
+    ['Matches', '`/schedule` your events and what to do now · `/banpick` your Ban / Pick · `/report 2:1` (your score first) · `/confirm` · `/dispute` · with a ranked and a tournament match at once add `ranked` or the event (`/report 3:1 ranked`), or use the match\'s thread'],
     ['Ranked ladder', '`/queue` post a ranked challenge (BO5, vehicle of the day): the first to press Accept plays you · `/practice` an unrated practice lobby · `/ranked` this period and its vehicles · `/invite` the lobby invite again · `/cancelmatch` call off your match before any battle'],
     ['Stats', '`/stats [player]` · `/vs player` or `/vs A B` · `/ladder` · `/points` · `/top20` · `/badges [player]` · `/recap [player]`'],
     ['Other', '`/status` is the bot online · `/help`'],

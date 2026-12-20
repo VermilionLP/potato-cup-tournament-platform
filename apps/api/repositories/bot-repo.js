@@ -105,7 +105,7 @@ export function BotRepo(db) {
     /** Open matches (both players known, in running events) with the event name. */
     async openMatches(playerId) {
       return (await db.query(`
-        SELECT m.*, t.name AS tournament_name
+        SELECT m.*, t.name AS tournament_name, t.event_kind
         FROM axsuck.matches m
         JOIN axsuck.tournaments t ON t.id = m.tournament_id
         WHERE t.status = 'in_progress' AND m.status = 'pending'

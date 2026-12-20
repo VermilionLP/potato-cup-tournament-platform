@@ -13,6 +13,7 @@ import { pingSite } from '../site.js';
 import { inputOf, parseButton } from './banpick.js';
 import { pictured } from './cards.js';
 import { boardPicture } from './bpcard.js';
+import { matchOfThreadName } from './threads.js';
 import { commandLine, who } from './log.js';
 import { errorText, followUp, interactionOf, reply, usePictures, useRestLog } from './rest.js';
 import { PING_BUTTON, acceptedPing, challengeCard, expireCardLater, parseLadderButton, seasonPayload, togglePingRole, withRolePing } from './ladder.js';
@@ -153,18 +154,37 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
 
   // ---- Results (lib/player-reports.js) ----
 
-  dc.command('report <score:text>', 'Report your match score, yours first (e.g. 2:1)').action(run('report', async (session, arg) => {
+  // Sent in a match's thread ("#123 · A vs B"): that match. Thread names don't change, so they are kept.
+  const threadMatches = new Map();
+  async function threadMatch(session) {
+    const id = session?.channelId;
+    if (!id || !session.guildId) return null;
+    if (threadMatches.has(id)) return threadMatches.get(id);
+    let match = null;
+    try {
+      const ch = await session.bot.http.get(`/channels/${id}`);
+      if ([10, 11, 12].includes(ch?.type)) match = matchOfThreadName(ch.name);
+    } catch (err) {
+      logger.warn?.(`[discord] reading channel ${id}: ${errorText(err)}`);
+      return null;
+    }
+    if (threadMatches.size > 500) threadMatches.clear();
+    threadMatches.set(id, match);
+    return match;
+  }
+
+  dc.command('report <score:text>', 'Report your match score, yours first (e.g. 2:1, or 3:1 ranked)').action(run('report', async (session, arg) => {
     const score = parseScore(arg);
-    if (!score) return oops('Send `/report 2:1` with your score first (2:1 = you won 2 games, your opponent 1).');
-    return note(reportedText(await site.report(discordKey(session), score.mine, score.theirs, score.event || undefined)));
+    if (!score) return oops('Send `/report 2:1` with your score first (2:1 = you won 2 games, your opponent 1). With a ranked and a tournament match at once: `/report 3:1 ranked`, or send it in the match\'s thread.');
+    return note(reportedText(await site.report(discordKey(session), score.mine, score.theirs, score.event || undefined, await threadMatch(session))));
   }));
 
-  dc.command('confirm', 'Confirm the score your opponent reported').action(run('confirm', async (session) => (
-    note(answeredText(await site.confirm(discordKey(session))), COLORS.win)
+  dc.command('confirm [which:text]', 'Confirm the score your opponent reported (which: "ranked" or the event, with two matches)').action(run('confirm', async (session, which) => (
+    note(answeredText(await site.confirm(discordKey(session), which?.trim() || undefined, await threadMatch(session))), COLORS.win)
   )));
 
-  dc.command('dispute', 'Dispute the score your opponent reported').action(run('dispute', async (session) => (
-    note(answeredText(await site.dispute(discordKey(session))))
+  dc.command('dispute [which:text]', 'Dispute the score your opponent reported (which: "ranked" or the event, with two matches)').action(run('dispute', async (session, which) => (
+    note(answeredText(await site.dispute(discordKey(session), which?.trim() || undefined, await threadMatch(session))))
   )));
 
   // ---- Ban / Pick ----

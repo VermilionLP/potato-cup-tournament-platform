@@ -36,6 +36,7 @@ export function createSite({ siteUrl, botToken, timeoutMs = 8000, fetchImpl = fe
     return json.data ?? json;
   }
   const enc = encodeURIComponent;
+  const pick = (which, matchId) => ({ ...(which ? { tournament_id: String(which) } : {}), ...(matchId ? { match_id: matchId } : {}) });
   return {
     /** `platform`: qq (the community bot) or discord: each bot marks what it posted. */
     notices: (platform = 'qq') => call('GET', `/bot/notices${platform === 'qq' ? '' : `?platform=${enc(platform)}`}`),
@@ -71,12 +72,13 @@ export function createSite({ siteUrl, botToken, timeoutMs = 8000, fetchImpl = fe
     /** Without a tournament: every event of theirs whose check-in is open. */
     checkin: (openid, tournamentId) => call('POST', '/bot/checkin', { openid, ...(tournamentId ? { tournament_id: tournamentId } : {}) }),
     // Results: the bound player's score (theirs first), the opponent's answer.
-    report: (openid, mine, theirs, tournamentId) => call('POST', '/bot/report', { openid, mine, theirs, ...(tournamentId ? { tournament_id: tournamentId } : {}) }),
-    confirm: (openid) => call('POST', '/bot/confirm', { openid }),
+    // `which`: what was typed after the command (天梯 / ranked / an event's name), `matchId`: the match of the Discord thread it was sent in.
+    report: (openid, mine, theirs, which, matchId) => call('POST', '/bot/report', { openid, mine, theirs, ...pick(which, matchId) }),
+    confirm: (openid, which, matchId) => call('POST', '/bot/confirm', { openid, ...pick(which, matchId) }),
     // Ban / Pick for the bound player (the Discord buttons).
     banpick: (openid, matchId) => call('GET', `/bot/banpick?openid=${enc(openid)}${matchId ? `&match_id=${enc(matchId)}` : ''}`),
     banpickAct: (openid, matchId, input) => call('POST', '/bot/banpick', { openid, match_id: matchId, ...input }),
-    dispute: (openid) => call('POST', '/bot/dispute', { openid }),
+    dispute: (openid, which, matchId) => call('POST', '/bot/dispute', { openid, ...pick(which, matchId) }),
     // A finished match for the Discord result card (players, MMR change, vehicle, bound Discord ids).
     /** An open match (names, Ban / Pick on, players' Discord ids) and its board as anyone sees it: for match threads. */
     openMatch: (matchId) => call('GET', `/bot/match?match_id=${enc(matchId)}`),

@@ -17,6 +17,11 @@ export const threadPrefix = (matchId) => `#${matchId} ·`;
 export const threadName = (m) => `${threadPrefix(m.match_id)} ${m.a} vs ${m.b}`.slice(0, 100);
 
 /** The match a notice is about, or null. */
+/** The match id of a thread called "#123 · Alice vs Bob", or null. */
+export function matchOfThreadName(name) {
+  const m = String(name || '').match(/^#(\d{1,9}) ·/);
+  return m ? Number(m[1]) : null;
+}
 export const matchOf = (notice) => notice?.match_id ?? notice?.items?.find((x) => x?.match_id)?.match_id ?? null;
 
 /** The thread of match `matchId` in a list of channels from Discord, or null. */
