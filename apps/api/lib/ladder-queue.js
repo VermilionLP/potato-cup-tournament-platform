@@ -147,12 +147,35 @@ export async function cancelChallenge(fastify, { playerId, challengeId = null },
 }
 
 /**
+ * Both players must be in the game to start a match (`online(uids)`: WTApi's
+ * { uid: true | false | null }): a player who isn't never joins the lobby,
+ * and the match sticks. Only a clear "offline" refuses: an unknown status, or
+ * WTApi failing to answer, lets the match go ahead.
+ */
+async function requireOnline(online, { challenger, opponent }, lang, log) {
+  if (!online || !challenger || !opponent) return;
+  let status;
+  try {
+    status = (await online([challenger, opponent])) || {};
+  } catch (err) {
+    log?.warn?.({ err }, 'checking ladder players online failed: not checked');
+    return;
+  }
+  if (status[opponent] === false) {
+    throw fail(409, say(lang, 'You are not in War Thunder right now: start the game first, then accept (the lobby invite goes to the game).', '你现在不在游戏里：先上线再接受（房间邀请是发到游戏里的）。'), 'OFFLINE');
+  }
+  if (status[challenger] === false) {
+    throw fail(409, say(lang, 'The challenger is not in War Thunder right now, so the lobby could not start. Try again when they are online.', '发起人现在不在游戏里，开了房间也进不来。等对方上线再接受。'), 'OFFLINE');
+  }
+}
+
+/**
  * The first player to accept takes the challenge. Ranked: a match in the
  * period's event plus its lobby. Practice: a lobby only. A lobby that fails
  * (WTApi off or refusing) leaves the match standing: the players open a room
  * by hand; the card says why.
  */
-export async function acceptChallenge(fastify, { playerId, challengeId }, { repo = LadderSeasonRepo(fastify.db), wt = WtApiRepo(fastify.db), bot = fastify.lobbyBot, now = new Date(), lang = 'en' } = {}) {
+export async function acceptChallenge(fastify, { playerId, challengeId }, { repo = LadderSeasonRepo(fastify.db), wt = WtApiRepo(fastify.db), bot = fastify.lobbyBot, online = null, now = new Date(), lang = 'en' } = {}) {
   const c = await repo.challenge(challengeId);
   if (!c) throw fail(404, say(lang, 'This challenge no longer exists.', `挑战 #${challengeId} 不存在。`));
   if (c.challenger_id === playerId) throw fail(409, say(lang, 'This is your own challenge: wait for someone to accept it.', '这是你自己发起的挑战，请等别人应战。'), 'OWN');
@@ -166,6 +189,7 @@ export async function acceptChallenge(fastify, { playerId, challengeId }, { repo
   const opponentAccount = await requireUid(wt, playerId, lang);
   const challengerAccount = await requireUid(wt, c.challenger_id, lang, false);
   if (uidOf(opponentAccount) === uidOf(challengerAccount)) throw fail(409, say(lang, 'You both have the same game account.', '你们绑定的是同一个游戏账号。'));
+  await requireOnline(online, { challenger: uidOf(challengerAccount), opponent: uidOf(opponentAccount) }, lang, fastify.log);
   const period = await repo.period(c.period_id);
   if (!period) throw fail(409, say(lang, NO_PERIOD, '现在没有进行中的天梯赛期。'), 'NO_PERIOD');
   if (c.kind === 'ranked') {
@@ -333,4 +357,80 @@ export async function cancelLadderMatch(fastify, matchId, { repo = LadderSeasonR
   if (!gone) throw fail(409, '这场比赛已经出结果了，不能取消');
   fastify.tournamentEvents?.emit?.(`update:${match.tournament_id}`, { type: 'matches_cleared' });
   return { id: match.id, player1_id: match.player1_id, player2_id: match.player2_id, lobby_closed: lobbyClosed };
+}
+
+/** A battle was played, or a score reported, in the match: the players can't call it off themselves any more. */
+export function battlesPlayed(match, lobby) {
+  return Boolean(match?.pending_report)
+    || Number(match?.score1) > 0 || Number(match?.score2) > 0
+    || (Array.isArray(lobby?.results) && lobby.results.length > 0);
+}
+
+const NO_MATCH = (lang) => say(lang, 'You have no ladder match in progress.', '你现在没有进行中的天梯比赛。');
+
+/**
+ * A player's own match: invites both players to its lobby again (someone
+ * missed the invite, or left the room).
+ */
+export async function reinviteMine(fastify, { playerId }, { repo = LadderSeasonRepo(fastify.db), wt = WtApiRepo(fastify.db), bot = fastify.lobbyBot, lang = 'en' } = {}) {
+  const match = await repo.openLadderMatch(playerId);
+  if (!match) throw fail(404, NO_MATCH(lang), 'NO_MATCH');
+  const lobby = await wt.lobbyOfMatch(match.id);
+  if (!lobby || !isOpen(lobby)) {
+    throw fail(409, say(lang, `Match #${match.id} has no open lobby. If nobody can play it, cancel it with /cancelmatch.`, `比赛 #${match.id} 没有开着的房间。打不了的话发送「取消比赛」。`), 'NO_LOBBY');
+  }
+  if (!bot?.enabled) throw fail(409, say(lang, 'The lobby bot is off on the site right now.', '网站的开房机器人现在没开。'), 'BOT_OFF');
+  const row = await bot.invite(lobby);
+  const invites = Array.isArray(row?.invites) ? row.invites : [];
+  return { match_id: match.id, lobby_id: lobby.lobby_id, invited: invites.filter((i) => i.ok).length, failed: invites.filter((i) => !i.ok).length };
+}
+
+/**
+ * A player calls off their own match while not a single battle has been
+ * played (the other player never came): as cancelLadderMatch, nothing
+ * scored.
+ */
+export async function cancelMyMatch(fastify, { playerId }, { repo = LadderSeasonRepo(fastify.db), wt = WtApiRepo(fastify.db), bot = fastify.lobbyBot, lang = 'en' } = {}) {
+  const match = await repo.openLadderMatch(playerId);
+  if (!match) throw fail(404, NO_MATCH(lang), 'NO_MATCH');
+  if (battlesPlayed(match, await wt.lobbyOfMatch(match.id))) {
+    throw fail(409, say(lang, `A battle of match #${match.id} was already played: finish it and report the score with ${reportHint(lang)}, or ask an admin.`, `比赛 #${match.id} 已经打过至少一局，不能自己取消：请打完并发送${reportHint(lang)}，或联系管理员。`), 'PLAYED');
+  }
+  const done = await cancelLadderMatch(fastify, match.id, { repo, wt, bot });
+  await queueCancelNotice(fastify, match, 'player', playerId);
+  return done;
+}
+
+/**
+ * The game closed the lobby of a ladder match (someone never joined or got
+ * ready in time) before any battle: the match is called off, unscored, and
+ * the channel told why. Called by the lobby bot (app.js onAbandoned).
+ */
+export async function cancelAbandoned(fastify, lobby, { repo = LadderSeasonRepo(fastify.db), wt = WtApiRepo(fastify.db) } = {}) {
+  if (!lobby?.match_id) return null;
+  const match = await repo.ladderMatch(lobby.match_id);
+  if (!match || match.status !== 'pending' || battlesPlayed(match, lobby)) return null;
+  // A newer lobby for the match (reopened from the console) keeps it.
+  const latest = await wt.lobbyOfMatch(match.id);
+  if (latest && latest.id !== lobby.id && isOpen(latest)) return null;
+  const gone = await repo.deletePendingMatch(match.id);
+  if (!gone) return null;
+  fastify.tournamentEvents?.emit?.(`update:${match.tournament_id}`, { type: 'matches_cleared' });
+  fastify.log?.info?.({ match: match.id, lobby: lobby.lobby_id }, 'ladder lobby closed before any battle: match called off');
+  await queueCancelNotice(fastify, match, 'abandoned');
+  return { id: match.id, player1_id: match.player1_id, player2_id: match.player2_id };
+}
+
+/** Tells both platforms a ladder match was called off (a `ladder_cancel` notice). */
+async function queueCancelNotice(fastify, match, reason, byId = null) {
+  const [a, b] = await Promise.all([nameOf(fastify.db, match.player1_id), nameOf(fastify.db, match.player2_id)]);
+  const by = byId ? (byId === match.player1_id ? a : b) : null;
+  const data = { match_id: match.id, a, b, reason, by };
+  return queueBotNotice(fastify.db, {
+    kind: 'ladder_cancel',
+    tournamentId: match.tournament_id,
+    text: noticeText.ladderCancel(data),
+    mention: [match.player1_id, match.player2_id],
+    data,
+  }, fastify.log).catch((err) => fastify.log?.warn?.({ err }, 'queueing a ladder cancel notice failed'));
 }

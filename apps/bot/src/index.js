@@ -186,6 +186,11 @@ if (config.botToken) {
         if (threads && notice.kind === 'result' && matchOf(notice)) {
           await threads.close(bot, matchOf(notice), to).catch((err) => discordLog.warn(`[threads] closing match #${matchOf(notice)}: ${err?.message || err}`));
         }
+        // A ladder match called off: its thread closes too.
+        if (threads && notice.kind === 'ladder_cancel' && matchOf(notice)) {
+          await threads.close(bot, matchOf(notice), to, '🚫 Match called off, not scored. This thread is now closed.')
+            .catch((err) => discordLog.warn(`[threads] closing match #${matchOf(notice)}: ${err?.message || err}`));
+        }
         return sent;
       },
     });

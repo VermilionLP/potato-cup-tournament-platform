@@ -237,6 +237,15 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
 
   dc.command('queue', 'Post a ranked ladder challenge (BO5, vehicle of the day): the first to accept plays you').action(challenge('ranked'));
   dc.command('practice', 'Open an unrated practice lobby (unlimited respawns) for anyone to join').action(challenge('practice'));
+  // The player's own ranked match: the lobby invite again, or calling it off before any battle.
+  dc.command('invite', 'Send the in-game lobby invite of your ranked match to both players again').action(run('invite', async (session) => {
+    const r = await site.ladderReinvite(discordKey(session));
+    return `Lobby invite of ranked match #${r.match_id} sent again${r.failed ? ` (${r.failed} could not be sent: is the player in game?)` : ''}. Accept it in War Thunder.`;
+  }));
+  dc.command('cancelmatch', 'Call off your ranked match while no battle has been played (not scored)').action(run('cancelmatch', async (session) => {
+    const r = await site.ladderCancelMatch(discordKey(session));
+    return `Ranked match #${r.id} called off, not scored. You can \`/queue\` again.`;
+  }));
   dc.command('ranked', 'The ranked ladder period: today\'s vehicle, the next days, rewards').action(run('ranked', async () => (
     seasonPayload(await site.ladderSeason(), publicUrl, ladderRole)
   )));

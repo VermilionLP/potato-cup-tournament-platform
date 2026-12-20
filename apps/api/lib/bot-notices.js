@@ -94,6 +94,10 @@ export const noticeText = {
   },
   ladderReady: (event, a, b) => `${tag(event)}天梯比赛就绪：${a} vs ${b}（BO5）\n房间没能自动开好，请双方自己开自定义房间。打完后 @土豆杯机器人 发送「报分 3:1」（自己的比分在前）。`,
   ladderDay: (d) => `【天梯赛】${d.first ? `${d.period} 开始了！` : ''}今日排位载具：${d.vehicle?.name || '未设置'}${d.tomorrow?.name ? `\n明天：${d.tomorrow.name}` : ''}\n@土豆杯机器人 发送「排位」发起挑战，「天梯赛」查看本期安排。`,
+  // A ladder match called off before any battle: a player cancelled it, or the game closed its lobby (someone never came).
+  ladderCancel: (d) => `【天梯赛】比赛 #${d.match_id} ${d.a} vs ${d.b} 已取消，不计分：${d.reason === 'player'
+    ? `${d.by || '一位选手'}在一局都没打的时候取消了比赛。`
+    : '游戏里的房间因为有人没进房或没准备而超时关闭，一局都没打。'}\n双方可以重新发「排位」或接受新的挑战。`,
   soon: (event, time, checkin) => `${tag(event)}将在 ${time} 开始${checkin ? '，开赛前 30 分钟开放签到，请记得到网站签到' : ''}。`,
 };
 

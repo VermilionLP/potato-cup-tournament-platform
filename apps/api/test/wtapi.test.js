@@ -297,6 +297,29 @@ test('lobby bot: auto start uses the game timer, set again after each battle; th
   assert.equal(socket2.sent.filter((s) => s.action === 'start').length, 0);
 });
 
+test('lobby bot: the game closing a match lobby before any battle calls the hook; our own close and played lobbies do not', async () => {
+  const repo = memoryRepo();
+  const abandoned = [];
+  const bot = createLobbyBot({ repo, socket: fakeSocket({ create: { lobby_id: '870', invites: [] } }), log: {}, onAbandoned: async (row) => abandoned.push(row.lobby_id) });
+  await bot.create({ tournamentId: 't1', matchId: 3, request: {}, roster: {} });
+  await bot.onEvent({ event: 'lobby_destroyed', lobby_id: '870' });
+  assert.deepEqual(abandoned, ['870']);
+  await bot.onEvent({ event: 'lobby_status', lobby_id: '870', data: { status: 'closed' } }); // already closed
+  assert.equal(abandoned.length, 1);
+
+  const bot2 = createLobbyBot({ repo, socket: fakeSocket({ create: { lobby_id: '871', invites: [] } }), log: {}, onAbandoned: async (row) => abandoned.push(row.lobby_id) });
+  const row = await bot2.create({ tournamentId: 't1', matchId: 4, request: {}, roster: {} });
+  await bot2.close(row);
+  await bot2.onEvent({ event: 'lobby_destroyed', lobby_id: '871' });
+  assert.equal(abandoned.length, 1);
+
+  const bot3 = createLobbyBot({ repo, socket: fakeSocket({ create: { lobby_id: '872', invites: [] } }), log: {}, onAbandoned: async (row) => abandoned.push(row.lobby_id) });
+  await bot3.create({ tournamentId: 't1', matchId: 5, request: {}, roster: {} });
+  await bot3.onEvent({ event: 'session_started', lobby_id: '872', data: { session_id: '9' } });
+  await bot3.onEvent({ event: 'lobby_destroyed', lobby_id: '872' });
+  assert.equal(abandoned.length, 1);
+});
+
 test('routes: binding by code and opening a lobby', async () => {
   const repo = memoryRepo();
   const sentCodes = [];

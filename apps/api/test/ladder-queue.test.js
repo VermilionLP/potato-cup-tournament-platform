@@ -260,3 +260,87 @@ test('admins call off a stuck ladder match: its open lobby closes, the match goe
   assert.equal((await cancelLadderMatch(fastify, 9, { repo, wt: wt9, bot: stuck })).lobby_closed, false);
   assert.equal(matches[9], undefined);
 });
+
+test('accepting needs both players in the game; an unknown status or a WTApi error lets it through', async () => {
+  const offline = (who) => async (uids) => Object.fromEntries(uids.map((u) => [u, u !== who]));
+  const h = harness();
+  const c = await postChallenge(h.fastify, { playerId: 'alice', kind: 'ranked' }, h.opts);
+  await assert.rejects(acceptChallenge(h.fastify, { playerId: 'bob', challengeId: c.id }, { ...h.opts, online: offline('222') }), (e) => e.code === 'OFFLINE' && /not in War Thunder/.test(e.message));
+  await assert.rejects(acceptChallenge(h.fastify, { playerId: 'bob', challengeId: c.id }, { ...h.opts, online: offline('111'), lang: 'zh' }), (e) => e.code === 'OFFLINE' && /发起人现在不在游戏里/.test(e.message));
+  // Still open after a refusal.
+  assert.equal(h.challenges[0].status, 'open');
+  const broken = async () => { throw new Error('403'); };
+  const done = await acceptChallenge(h.fastify, { playerId: 'bob', challengeId: c.id }, { ...h.opts, online: broken });
+  assert.equal(done.status, 'accepted');
+  const g = harness();
+  const d = await postChallenge(g.fastify, { playerId: 'alice', kind: 'ranked' }, g.opts);
+  const unknown = async (uids) => Object.fromEntries(uids.map((u) => [u, null]));
+  assert.equal((await acceptChallenge(g.fastify, { playerId: 'bob', challengeId: d.id }, { ...g.opts, online: unknown })).status, 'accepted');
+});
+
+function matchHarness({ lobby = { id: 5, lobby_id: '858', status: 'waiting', results: [], match_id: 7 }, match = {} } = {}) {
+  const matches = { 7: { id: 7, tournament_id: 'ladder-1', status: 'pending', player1_id: 'A', player2_id: 'B', score1: 0, score2: 0, pending_report: null, ...match } };
+  const repo = {
+    async openLadderMatch(id) { return Object.values(matches).find((m) => m.status === 'pending' && (m.player1_id === id || m.player2_id === id)) || null; },
+    async ladderMatch(id) { return matches[Number(id)] || null; },
+    async deletePendingMatch(id) { const m = matches[id]; if (!m || m.status !== 'pending') return null; delete matches[id]; return { id }; },
+  };
+  const wt = { async lobbyOfMatch(id) { return matches[id] || id === 7 ? lobby : null; } };
+  const calls = [];
+  const bot = {
+    enabled: true,
+    async invite(row) { calls.push(['invite', row.lobby_id]); return { ...row, invites: [{ uid: '1', ok: true }, { uid: '2', ok: false }] }; },
+    async close(row) { calls.push(['close', row.lobby_id]); return row; },
+  };
+  const notices = [];
+  const db = {
+    async query(sql, params = []) {
+      if (/INSERT INTO axsuck.bot_notices/.test(sql)) { notices.push({ kind: params[0], match: params[4], data: JSON.parse(params[5] || 'null') }); return { rows: [{ id: notices.length }] }; }
+      if (/FROM axsuck.players WHERE id = \$1/.test(sql)) return { rows: [{ id: params[0] }] };
+      return { rows: [] };
+    },
+  };
+  const fastify = { db, lobbyBot: bot, tournamentEvents: { emit() {} }, log: { warn() {}, error() {}, info() {} } };
+  return { fastify, opts: { repo, wt, bot }, matches, calls, notices };
+}
+
+test('a player re-sends the lobby invite of their own ladder match', async () => {
+  const { reinviteMine } = await import('../lib/ladder-queue.js');
+  const h = matchHarness();
+  assert.deepEqual(await reinviteMine(h.fastify, { playerId: 'B' }, h.opts), { match_id: 7, lobby_id: '858', invited: 1, failed: 1 });
+  assert.deepEqual(h.calls, [['invite', '858']]);
+  await assert.rejects(reinviteMine(h.fastify, { playerId: 'Z' }, h.opts), { code: 'NO_MATCH', statusCode: 404 });
+  const closed = matchHarness({ lobby: { id: 5, lobby_id: '858', status: 'closed' } });
+  await assert.rejects(reinviteMine(closed.fastify, { playerId: 'A' }, closed.opts), { code: 'NO_LOBBY' });
+});
+
+test('a player calls off their match only before any battle; both platforms are told', async () => {
+  const { cancelMyMatch } = await import('../lib/ladder-queue.js');
+  const h = matchHarness();
+  const res = await cancelMyMatch(h.fastify, { playerId: 'A' }, h.opts);
+  assert.equal(res.id, 7);
+  assert.equal(h.matches[7], undefined);
+  assert.deepEqual(h.calls, [['close', '858']]);
+  assert.deepEqual(h.notices.map((n) => [n.kind, n.match, n.data.reason, n.data.by]), [['ladder_cancel', null, 'player', 'A']]);
+  const played = matchHarness({ lobby: { id: 5, lobby_id: '858', status: 'waiting', results: [{ session_id: '1' }] } });
+  await assert.rejects(cancelMyMatch(played.fastify, { playerId: 'A' }, played.opts), { code: 'PLAYED' });
+  const reported = matchHarness({ match: { pending_report: { by: 'A' } } });
+  await assert.rejects(cancelMyMatch(reported.fastify, { playerId: 'B', }, { ...reported.opts, lang: 'zh' }), (e) => e.code === 'PLAYED' && /不能自己取消/.test(e.message));
+});
+
+test('the game closing a ladder lobby before any battle calls the match off', async () => {
+  const { cancelAbandoned } = await import('../lib/ladder-queue.js');
+  const lobby = { id: 5, lobby_id: '858', status: 'closed', results: [], match_id: 7 };
+  const h = matchHarness({ lobby });
+  assert.equal((await cancelAbandoned(h.fastify, lobby, h.opts)).id, 7);
+  assert.equal(h.matches[7], undefined);
+  assert.equal(h.notices[0].data.reason, 'abandoned');
+  // Already gone, a tournament lobby, a battle played, or a newer open lobby: nothing.
+  assert.equal(await cancelAbandoned(h.fastify, lobby, h.opts), null);
+  assert.equal(await cancelAbandoned(h.fastify, { ...lobby, match_id: null }, h.opts), null);
+  const played = matchHarness({ lobby });
+  assert.equal(await cancelAbandoned(played.fastify, { ...lobby, results: [{ session_id: '1' }] }, played.opts), null);
+  const reopened = matchHarness({ lobby: { id: 6, lobby_id: '900', status: 'waiting', match_id: 7 } });
+  assert.equal(await cancelAbandoned(reopened.fastify, lobby, reopened.opts), null);
+  assert.ok(reopened.matches[7]);
+});

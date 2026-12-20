@@ -192,6 +192,9 @@
               </div>
             </li>
           </ol>
+          <div class="text-xs text-muted-foreground">
+            没收到房间邀请：<code class="rounded bg-muted px-1">/invite</code> 或「重新邀请」；对手没来、一局没打：<code class="rounded bg-muted px-1">/cancelmatch</code> 或「取消比赛」，不计分。房间超时关闭且一局没打会自动取消。
+          </div>
           <div class="flex items-start gap-2 border-t border-border/60 pt-2 text-muted-foreground">
             <DumbbellIcon class="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>想先练练：<code class="rounded bg-muted px-1">/practice</code> 或「练习」开练习房，不计分、无限重生。Discord 和 QQ 是同一个挑战池。</span>

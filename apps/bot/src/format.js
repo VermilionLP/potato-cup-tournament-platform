@@ -15,7 +15,7 @@ export const HELP = [
   '交手 选手名 — 我和他的交手记录；交手 A B — 两位选手',
   '天梯 — 天梯排行和我的名次',
   '天梯赛 — 本期排位：今日载具、等待应战的挑战',
-  '排位 — 发起排位挑战（BO5）；接受 12 — 应战 #12；练习 — 开练习房；取消排位 — 撤回',
+  '排位 — 发起排位挑战（BO5）；接受 12 — 应战 #12；练习 — 开练习房；取消排位 — 撤回；重新邀请 — 再发房间邀请；取消比赛 — 一局没打时取消比赛',
   '积分 — 本赛季积分榜和我的名次',
   'Top20 — 年度 Top20 已揭晓的名单',
   '成就 — 我的成就徽章；回顾 — 我的赛季回顾图',
@@ -256,8 +256,8 @@ export function resolveLookup(name, res) {
 // Commands the bot knows, for "did you mean" (Chinese and English names).
 export const COMMAND_NAMES = [
   '帮助', '绑定', '解绑', '报名', '取消报名', '签到', '赛程', '报分', '确认', '有异议', '战绩', '交手', '天梯', '积分', 'Top20', '成就', '回顾', '状态',
-  '天梯赛', '排位', '接受', '练习', '取消排位',
-  'help', 'bind', 'unbind', 'register', 'withdraw', 'checkin', 'schedule', 'report', 'confirm', 'dispute', 'stats', 'vs', 'ladder', 'points', 'top', 'badges', 'recap', 'status',
+  '天梯赛', '排位', '接受', '练习', '取消排位', '重新邀请', '取消比赛',
+  'help', 'bind', 'unbind', 'register', 'withdraw', 'checkin', 'schedule', 'report', 'confirm', 'dispute', 'stats', 'vs', 'ladder', 'points', 'top', 'badges', 'recap', 'status', 'invite', 'cancelmatch',
 ];
 
 function distance(a, b) {

@@ -39,7 +39,7 @@ export function lobbyBotConfig(env = process.env) {
  * @param {{ db: any, repo?: any, log?: any, emit?: (tournamentId: string, matchId: number) => void, socket?: any, config?: any }} opts
  */
 export function createLobbyBot({
-  db, repo = WtApiRepo(db), log = console, emit = () => {}, onBattle = null, socket = null, config = lobbyBotConfig(), decode = decodeReplayFrame,
+  db, repo = WtApiRepo(db), log = console, emit = () => {}, onBattle = null, onAbandoned = null, socket = null, config = lobbyBotConfig(), decode = decodeReplayFrame,
   startFallbackMs = 15_000, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref?.()),
 }) {
   const ws = socket || (config.enabled ? new LobbySocket({ url: config.url, key: config.key, log }) : null);
@@ -55,13 +55,30 @@ export function createLobbyBot({
     if (!msg?.lobby_id) return;
     const row = await repo.lobbyByLobbyId(msg.lobby_id);
     if (!row) return;
+    const wasOpen = isOpen(row);
     const next = await write(row, applyLobbyEvent(row, msg));
+    await closedByGame(wasOpen, next);
     if (msg.event === 'session_finished') await rearmTimer(next);
     else if (readyToStart(next) && !watching.has(next.lobby_id)) {
       watching.add(next.lobby_id);
       fallbackStart(next.lobby_id)
         .catch((err) => log.error?.({ err, lobby: next.lobby_id }, 'auto start check failed'))
         .finally(() => watching.delete(next.lobby_id));
+    }
+  }
+
+  /**
+   * The game closed a match's lobby (it was open before this event: our own
+   * close() marks the row first). With no battle played the hook calls the
+   * match off (app.js: ladder matches).
+   */
+  async function closedByGame(wasOpen, after) {
+    if (!onAbandoned || !wasOpen || !after?.match_id || isOpen(after)) return;
+    if (Array.isArray(after.results) && after.results.length) return;
+    try {
+      await onAbandoned(after);
+    } catch (err) {
+      log.error?.({ err, lobby: after.lobby_id }, 'handling a lobby closed before any battle failed');
     }
   }
 
@@ -136,9 +153,9 @@ export function createLobbyBot({
   async function resync() {
     for (const row of await repo.openLobbies()) {
       try {
-        await write(row, fromState(await ws.send('state', { lobbyId: row.lobby_id })));
+        await closedByGame(isOpen(row), await write(row, fromState(await ws.send('state', { lobbyId: row.lobby_id }))));
       } catch (err) {
-        if (err.remote) await write(row, { status: 'closed', closed: true, error: String(err.message).slice(0, 300) });
+        if (err.remote) await closedByGame(isOpen(row), await write(row, { status: 'closed', closed: true, error: String(err.message).slice(0, 300) }));
         else log.warn?.({ err, lobby: row.lobby_id }, 'reading a lobby failed');
       }
     }
