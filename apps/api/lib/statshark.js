@@ -248,9 +248,11 @@ export async function eventSpaded(db, tournamentId, vehicles = [], playerIds = n
   return out;
 }
 
-/** Names of the pool vehicles to leave out of a match (shared spadedExcluded). */
+/** Names of the pool vehicles to leave out of a match (shared spadedExcluded, with the event's spaded_filter). */
 export async function matchExcluded(db, tournamentId, vehicles, player1, player2) {
   if (!player1 || !player2) return [];
+  const filter = (await db.query('SELECT spaded_filter FROM axsuck.tournaments WHERE id = $1', [tournamentId])).rows[0]?.spaded_filter;
+  if (filter === 'off') return [];
   const data = await eventSpaded(db, tournamentId, vehicles, [player1, player2]);
-  return spadedExcluded(vehicles, data[player1]?.has ?? null, data[player2]?.has ?? null);
+  return spadedExcluded(vehicles, data[player1]?.has ?? null, data[player2]?.has ?? null, filter);
 }

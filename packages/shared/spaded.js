@@ -1,8 +1,10 @@
-// Spaded vehicles (Statshark) and Ban / Pick: a match leaves out the premium
-// pool vehicles (`premium: true`, filled in on the server from the game's
-// data, apps/api/lib/wt-unit-index.js) that not both players have spaded.
-// Researchable vehicles always stay: the in-game lobby bot gives them to
-// both players, owned or not. A vehicle counts as spaded when
+// Spaded vehicles (Statshark) and Ban / Pick: a match leaves out the pool
+// vehicles that not both players have spaded. Which ones the event's
+// `spaded_filter` says (migration 073): 'premium' (default) only the premium
+// ones (`premium: true`, filled in on the server from the game's data,
+// apps/api/lib/wt-unit-index.js), as the in-game lobby bot gives the
+// researchable ones to both players; 'all' every vehicle (when the bot can't
+// hand them out); 'off' none. A vehicle counts as spaded when
 // the player spaded it or one of its copies (the pool's copy_of: the same
 // vehicle in another nation, a premium copy...). Used by the server (the
 // draw) and the page (what it shows), so both keep the same ones.
@@ -63,19 +65,24 @@ export function spadedNames(vehicles = [], spaded = new Set()) {
   return out;
 }
 
+/** The event's spaded filter settings: what tournaments.spaded_filter may be. */
+export const SPADED_FILTERS = ['premium', 'all', 'off'];
+export const spadedFilterOf = (value) => (SPADED_FILTERS.includes(value) ? value : 'premium');
+
 /**
- * Names of the pool vehicles to leave out of a match: the premium ones not
- * both players have spaded. `a` / `b`: each player's spaded vehicle names in
+ * Names of the pool vehicles to leave out of a match: the ones (premium
+ * only, all, or none: `filter`, SPADED_FILTERS) not both players have spaded. `a` / `b`: each player's spaded vehicle names in
  * this pool (spadedNames), or null when there is no data for them; then
  * nothing is left out. Nothing is left out either when that would leave no
  * vehicle.
  */
-export function spadedExcluded(vehicles = [], a = null, b = null) {
-  if (!Array.isArray(a) || !Array.isArray(b)) return [];
+export function spadedExcluded(vehicles = [], a = null, b = null, filter = 'premium') {
+  const mode = spadedFilterOf(filter);
+  if (mode === 'off' || !Array.isArray(a) || !Array.isArray(b)) return [];
   const inB = new Set(b);
   const both = new Set(a.filter((name) => inB.has(name)));
   const names = [...new Set(vehicles.map((v) => v.name))];
-  const premium = new Set(vehicles.filter((v) => v.premium).map((v) => v.name));
+  const premium = new Set(vehicles.filter((v) => mode === 'all' || v.premium).map((v) => v.name));
   const out = names.filter((name) => premium.has(name) && !both.has(name));
   return out.length === names.length ? [] : out;
 }

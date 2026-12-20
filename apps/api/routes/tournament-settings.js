@@ -20,6 +20,7 @@ import { groupStageOf } from '../lib/group-stage-view.js';
 import { GAME_MODES, startBlockedReason, VEHICLE_POOLS } from '../lib/tournament-config.js';
 import { EVENT_KINDS, EVENT_TIERS, normalizeKind, normalizeTier } from '../lib/event-tier.js';
 import { BRACKET_FIELDS, bracketSettingsProblem, normalizeBracketSettings } from '../lib/bracket-settings.js';
+import { SPADED_FILTERS } from '@potato-cup/shared/spaded.js';
 import { isRoundKey, MAX_BEST_OF, normalizeBestOf } from '@potato-cup/shared/round-format.js';
 import {
   currentSwissRound,
@@ -53,13 +54,15 @@ export default async function tournamentSettingsRoutes(fastify) {
     const hasTier = body.tier !== undefined || body.event_kind !== undefined;
     const hasMode = body.game_mode !== undefined;
     const hasCheckin = body.checkin_enabled !== undefined;
+    // Which vehicles Ban / Pick's spaded filter leaves out (SPADED_FILTERS).
+    const hasSpaded = body.spaded_filter !== undefined;
     // The organisers' notes on the 说明 tab (plain text).
     const hasDescription = body.description !== undefined;
     const hasLimit = body.ladder_max_mmr !== undefined || body.ladder_max_tier !== undefined;
     // The bracket: all its fields together (a field left out is its default).
     const hasBracket = BRACKET_FIELDS.some((k) => body[k] !== undefined);
-    if (!hasName && !hasTime && !hasPool && !hasTemplate && !hasPoints && !hasInvite && !hasTier && !hasMode && !hasCheckin && !hasLimit && !hasBracket && !hasDescription) {
-      throw fastify.httpErrors.badRequest('name, scheduled_time, game_mode, vehicle_pool, vehicle_template, points_table, points_invite, tier, event_kind, checkin_enabled, ladder_max_mmr / ladder_max_tier, description or the bracket (format, …) is required');
+    if (!hasName && !hasTime && !hasPool && !hasTemplate && !hasPoints && !hasInvite && !hasTier && !hasMode && !hasCheckin && !hasSpaded && !hasLimit && !hasBracket && !hasDescription) {
+      throw fastify.httpErrors.badRequest('name, scheduled_time, game_mode, vehicle_pool, vehicle_template, points_table, points_invite, tier, event_kind, checkin_enabled, spaded_filter, ladder_max_mmr / ladder_max_tier, description or the bracket (format, …) is required');
     }
     if (hasBracket) {
       const problem = bracketSettingsProblem(body);
@@ -67,6 +70,9 @@ export default async function tournamentSettingsRoutes(fastify) {
     }
     if (hasDescription && String(body.description ?? '').length > MAX_DESCRIPTION) {
       throw fastify.httpErrors.badRequest(`补充说明最多 ${MAX_DESCRIPTION} 字`);
+    }
+    if (hasSpaded && !SPADED_FILTERS.includes(String(body.spaded_filter))) {
+      throw fastify.httpErrors.badRequest(`spaded_filter must be one of: ${SPADED_FILTERS.join(', ')}`);
     }
     if (hasMode && !GAME_MODES.includes(String(body.game_mode))) {
       throw fastify.httpErrors.badRequest(`game_mode must be one of: ${GAME_MODES.join(', ')}`);
@@ -180,6 +186,16 @@ export default async function tournamentSettingsRoutes(fastify) {
       );
       updated = res.rows[0];
       fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'checkin_changed', checkin_enabled: updated.checkin_enabled });
+    }
+    // Any time: a match keeps the vehicles left out when its Ban / Pick
+    // started; the next ones (and a reset) use the new setting.
+    if (hasSpaded) {
+      const res = await fastify.db.query(
+        'UPDATE axsuck.tournaments SET spaded_filter = $2 WHERE id = $1 RETURNING *',
+        [req.params.id, String(body.spaded_filter)],
+      );
+      updated = res.rows[0];
+      fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'spaded_filter_changed', spaded_filter: updated.spaded_filter });
     }
     if (hasTime) {
       const time = String(body.scheduled_time || '').trim();

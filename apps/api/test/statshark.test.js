@@ -32,6 +32,7 @@ function fakeDb({ players = [], event = [], usage = 0 } = {}) {
         if (params[1]) rows = rows.filter((p) => params[1].includes(p.id));
         return { rows };
       }
+      if (/SELECT spaded_filter FROM axsuck\.tournaments/.test(sql)) return { rows: [{ spaded_filter: state.filter || 'premium' }] };
       throw new Error(`unexpected query: ${sql}`);
     },
   };
@@ -97,6 +98,10 @@ test('a match leaves out the premium vehicles not both players have spaded; copi
   assert.deepEqual(spadedExcluded(pool, [], []), ['J-10C']);
   // Never every vehicle: then nothing is left out.
   assert.deepEqual(spadedExcluded([pool[2]], [], ['J-10C']), []);
+  // The event's spaded_filter: every vehicle, or none.
+  assert.deepEqual(spadedExcluded(pool, ['F-15E'], ['F-15E', 'J-10C'], 'all'), ['Su-27SM', 'J-10C', 'J-11', 'MiG-15bis (CN)']);
+  assert.deepEqual(spadedExcluded(pool, a, b, 'off'), []);
+  assert.deepEqual(spadedExcluded(pool, a, b, 'nonsense'), spadedExcluded(pool, a, b));
   assert.deepEqual(withoutExcluded(pool, ['J-10C']).map((v) => v.name), ['F-15E', 'Su-27SM', 'J-11', 'MiG-15bis (CN)']);
   assert.equal(unitKey('Su-27SM'), 'su27sm');
   assert.deepEqual(copyList('Bf 109 F-4; bf-109f-4_hungary、A6M2'), ['Bf 109 F-4', 'bf-109f-4_hungary', 'A6M2']);
@@ -132,6 +137,9 @@ test('an event\'s players are matched to the pool by unit id, name or copy', asy
   db.state.players.get('b').spaded_units = ['su27sm', 'f15e'];
   assert.deepEqual(await matchExcluded(db, 't', pool, 'a', 'b'), ['Su-27SM', 'J-10C', 'Gripen', 'J-11'], 'only the F-15E both have');
   assert.deepEqual(await matchExcluded(db, 't', pool, 'a', 'c'), [], 'c has no data');
+  // The event's spaded_filter: off leaves nothing out.
+  db.state.filter = 'off';
+  assert.deepEqual(await matchExcluded(db, 't', pool, 'a', 'b'), []);
 });
 
 test('the start of an event fetches its linked players once, counting requests against the daily limit', async () => {

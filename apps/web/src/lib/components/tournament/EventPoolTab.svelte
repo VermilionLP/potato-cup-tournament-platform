@@ -30,7 +30,7 @@
 {/if}
 <div class="mb-6"><EventMapsCard {tournament} /></div>
 {#if banpickEnabled && template}
-  <SpadedCard {tid} players={tournament?.players || []} {spaded} {statshark} {isAdmin} {onspaded} />
+  <SpadedCard {tid} players={tournament?.players || []} {spaded} {statshark} {isAdmin} {onspaded} bind:filter={() => tournament?.spaded_filter || "premium", (v) => (tournament = { ...tournament, spaded_filter: v })} />
 {/if}
 {#await loadView()}
   <p class="py-12 text-center text-xs text-muted-foreground">正在加载载具池...</p>

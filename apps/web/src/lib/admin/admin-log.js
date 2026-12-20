@@ -19,6 +19,7 @@ const FIELDS = {
   tier: "等级",
   event_kind: "性质",
   checkin_enabled: "签到",
+  spaded_filter: "黑桃过滤",
   ladder_max_mmr: "天梯限制",
   ladder_max_tier: "天梯限制",
   description: "补充说明",
