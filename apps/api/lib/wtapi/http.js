@@ -66,7 +66,10 @@ export function createWtApi({ fetch: fetchImpl = globalThis.fetch, config = wtap
     } catch {
       throw new WtApiError('连不上 WTApi，请稍后再试', 'UNAVAILABLE');
     }
-    if (res.status === 401 || res.status === 403) throw new WtApiError('WTApi 拒绝了服务器的 Key', 'BAD_KEY');
+    // 401: the key itself is wrong; 403: the key is fine but may not use this
+    // endpoint (its permissions) or this server's IP isn't on its whitelist.
+    if (res.status === 401) throw new WtApiError('WTApi 不认服务器的 Key（无效或已过期）', 'BAD_KEY');
+    if (res.status === 403) throw new WtApiError(`服务器的 WTApi Key 没有 ${path} 的权限，或服务器 IP 不在 Key 的白名单里`, 'KEY_FORBIDDEN');
     if (res.status === 429) throw new WtApiError('请求太频繁，请稍后再试', 'RATE_LIMITED');
     if (res.status >= 500) throw new WtApiError('游戏服务器暂时不可用，请稍后再试', 'UNAVAILABLE');
     const data = await res.json().catch(() => null);
