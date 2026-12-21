@@ -94,6 +94,21 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
     return note(`Linked to **${playerId}** ✓\nTry \`/schedule\` or \`/stats\`.`, COLORS.win);
   }));
 
+  // Signing in on the site with Discord (apps/api routes/login.js): the site
+  // shows a code, the player sends /login <code>, the site learns who they are.
+  dc.command('login <code:string>', 'Sign in on the Potato Cup site with Discord (code from Sign in on the site)').action(run('login', async (session, code) => {
+    if (!code) return oops('Send `/login 123456`. Get the code on the site: Sign in (top right) → Discord.');
+    if (!mayBind(discordKey(session))) return oops('Too many tries. Please wait 10 minutes.');
+    const user = interactionOf(session)?.member?.user || interactionOf(session)?.user || {};
+    const { player_id: playerId } = await site.login(String(code).trim(), discordKey(session), {
+      username: user.username || session.username || undefined,
+      name: user.global_name || undefined,
+    });
+    return note(playerId
+      ? `Code confirmed ✓ The site signs you in as **${playerId}**. Go back to the page.`
+      : 'Code confirmed ✓ Go back to the page and type your in-game name to finish your first sign-in. Your Discord is linked from then on.', COLORS.win);
+  }));
+
   dc.command('unbind', 'Unlink your Discord account').action(run('unbind', async (session) => {
     const { removed } = await site.unbind(discordKey(session));
     return note(removed ? 'Unlinked.' : 'Your account is not linked.');

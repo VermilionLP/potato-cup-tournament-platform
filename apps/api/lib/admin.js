@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'crypto';
-import { playerKeyMatches, requestPlayerKey, storedKeyHash } from './player-key.js';
+import { keyAccepted, requestPlayerKey } from './player-key.js';
 import { canSeeContacts } from './player-privacy.js';
 
 export const ADMIN_TOKEN_HEADER = 'x-admin-token';
@@ -80,8 +80,7 @@ export function requireAdmin(fastify, req) {
  * device key and the request does not carry it. IDs not bound yet pass.
  */
 async function requirePlayerKey(fastify, req, playerId) {
-  const hash = await storedKeyHash(fastify.db, playerId);
-  if (!hash || playerKeyMatches(requestPlayerKey(req), hash)) return;
+  if (await keyAccepted(fastify.db, playerId, requestPlayerKey(req))) return;
   audit(fastify, req, 'auth.key_denied', 'warn');
   const err = fastify.httpErrors.forbidden(
     '该选手 ID 已绑定其他设备。请在已绑定的设备上复制「设备密钥」并在这里导入，或联系管理员重置。'
@@ -145,9 +144,6 @@ export async function canSeeContactsRequest(fastify, req) {
   return canSeeContacts(fastify.db, req, {
     isAdmin: isAdminRequest,
     requesterId: getRequesterId,
-    keyOk: async (r, id) => {
-      const hash = await storedKeyHash(fastify.db, id);
-      return !hash || playerKeyMatches(requestPlayerKey(r), hash);
-    },
+    keyOk: (r, id) => keyAccepted(fastify.db, id, requestPlayerKey(r)),
   });
 }

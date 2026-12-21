@@ -6,13 +6,15 @@
 import EN from '../../../web/src/lib/i18n/en.js';
 import { createTranslator } from '../../../web/src/lib/i18n/translate.js';
 
-export const NOT_BOUND = 'You have not linked your player yet. On the site, open the bell (top right) → **QQ / Discord bot** → Get a code, then send `/bind 123456` here.';
+export const NOT_BOUND = 'You have not linked your player yet. On the site, press **Sign in** (top right) → Discord, then send `/login 123456` here.';
 
 // The bot routes' own messages (apps/api routes/bot.js, lib/bot-notices.js,
 // lib/banpick-action.js, packages/shared/banpick.js).
 const BOT_EN = {
-  '你还没有绑定选手。请在网站右上角铃铛的「QQ 群提醒」里获取绑定码，然后 @我 发送「绑定 123456」。': NOT_BOUND,
+  '你还没有绑定选手。在网站右上角点「登录」选 QQ 登录，按提示 @我 发送「登录 123456」就好（已经登录网站的，也可以在铃铛的「QQ 群提醒」里获取绑定码，发送「绑定 123456」）。': NOT_BOUND,
   '绑定码是 6 位数字': 'The binding code is 6 digits.',
+  '登录码是 6 位数字': 'The sign-in code is 6 digits.',
+  '登录码无效或已过期，请在网页上重新获取': 'That sign-in code is wrong or has expired. Get a new one on the site.',
   '绑定码无效或已过期，请在网站上重新获取': 'That code is wrong or has expired. Get a new one on the site.',
   '你现在没有可以报分的比赛。': 'You have no match to report a score for right now.',
   '你现在没有等你确认的比分。': 'No score is waiting for your confirmation.',
@@ -254,7 +256,7 @@ export const row = (components) => ({ type: 1, components });
 
 export function helpEmbed(site = DEFAULT_SITE) {
   const lines = [
-    ['Account', '`/bind 123456` link your player (code from the bell on the site) · `/unbind`'],
+    ['Account', '`/login 123456` sign in on the site with Discord (code from Sign in, top right) · `/bind 123456` link while signed in · `/unbind`'],
     ['Events', '`/register` open events · `/register 1` sign up · `/withdraw 1` · `/checkin`'],
     ['Matches', '`/schedule` your events and what to do now · `/banpick` your Ban / Pick · `/report 2:1` (your score first) · `/confirm` · `/dispute` · with a ranked and a tournament match at once add `ranked` or the event (`/report 3:1 ranked`), or use the match\'s thread'],
     ['Ranked ladder', '`/queue` post a ranked challenge (BO5, vehicle of the day): the first to press Accept plays you · `/practice` an unrated practice lobby · `/ranked` this period and its vehicles · `/invite` the lobby invite again · `/cancelmatch` call off your match before any battle'],

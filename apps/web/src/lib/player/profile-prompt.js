@@ -5,8 +5,9 @@ import { userState } from "./user.svelte.js";
 
 /** True (and the profile dialog opened) when the visitor has no identity yet. */
 export function needsProfile() {
-  if (userState.qqGroup && userState.id) return false;
-  toast.error("此操作需要先填写 QQ / Discord 联系方式与选手 ID。已为您打开配置面板！");
+  // Signed in with QQ / Discord: the bound account is the contact.
+  if (userState.id && (userState.qqGroup || userState.via)) return false;
+  toast.error("此操作需要先登录。已为您打开登录面板！");
   openProfile();
   return true;
 }

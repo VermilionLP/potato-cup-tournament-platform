@@ -27,6 +27,9 @@ export async function mergePlayerInto(client, oldId, targetId) {
       AND NOT EXISTS (SELECT 1 FROM axsuck.player_keys WHERE player_id = $2)
   `, [oldId, targetId]);
 
+  // QQ / Discord sign-in keys follow the player (routes/login.js).
+  await client.query('UPDATE axsuck.player_sessions SET player_id = $2 WHERE player_id = $1', [oldId, targetId]);
+
   // QQ bot bindings follow the player (lib/bot-auth.js, routes/bot.js); open bind codes are dropped.
   await client.query('UPDATE axsuck.qq_bindings SET player_id = $2 WHERE player_id = $1', [oldId, targetId]);
   await client.query('DELETE FROM axsuck.qq_bind_codes WHERE player_id = $1', [oldId]);
@@ -205,7 +208,8 @@ export function PlayerRepo(db) {
         SELECT p.id, p.last_seen_at,
                (SELECT COUNT(DISTINCT tournament_id)::int FROM played WHERE player_id = p.id) AS events,
                le.name AS last_event,
-               EXISTS (SELECT 1 FROM axsuck.player_keys k WHERE k.player_id = p.id) AS key_bound
+               (EXISTS (SELECT 1 FROM axsuck.player_keys k WHERE k.player_id = p.id)
+                OR EXISTS (SELECT 1 FROM axsuck.player_sessions s WHERE s.player_id = p.id)) AS key_bound
         FROM axsuck.players p
         LEFT JOIN last_event le ON le.player_id = p.id
       `),

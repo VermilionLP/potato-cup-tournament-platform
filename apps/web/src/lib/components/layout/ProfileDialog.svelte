@@ -1,7 +1,8 @@
 <script>
-  // Identity dialog behind the header's profile button: sign in (player ID
-  // plus a required QQ / Discord contact) for visitors, profile editing and
-  // the device key for signed-in players. Open it with openDialog().
+  // Identity dialog behind the header's profile button: sign in for
+  // visitors (with QQ / Discord through the bots, BotLoginPanel; or by
+  // hand: player ID plus a required QQ / Discord contact), profile editing
+  // and the device key for signed-in players. Open it with openDialog().
   import { normalizeStatsharkId } from "@potato-cup/shared/spaded.js";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
@@ -16,6 +17,7 @@
   import GuestSignInFields from "./GuestSignInFields.svelte";
   import ProfileFields from "./ProfileFields.svelte";
   import DeviceKeyCard from "./DeviceKeyCard.svelte";
+  import BotLoginPanel from "./BotLoginPanel.svelte";
   import { lazy } from "#lib/lazy.js";
   import IdCardIcon from "@lucide/svelte/icons/id-card";
   import LinkIcon from "@lucide/svelte/icons/link";
@@ -68,6 +70,9 @@
     { id: "contact", label: "国籍与联系", Icon: MessageCircleIcon },
   ];
   let guestTab = $state("name");
+  // Visitors sign in with QQ / Discord unless they choose to type a name.
+  let manual = $state(false);
+  let loginKey = $state(0); // a fresh login code each time the dialog opens
   let guestTabs = $derived(GUEST_TABS.filter((t) => t.id !== "pick" || existingPlayers.length > 0));
   const guestNeedsLook = (id) =>
     id === "contact" ? Boolean(flagError || contactError || statsharkError) || !flag || !contactInput.trim() : id === "name" ? !idInput.trim() : false;
@@ -86,6 +91,8 @@
     guestStatshark = "";
     statsharkError = "";
     guestTab = "name";
+    manual = false;
+    loginKey += 1;
     // A device without this ID's key opens on the key tab.
     tab = userState.id && userState.keyConflict ? "key" : startTab;
     open = true;
@@ -118,6 +125,20 @@
   }
 
   const reload = () => setTimeout(() => window.location.reload(), 100);
+
+  // Signed in with QQ / Discord: the key is this browser's own. After the
+  // reload the layout asks for a Statshark ID or game account if none is set.
+  function signedInWithBot({ player_id, key, via, first }) {
+    userState.setKey(player_id, key);
+    userState.setId(player_id);
+    userState.setVia(via);
+    try {
+      sessionStorage.setItem("potato-after-login", first ? "first" : "again");
+    } catch (_) {}
+    open = false;
+    toast.success(`已登录：${player_id}`);
+    reload();
+  }
 
   // Writes the contact typed at sign-in onto the player profile. Only the
   // channel that was typed is replaced, so an existing QQ or Discord value
@@ -246,7 +267,9 @@
     }
 
     // 2. Profile details (a contact and the nationality are required)
-    const problem = flagProblem(flag) || requiredContactProblem({ qq: qq.trim(), discord: discord.trim() }) || statsharkProblem(statshark);
+    // Signed in with QQ / Discord: that account is the contact.
+    const contactNeeded = userState.via ? "" : requiredContactProblem({ qq: qq.trim(), discord: discord.trim() });
+    const problem = flagProblem(flag) || contactNeeded || statsharkProblem(statshark);
     if (problem) {
       toast.error(problem);
       return;
@@ -270,7 +293,13 @@
     }
   }
 
-  function signOut() {
+  async function signOut() {
+    // A QQ / Discord sign-in key stops working on the server too.
+    if (userState.via) {
+      await API.signOut().catch(() => {});
+      userState.setKey(userState.id, "");
+      userState.setVia("");
+    }
     userState.setId("");
     userState.setQQGroup("");
     idInput = "";
@@ -294,13 +323,15 @@
     <Dialog.Header class="shrink-0 px-4 pt-4 pb-2 pr-10 sm:px-5 sm:pt-5">
       <Dialog.Title class="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
         <UserRoundIcon class="w-5 h-5 text-brand-ink" />
-        {userState.id ? "完善个人资料" : "身份与联系方式验证"}
+        {userState.id ? "完善个人资料" : manual ? "身份与联系方式验证" : "登录"}
       </Dialog.Title>
       <Dialog.Description class="text-xs text-muted-foreground max-sm:hidden">
         {#if userState.id}
           修改联系方式、国籍和战队；关联游戏账号、Statshark 和 Liquipedia（可选）；管理设备密钥。
-        {:else}
+        {:else if manual}
           填写游戏内昵称、国籍和联系方式（QQ 号或 Discord 用户名），就可以报名、投票和修改自己的资料。
+        {:else}
+          用 QQ 或 Discord 登录，不用再单独绑定机器人；登录后只需要关联 Statshark ID 或战争雷霆账号。
         {/if}
       </Dialog.Description>
     </Dialog.Header>
@@ -325,7 +356,7 @@
 
     {#if userState.id}
       {@render tabBar(TABS, tab, (id) => (tab = id), needsLook)}
-    {:else}
+    {:else if manual}
       {@render tabBar(guestTabs, guestTab, (id) => (guestTab = id), guestNeedsLook)}
     {/if}
 
@@ -343,6 +374,10 @@
             {/if}
           {/if}
         </div>
+      {:else if !manual}
+        {#key loginKey}
+          <BotLoginPanel onsignedin={signedInWithBot} onmanual={() => (manual = true)} />
+        {/key}
       {:else}
         <GuestSignInFields part={guestTab} onpicked={() => (guestTab = "name")} bind:idInput bind:contactInput bind:flag bind:lookup bind:statshark={guestStatshark} {contactError} {flagError} {statsharkError} players={existingPlayers} onsubmit={guestSubmit} />
       {/if}
@@ -354,7 +389,9 @@
       {/if}
       <div class="flex-1"></div>
       <Button variant="outline" size="sm" onclick={() => (open = false)} class="text-xs">取消</Button>
-      {#if !userState.id && guestNext}
+      {#if !userState.id && !manual}
+        <!-- BotLoginPanel has its own buttons. -->
+      {:else if !userState.id && guestNext}
         <Button size="sm" onclick={() => (guestTab = "contact")} class="min-w-24 text-xs font-semibold max-sm:flex-1">下一步</Button>
       {:else}
         <Button size="sm" onclick={userState.id ? saveProfile : signIn} disabled={busy} class="min-w-24 text-xs font-semibold max-sm:flex-1">
