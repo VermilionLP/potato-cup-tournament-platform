@@ -376,7 +376,12 @@ test('routes: binding by code and opening a lobby', async () => {
 
   // Someone else's account: refused.
   assert.equal((await inject({ method: 'POST', url: '/players/C/wt-account/code', headers: me, body: { nick: 'Ace' } })).statusCode, 409);
-  const sent = await inject({ method: 'POST', url: '/players/C/wt-account/code', headers: me, body: { nick: 'NewGuy' } });
+  assert.equal((await inject({ method: 'POST', url: '/players/C/wt-account/code', headers: me, body: { uid: '11' } })).statusCode, 409);
+  assert.equal((await inject({ method: 'POST', url: '/players/C/wt-account/code', headers: me, body: { uid: '7a' } })).statusCode, 400);
+  assert.equal(sentCodes.length, 0);
+  // The page sends the numeric UID; the nick comes back from WTApi.
+  const sent = await inject({ method: 'POST', url: '/players/C/wt-account/code', headers: me, body: { uid: '77' } });
+  assert.equal(sent.payload.data.nick, 'NewGuy');
   assert.equal(sent.payload.data.uid, '77');
   assert.equal(sentCodes.length, 1);
   // A second code within a minute is refused.

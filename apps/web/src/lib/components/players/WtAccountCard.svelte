@@ -1,9 +1,10 @@
 <script>
   // The player's War Thunder account (WTApi, routes/wtapi.js), in the
   // 关联账号 tab of the profile (the player) and of a player's edit dialog
-  // (admins). Binding: type the in-game nick, the WTApi bot sends a code in
-  // the game's private chat, type the code here. Admins can also bind
-  // straight away by nick or UID. The match-day console opens in-game
+  // (admins). Binding: type the numeric game UID (where to find it is
+  // explained under the box; a Statshark ID is the same number), the WTApi
+  // bot sends a code in the game's private chat, type the code here. Admins
+  // can also bind straight away by nick or UID. The match-day console opens in-game
   // lobbies only for players with an account.
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
@@ -16,7 +17,8 @@
   let statshark = $state(""); // the Statshark ID: the game UID used until an account is bound
   let enabled = $state(true);
   let loaded = $state(false);
-  let nick = $state("");
+  let nick = $state(""); // the UID (or, for admins binding directly, a nick)
+  const isUid = (v) => /^\d{3,20}$/.test(v.trim());
   let code = $state("");
   let sentTo = $state(null); // { uid, nick } a code went to
   let busy = $state(false);
@@ -100,12 +102,23 @@
       <p class="text-win">已按 Statshark ID 使用游戏 UID {statshark}，比赛时可以直接开房；不对的话请改 Statshark ID，或在下面绑定。</p>
     {/if}
     <p class="text-muted-foreground">
-      绑定后，比赛时管理员可以一键开房，机器人在游戏里直接邀请你。先登录游戏，再输入你的游戏昵称，验证码会以游戏私聊发给你（发送者是 WTAPI BOT 一类的账号）。
+      绑定后，比赛时管理员可以一键开房，机器人在游戏里直接邀请你。先登录游戏，再输入你的游戏 UID（一串数字），验证码会以游戏私聊发给你（发送者是 WTAPI BOT 一类的账号）。
     </p>
     <div class="flex gap-2">
-      <Input bind:value={nick} placeholder={admin ? "游戏昵称或 UID" : "游戏昵称，注意大小写"} class="flex-1 bg-background" />
-      <Button variant="outline" size="sm" onclick={sendCode} disabled={busy || nick.trim().length < 2 || /^\d+$/.test(nick.trim())}>发送验证码</Button>
+      <Input bind:value={nick} placeholder={admin ? "游戏 UID（或昵称，仅直接绑定）" : "游戏 UID，例如 67556271"} inputmode={admin ? undefined : "numeric"} class="flex-1 bg-background" />
+      <Button variant="outline" size="sm" onclick={sendCode} disabled={busy || !isUid(nick)}>发送验证码</Button>
     </div>
+    {#if statshark && !nick.trim()}
+      <button type="button" class="text-brand-ink underline-offset-2 hover:underline cursor-pointer" onclick={() => (nick = statshark)}>填入我的 Statshark ID（{statshark}）</button>
+    {/if}
+    <details class="rounded-md border border-border/70 bg-background/60 px-2.5 py-1.5">
+      <summary class="cursor-pointer select-none font-semibold text-muted-foreground">在哪里找到我的 UID？</summary>
+      <ul class="mt-1.5 list-disc space-y-1 pl-4 text-muted-foreground">
+        <li>Statshark：在 <a href="https://statshark.net" target="_blank" rel="noopener noreferrer" class="text-brand-ink underline">statshark.net</a> 搜索自己的游戏昵称，打开个人页，地址 statshark.net/player/ 后面的数字就是 UID（和 Statshark ID 是同一个数）。</li>
+        <li>Gaijin 账号页：登录 <a href="https://store.gaijin.net/user.php" target="_blank" rel="noopener noreferrer" class="text-brand-ink underline">store.gaijin.net 的个人页面</a>，上面显示的账号 ID 就是 UID。</li>
+        <li>官网录像：在 <a href="https://warthunder.com/en/tournament/replay/" target="_blank" rel="noopener noreferrer" class="text-brand-ink underline">warthunder.com 的录像页</a> 按昵称找一场自己打过的对局，玩家列表里有 ID。</li>
+      </ul>
+    </details>
     {#if sentTo}
       <div class="flex gap-2">
         <Input bind:value={code} placeholder="游戏私聊里收到的验证码" inputmode="numeric" class="flex-1 bg-background" />
