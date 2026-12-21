@@ -287,7 +287,7 @@ export const API = {
   // in-game lobbies of an event's matches.
   getWtApiStatus: () => request('/wtapi/status'),
   searchWtAccounts: (nick) => request(`/wtapi/search?nick=${enc(nick)}`),
-  sendWtCode: (playerId, nick) => request(`/players/${enc(playerId)}/wt-account/code`, { method: 'POST', body: JSON.stringify({ nick }) }),
+  sendWtCode: (playerId, uid) => request(`/players/${enc(playerId)}/wt-account/code`, { method: 'POST', body: JSON.stringify({ uid }) }),
   verifyWtCode: (playerId, code) => request(`/players/${enc(playerId)}/wt-account/verify`, { method: 'POST', body: JSON.stringify({ code }) }),
   setWtAccount: (playerId, body) => request(`/players/${enc(playerId)}/wt-account`, { method: 'PUT', body: JSON.stringify(body) }),
   removeWtAccount: (playerId) => request(`/players/${enc(playerId)}/wt-account`, { method: 'DELETE' }),

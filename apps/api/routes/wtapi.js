@@ -3,7 +3,7 @@
 //
 //   GET    /wtapi/status                              { enabled, lobbies: { enabled, connected, error } }
 //   GET    /wtapi/search?nick=                        admins: accounts whose nick starts with it
-//   POST   /players/:id/wt-account/code {nick}        self / admin: the WTApi bot sends a code in the game chat
+//   POST   /players/:id/wt-account/code {uid | nick}  self / admin: the WTApi bot sends a code in the game chat
 //   POST   /players/:id/wt-account/verify {code}      self / admin: the code binds the account
 //   PUT    /players/:id/wt-account {nick | uid}       admins: bind without a code
 //   DELETE /players/:id/wt-account                    self / admin: unbind
@@ -111,7 +111,10 @@ export default async function wtapiRoutes(fastify, opts = {}) {
     if (last && Date.now() - new Date(last.created_at).getTime() < CODE_COOLDOWN_MS) {
       throw fastify.httpErrors.tooManyRequests('验证码刚发过，请 1 分钟后再试');
     }
-    const account = await accountOfNick(req.body?.nick);
+    // The numeric UID (the page asks for it); an exact nick still works.
+    const typedUid = String(req.body?.uid ?? '').trim();
+    if (typedUid && !/^[0-9]{1,20}$/.test(typedUid)) throw fastify.httpErrors.badRequest('UID 应为数字');
+    const account = typedUid ? { uid: typedUid, nick: null } : await accountOfNick(req.body?.nick);
     await freeUid(account.uid, player.id);
     let sent;
     try {
