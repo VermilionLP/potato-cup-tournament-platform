@@ -8,7 +8,7 @@ import { hashPlayerKey } from '../lib/player-key.js';
 const MODULE_FILES = [
   'tournaments', 'tournament-settings', 'tournament-bracket', 'tournament-import', 'groups', 'players',
   'player-keys', 'player-stats', 'registrations', 'matches', 'votes', 'ladder', 'wiki', 'tss', 'push', 'reminders',
-  'admin', 'vehicle-pools', 'points', 'client-errors', 'bot', 'missions', 'replays', 'wtapi', 'ladder-season',
+  'admin', 'vehicle-pools', 'points', 'client-errors', 'bot', 'missions', 'replays', 'wtapi', 'ladder-season', 'login',
 ];
 const modules = await Promise.all(MODULE_FILES.map(async (f) => (await import(`../routes/${f}.js`)).default));
 
@@ -20,7 +20,12 @@ const BOT = { 'x-bot-token': 'test-bot-token' };
 
 // Writes anyone may make without an identity. (The TSS export builds a page for
 // anyone; only an admin's settings are saved, see tss-routes.test.js.)
-const PUBLIC_WRITES = new Set(['POST /push/subscribe', 'DELETE /push/unsubscribe', 'POST /push/test', 'POST /client-errors', 'PUT /tss/:id/wiki']);
+// QQ / Discord sign-in (routes/login.js): anyone may ask for a code; checking
+// and finishing need the code's secret, which only that browser has.
+const PUBLIC_WRITES = new Set([
+  'POST /push/subscribe', 'DELETE /push/unsubscribe', 'POST /push/test', 'POST /client-errors', 'PUT /tss/:id/wiki',
+  'POST /login/codes', 'POST /login/codes/:code/check', 'POST /login/codes/:code/finish', 'POST /login/sign-out',
+]);
 // Writes a player may make for themselves (checked separately below).
 const SELF_WRITES = new Set([
   'POST /players', 'POST /players/:id/touch', 'POST /players/:id/key',

@@ -200,6 +200,7 @@ import { unglue } from '../src/commands.js';
 test('a number typed straight after the command still counts', () => {
   assert.equal(unglue('绑定123456'), '绑定 123456');
   assert.equal(unglue('/绑定123456'), '绑定 123456');
+  assert.equal(unglue('登录123456'), '登录 123456');
   assert.equal(unglue(' BIND123456 '), 'BIND 123456');
   assert.equal(unglue('报名1'), '报名 1');
   assert.equal(unglue('取消报名12'), '取消报名 12');

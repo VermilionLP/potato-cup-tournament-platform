@@ -28,7 +28,7 @@ export function attemptLimiter(limit = 5, windowMs = 10 * 60_000, now = () => Da
 
 // "绑定123456", "报名1": a number typed straight after the command (no
 // space) is common on phones; Koishi only matches "绑定 123456".
-const GLUED = /^\/?(绑定|bind|报名|取消报名|签到|报分|report|接受)(\d{1,6}|\d{1,2}\s*[:：\-－比]\s*\d{1,2})$/i;
+const GLUED = /^\/?(登录|登陆|绑定|bind|报名|取消报名|签到|报分|report|接受)(\d{1,6}|\d{1,2}\s*[:：\-－比]\s*\d{1,2})$/i;
 
 /**
  * The command with the space put back (and no "/"), or null when the text
@@ -95,6 +95,22 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
       return `绑定成功：${playerId}。现在可以发送「赛程」或「战绩」查询。`;
     } catch (err) {
       logger.warn?.(`[commands] bind failed: ${err?.message || err}`);
+      return failed(err);
+    }
+  });
+
+  // Signing in on the site (apps/api routes/login.js): the site shows a code,
+  // the visitor sends it here, the site learns who they are. No binding needed.
+  qq.command('登录 <code:string>', '登录网站').alias('登陆').action(async ({ session }, code) => {
+    if (!code) return '请发送「登录 123456」，登录码在网站右上角「登录」里获取。';
+    if (!mayBind(userKey(session))) return '尝试次数太多，请 10 分钟后再试。';
+    try {
+      const { player_id: playerId } = await site.login(String(code).trim(), userKey(session));
+      return playerId
+        ? `已确认，网页会以「${playerId}」登录。请回到网页。`
+        : '已确认。请回到网页，填写游戏昵称完成第一次登录（之后就不用再绑定了）。';
+    } catch (err) {
+      logger.warn?.(`[commands] login failed: ${err?.message || err}`);
       return failed(err);
     }
   });

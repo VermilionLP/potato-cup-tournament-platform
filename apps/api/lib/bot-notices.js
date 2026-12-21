@@ -177,7 +177,7 @@ export function queueRegistrationOpen(db, event, log = console) {
 
 // Replies of the bot's registration routes (routes/bot.js).
 export const REGISTER_MESSAGES = {
-  notBound: '你还没有绑定选手。请在网站右上角铃铛的「QQ 群提醒」里获取绑定码，然后 @我 发送「绑定 123456」。',
+  notBound: '你还没有绑定选手。在网站右上角点「登录」选 QQ 登录，按提示 @我 发送「登录 123456」就好（已经登录网站的，也可以在铃铛的「QQ 群提醒」里获取绑定码，发送「绑定 123456」）。',
 };
 
 // The official bot's replies about results (routes/bot.js).

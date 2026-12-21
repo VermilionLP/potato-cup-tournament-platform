@@ -12,6 +12,9 @@ export const RATE_LIMITS = [
   { bucket: 'player-lookup', reads: true, test: (path) => path === '/api/players/lookup', limit: 60, windowMs: 60_000 },
   // Binding device keys: a handful per minute is plenty.
   { bucket: 'player-key', test: (path) => /^\/api\/players\/[^/]+\/key$/.test(path), limit: 10, windowMs: 60_000 },
+  // QQ / Discord sign-in: a few codes a minute; the browser checks its code every 2 seconds.
+  { bucket: 'login-code', test: (path) => path === '/api/login/codes', limit: 6, windowMs: 60_000 },
+  { bucket: 'login-check', test: (path) => /^\/api\/login\/codes\/[^/]+\/(check|finish)$/.test(path), limit: 60, windowMs: 60_000 },
   // TSS → Liquipedia export (open to everyone): every page built reads TSS,
   // team by team and match by match, so building is kept to a few a minute
   // and reading events to a steady pace.

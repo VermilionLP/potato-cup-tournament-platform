@@ -51,11 +51,26 @@
     if (discord.prompt.open && !JoinDiscordDialog) import("#lib/components/discord/JoinDiscordDialog.svelte").then((m) => (JoinDiscordDialog = m.default));
   });
 
-  // Signed-in players without a contact are asked to add one.
+  // Signed-in players without a contact are asked to add one (signing in
+  // with QQ / Discord counts as one). Right after a QQ / Discord sign-in,
+  // a player with neither a Statshark ID nor a game account is asked for one.
   async function checkProfileCompleteness(playerId) {
+    let afterLogin = "";
+    try {
+      afterLogin = sessionStorage.getItem("potato-after-login") || "";
+      sessionStorage.removeItem("potato-after-login");
+    } catch (_) {}
     try {
       const player = await API.getPlayer(playerId);
-      if (player && contactIsEmpty(parseContact(player.battle_tags))) {
+      if (player && afterLogin && !player.statshark_id && !player.wt_uid) {
+        toast.info(afterLogin === "first" ? "最后一步：关联 Statshark ID 或战争雷霆账号" : "还没有关联 Statshark ID 或战争雷霆账号", {
+          description: "开房机器人和 Ban/Pick 靠它认出你。",
+          duration: 10000,
+        });
+        openProfileDialog("accounts");
+        return;
+      }
+      if (player && !userState.via && contactIsEmpty(parseContact(player.battle_tags))) {
         toast.warning("还没有填写 QQ / Discord 联系方式，报名和投票前需要先填写。", {
           action: { label: "立即完善", onClick: () => openProfileDialog() },
           duration: 10000,
@@ -193,7 +208,7 @@
                 {userState.id || "游客模式"}
               </div>
               <div class="text-small text-muted-foreground leading-none">
-                {userState.qqGroup ? `联系: ${userState.qqGroup}` : "未登录"}
+                {userState.qqGroup ? `联系: ${userState.qqGroup}` : userState.via ? `${userState.via === "discord" ? "Discord" : "QQ"} 登录` : userState.id ? "" : "未登录"}
               </div>
             </div>
           </button>

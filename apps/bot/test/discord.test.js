@@ -11,7 +11,7 @@ const SITE = 'https://cup.example';
 test('site messages come out in English, names stay as they are', () => {
   assert.equal(en('现在不能进行这个操作'), "That can't be done right now.");
   assert.equal(en('现在轮到 B 方禁用'), "It is side B's turn to ban.");
-  assert.match(en('你还没有绑定选手。请在网站右上角铃铛的「QQ 群提醒」里获取绑定码，然后 @我 发送「绑定 123456」。'), /^You have not linked/);
+  assert.match(en('你还没有绑定选手。在网站右上角点「登录」选 QQ 登录，按提示 @我 发送「登录 123456」就好（已经登录网站的，也可以在铃铛的「QQ 群提醒」里获取绑定码，发送「绑定 123456」）。'), /^You have not linked/);
   assert.equal(en('土豆杯冬月赛'), '土豆杯冬月赛');
   assert.equal(en('Alpha'), 'Alpha');
 });
@@ -126,7 +126,7 @@ function harness(site) {
 test('commands are English slash commands', () => {
   const { app } = harness({});
   const names = app.$commander._commandList.map((c) => c.name);
-  for (const n of ['status', 'help', 'bind', 'schedule', 'register', 'report', 'confirm', 'dispute', 'banpick', 'ladder', 'points', 'top20', 'badges', 'recap', 'vs', 'stats']) {
+  for (const n of ['status', 'help', 'login', 'bind', 'schedule', 'register', 'report', 'confirm', 'dispute', 'banpick', 'ladder', 'points', 'top20', 'badges', 'recap', 'vs', 'stats']) {
     assert.ok(names.includes(n), n);
   }
   assert.ok(names.every((n) => !/[一-鿿]/.test(n)));

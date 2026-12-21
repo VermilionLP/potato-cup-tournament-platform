@@ -8,7 +8,7 @@
 import { PlayerRepo } from '../repositories/player-repo.js';
 import { TournamentRepo } from '../repositories/tournament-repo.js';
 import { LadderRepo } from '../repositories/ladder-repo.js';
-import { CONTACT_REQUIRED, hasContact } from './contact.js';
+import { CONTACT_REQUIRED, contactOk } from './contact.js';
 import { checkinState } from './checkin.js';
 import { hasLadderLimit, ladderLimitProblem } from './ladder-limit.js';
 import { queueDiscordRole } from './bot-notices.js';
@@ -38,7 +38,7 @@ export async function registerPlayer(fastify, { tournamentId, playerId, admin = 
   if (t.status !== 'registration') throw fastify.httpErrors.badRequest('报名已截止');
 
   const existing = await players.getById(playerId);
-  if (!admin && !hasContact(existing?.battle_tags)) throw fastify.httpErrors.badRequest(CONTACT_REQUIRED);
+  if (!admin && !(await contactOk(fastify.db, playerId, existing?.battle_tags))) throw fastify.httpErrors.badRequest(CONTACT_REQUIRED);
   // Ladder limit: players signing up themselves; admins can add anyone.
   if (hasLadderLimit(t) && !admin) {
     const problem = ladderLimitProblem(t, await LadderRepo(fastify.db).limitStanding(t, playerId));

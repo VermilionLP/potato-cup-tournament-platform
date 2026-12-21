@@ -29,7 +29,7 @@ export default async function votesRoutes(fastify) {
       throw fastify.httpErrors.badRequest('Voting is not open');
     }
     const existingPlayer = await playerRepo.getById(player_id);
-    requireContact(fastify, req, existingPlayer);
+    await requireContact(fastify, req, existingPlayer, player_id);
     const requesterIdRaw = req.headers['x-player-id'];
     const requesterId = requesterIdRaw ? decodeURIComponent(requesterIdRaw) : undefined;
     const lastIp = (requesterId === player_id) ? req.ip : null;

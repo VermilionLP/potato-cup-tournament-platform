@@ -245,6 +245,7 @@ test('signing in points new visitors to their existing player record', async () 
   try {
     await page.goto(`${BASE}/`);
     await page.locator('#header-profile-button').click({ timeout: T });
+    await page.getByText('没有 QQ / Discord？只填游戏昵称登录').click({ timeout: T });
     await page.locator('#player-id-input').fill(player.toLowerCase());
     await page.getByText('已有相似的选手 ID，是你吗？').waitFor({ timeout: T });
     await page.getByRole('button', { name: new RegExp(`^${player} ·`) }).click();
@@ -266,6 +267,7 @@ test('signing in asks for the in-game name (not the account number) and a countr
   try {
     await page.goto(`${BASE}/`);
     await page.locator('#header-profile-button').click({ timeout: T });
+    await page.getByText('没有 QQ / Discord？只填游戏昵称登录').click({ timeout: T });
     await page.locator('#player-id-input').fill('98765432');
     await page.getByText('看起来是数字账号 ID', { exact: false }).waitFor({ timeout: T });
     await page.locator('#player-id-input').fill(name);
@@ -289,6 +291,38 @@ test('signing in asks for the in-game name (not the account number) and a countr
     assert.deepEqual(errors, [], 'no uncaught errors in the page');
   } catch (e) {
     await page.screenshot({ path: 'e2e-sign-in-flag.png', fullPage: true }).catch(() => {});
+    throw e;
+  } finally {
+    await browser.close();
+  }
+});
+
+test('signing in with QQ / Discord: the bot confirms the code, a new account picks its name', async () => {
+  const { browser, page, errors } = await openPage();
+  const name = `Bot${Math.random().toString(36).slice(2, 7)}`;
+  try {
+    await page.goto(`${BASE}/`);
+    await page.locator('#header-profile-button').click({ timeout: T });
+    const command = await page.locator('code').filter({ hasText: /登录 \d{6}/ }).innerText({ timeout: T });
+    const code = command.match(/\d{6}/)[0];
+    // What the Discord bot does when someone sends /login <code> (an admin token opens the bot routes).
+    await api('POST', '/bot/login', { code, openid: `discord-${Date.now()}`, username: name.toLowerCase() });
+    await page.getByRole('button', { name: '完成登录' }).waitFor({ timeout: T });
+    await page.locator('#player-id-input').fill(name);
+    await page.locator('#login-flag-select').selectOption('de');
+    await page.getByRole('button', { name: '完成登录' }).click();
+    await page.waitForLoadState('load');
+    let saved = null;
+    for (let i = 0; i < 30 && !saved; i += 1) {
+      await page.waitForTimeout(300);
+      saved = await api('GET', `/players/${name}`).catch(() => null);
+    }
+    assert.equal(saved?.flag, 'de');
+    // Signed in in this browser, with its own key.
+    await page.waitForFunction((n) => localStorage.getItem('suck_player_id') === n && JSON.parse(localStorage.getItem('suck_player_keys') || '{}')[n], name, { timeout: T });
+    assert.deepEqual(errors, [], 'no uncaught errors in the page');
+  } catch (e) {
+    await page.screenshot({ path: 'e2e-bot-login.png', fullPage: true }).catch(() => {});
     throw e;
   } finally {
     await browser.close();

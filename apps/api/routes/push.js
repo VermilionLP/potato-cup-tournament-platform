@@ -1,5 +1,5 @@
 import { getRequesterId } from '../lib/admin.js';
-import { playerKeyMatches, requestPlayerKey, storedKeyHash } from '../lib/player-key.js';
+import { keyAccepted, requestPlayerKey } from '../lib/player-key.js';
 import { pushKeys } from '../lib/push-keys.js';
 import { sendRaw } from '../lib/push-sender.js';
 
@@ -11,8 +11,7 @@ const TEST_INTERVAL_MS = 60 * 1000;
 async function subscriberOf(db, req) {
   const id = getRequesterId(req);
   if (!id) return null;
-  const hash = await storedKeyHash(db, id);
-  if (hash && !playerKeyMatches(requestPlayerKey(req), hash)) return null;
+  if (!(await keyAccepted(db, id, requestPlayerKey(req)))) return null;
   return id;
 }
 

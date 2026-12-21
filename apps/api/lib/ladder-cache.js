@@ -132,6 +132,11 @@ export const CACHE_NEUTRAL_ROUTES = new Set([
   'POST /push/subscribe',
   'DELETE /push/unsubscribe',
   'POST /players/:id/key',
+  // QQ / Discord sign-in (routes/login.js): codes and keys, no results.
+  'POST /login/codes',
+  'POST /login/codes/:code/check',
+  'POST /login/sign-out',
+  'POST /bot/login',
   'DELETE /players/:id/key',
   'POST /tournaments/:id/vote',
   'DELETE /tournaments/:id/vote',

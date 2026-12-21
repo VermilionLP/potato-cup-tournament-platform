@@ -8,7 +8,7 @@ import { duplicatePairs, lookupPlayerName } from '../lib/player-lookup.js';
 import { PlayerRepo } from '../repositories/player-repo.js';
 import { TournamentRepo } from '../repositories/tournament-repo.js';
 import { canSeeContactsRequest, isAdminRequest, requireAdmin, requireSelfOrAdmin } from '../lib/admin.js';
-import { contactProblem, parseContact, CONTACT_REQUIRED } from '../lib/contact.js';
+import { contactOk, contactProblem, parseContact, CONTACT_REQUIRED } from '../lib/contact.js';
 import { contactFor, publicPlayer, withSpadedCount } from '../lib/player-privacy.js';
 import { normalizeStatsharkId } from '@potato-cup/shared/spaded.js';
 
@@ -160,7 +160,7 @@ export default async function playersRoutes(fastify) {
     const contact = parseContact(battleTagsStr);
     const problem = contactProblem(contact);
     if (problem) throw fastify.httpErrors.badRequest(problem);
-    if (!contact.qq && !contact.discord && !isAdminRequest(req)) {
+    if (!isAdminRequest(req) && !(await contactOk(fastify.db, id, battleTagsStr))) {
       throw fastify.httpErrors.badRequest(CONTACT_REQUIRED);
     }
 

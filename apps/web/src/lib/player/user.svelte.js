@@ -6,6 +6,8 @@ class UserState {
   id = $state('');
   qqGroup = $state('');
   adminToken = $state('');
+  // 'qq' or 'discord' when this browser signed in with that account (routes/login.js).
+  via = $state('');
   keys = $state({});
   // The ID is bound to another device and this one has no key for it.
   keyConflict = $state(false);
@@ -15,6 +17,7 @@ class UserState {
       this.id = localStorage.getItem('suck_player_id') || '';
       this.qqGroup = localStorage.getItem('suck_qq_group') || '';
       this.adminToken = sessionStorage.getItem('suck_admin_token') || '';
+      this.via = localStorage.getItem('suck_login_via') || '';
       this.keys = readPlayerKeys();
     }
   }
@@ -53,6 +56,14 @@ class UserState {
       } else {
         localStorage.removeItem('suck_player_id');
       }
+    }
+  }
+
+  setVia(via) {
+    this.via = via || '';
+    if (browser) {
+      if (via) localStorage.setItem('suck_login_via', via);
+      else localStorage.removeItem('suck_login_via');
     }
   }
 

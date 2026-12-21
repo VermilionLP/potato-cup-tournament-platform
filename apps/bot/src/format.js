@@ -4,6 +4,7 @@ const STATUS = { registration: '报名中', in_progress: '进行中' };
 
 export const HELP = [
   '土豆杯机器人指令（@我 后发送，私聊也可以）：',
+  '登录 123456 — 登录网站（登录码在网站右上角「登录」里获取；用 QQ 登录后机器人就认识你了，不用再绑定）',
   '绑定 123456 — 绑定选手（绑定码在网站右上角铃铛「QQ 群提醒」里获取，同一个码 10 分钟内可在群里和私聊各绑定一次）',
   '报名 — 正在报名的赛事；报名 1 — 报名第 1 个',
   '取消报名 1 — 退出第 1 个赛事的报名',
@@ -23,7 +24,7 @@ export const HELP = [
   '状态 — 检查机器人和网站是否在线',
 ].join('\n');
 
-export const NOT_BOUND = '你还没有绑定选手。请在网站右上角铃铛的「QQ 群提醒」里获取绑定码，然后 @我 发送「绑定 123456」。';
+export const NOT_BOUND = '你还没有绑定选手。在网站右上角点「登录」选 QQ 登录，按提示 @我 发送「登录 123456」就好（已经登录网站的，也可以在铃铛的「QQ 群提醒」里获取绑定码，发送「绑定 123456」）。';
 
 /** "11-14 20:00" from "2026-11-14T20:00" (Beijing time, as the site stores it). */
 export function shortTime(scheduled) {
@@ -255,9 +256,9 @@ export function resolveLookup(name, res) {
 
 // Commands the bot knows, for "did you mean" (Chinese and English names).
 export const COMMAND_NAMES = [
-  '帮助', '绑定', '解绑', '报名', '取消报名', '签到', '赛程', '报分', '确认', '有异议', '战绩', '交手', '天梯', '积分', 'Top20', '成就', '回顾', '状态',
+  '帮助', '登录', '绑定', '解绑', '报名', '取消报名', '签到', '赛程', '报分', '确认', '有异议', '战绩', '交手', '天梯', '积分', 'Top20', '成就', '回顾', '状态',
   '天梯赛', '排位', '接受', '练习', '取消排位', '重新邀请', '取消比赛',
-  'help', 'bind', 'unbind', 'register', 'withdraw', 'checkin', 'schedule', 'report', 'confirm', 'dispute', 'stats', 'vs', 'ladder', 'points', 'top', 'badges', 'recap', 'status', 'invite', 'cancelmatch',
+  'help', 'login', 'bind', 'unbind', 'register', 'withdraw', 'checkin', 'schedule', 'report', 'confirm', 'dispute', 'stats', 'vs', 'ladder', 'points', 'top', 'badges', 'recap', 'status', 'invite', 'cancelmatch',
 ];
 
 function distance(a, b) {
