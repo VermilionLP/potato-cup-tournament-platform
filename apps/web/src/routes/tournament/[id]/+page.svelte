@@ -8,6 +8,7 @@
   // EventLiveTab in #lib/components/tournament. Admin-only dialogs load only
   // for admins and the share dialog on first use (#lib/lazy.js).
   import { onMount, tick } from "svelte";
+  import { needsProfile } from "#lib/player/profile-prompt.js";
   import { lazy } from "#lib/lazy.js";
   import { API } from "#lib/api.js";
   import { toast } from "svelte-sonner";
@@ -204,12 +205,7 @@
   }
 
   // Actions that need a player identity first open the profile dialog.
-  function needsIdentity() {
-    if (userState.qqGroup && userState.id) return false;
-    toast.error("此操作需要先填写 QQ / Discord 联系方式与选手 ID。已为您打开配置面板！");
-    document.getElementById("header-profile-button")?.click();
-    return true;
-  }
+  const needsIdentity = needsProfile;
 
   onMount(load);
 

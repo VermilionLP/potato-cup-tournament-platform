@@ -74,7 +74,7 @@
   let joinable = $derived(openToJoin(allEvents, profile?.tournaments || []));
   let todo = $derived(reminders.items.map((i) => ({ key: i.key, ...itemText(i, now) })));
   // The contact is only public to admins; the header knows the visitor's own.
-  let missing = $derived(!profile?.flag || !userState.qqGroup);
+  let missing = $derived(!profile?.flag || !(userState.qqGroup || userState.via));
   const pct = (v) => (v == null ? "—" : `${Math.round(v * 100)}%`);
   const STATUS_TONE = { in_progress: "text-brand-ink font-bold", registration: "text-emerald-600 dark:text-emerald-400", voting: "text-sky-600 dark:text-sky-400" };
 </script>
