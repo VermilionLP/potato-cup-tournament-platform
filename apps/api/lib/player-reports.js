@@ -37,7 +37,7 @@ export async function submitReport(fastify, tournamentId, match, by, report) {
   const repo = MatchRepo(fastify.db);
   const { action, pending } = playerReport(match, by, report);
   if (action === 'confirm') {
-    const result = await applyReport(fastify.db, tournamentId, match.id, pending);
+    const result = await applyReport(fastify.db, tournamentId, match.id, pending, 'player', by);
     emit(fastify, tournamentId, match.id, 'match_result_submitted');
     await afterResult(fastify, tournamentId);
     return { ...result, report: 'confirmed' };
@@ -63,7 +63,7 @@ export async function confirmReport(fastify, tournamentId, match, { admin = fals
     throw fastify.httpErrors.forbidden(report.kind === 'walkover' ? '弃权申报需要管理员确认' : '只有对手可以确认这个比分');
   }
   await rejectGroupEditDuringPlayoffs(fastify, match);
-  const result = await applyReport(fastify.db, tournamentId, match.id, reportToApply(report, admin ? which : 'report'));
+  const result = await applyReport(fastify.db, tournamentId, match.id, reportToApply(report, admin ? which : 'report'), admin ? 'admin' : 'player', by);
   emit(fastify, tournamentId, match.id, 'match_result_submitted');
   await afterResult(fastify, tournamentId);
   return result;

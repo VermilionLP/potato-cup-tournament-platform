@@ -21,7 +21,7 @@ test('transactions commit, or roll back and rethrow; the client is always releas
 
 test('MatchRepo keeps its methods', () => {
   assert.deepEqual(Object.keys(MatchRepo(fakeDb().db)).sort(), [
-    'advanceSwiss', 'advanceWinner', 'banpickSetup', 'clearMatches', 'clearPendingReport', 'clearPlayoffs', 'create',
+    'addSettlement', 'advanceSwiss', 'advanceWinner', 'banpickSetup', 'clearMatches', 'clearPendingReport', 'clearPlayoffs', 'create',
     'generateBracket', 'generatePlayoffs', 'getById', 'getByTournament', 'lockBanpick', 'rollback', 'saveBanpick',
     'setLiveScore', 'setScore', 'submitResult',
   ]);

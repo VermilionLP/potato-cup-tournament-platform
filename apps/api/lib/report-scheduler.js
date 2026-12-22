@@ -13,7 +13,7 @@ export async function confirmDueReports(fastify, now = Date.now()) {
   const due = rows.filter((m) => isDueForAutoConfirm(m.pending_report, now));
   for (const m of due) {
     try {
-      await applyReport(fastify.db, m.tournament_id, m.id, m.pending_report);
+      await applyReport(fastify.db, m.tournament_id, m.id, m.pending_report, 'timer');
       invalidateLadder(fastify.db);
       fastify.tournamentEvents.emit(`update:${m.tournament_id}`, { type: 'match_result_auto_confirmed', matchId: m.id });
       await afterResult(fastify, m.tournament_id);
