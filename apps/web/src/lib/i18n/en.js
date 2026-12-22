@@ -514,7 +514,6 @@ export default {
   "每组晋级人数不能多于每组人数": "Qualifiers per group can't exceed the group size",
   "加载数据失败:": "Couldn't load data:",
   "创建赛事需要管理员权限，请先点击右上角盾牌图标登录": "Creating events requires admin rights: log in with the shield icon at the top right",
-  "创建赛事需要先填写 QQ / Discord 联系方式与选手 ID。已为您打开配置面板！": "Creating an event needs your QQ / Discord contact and player ID first. The profile panel is open!",
   "无法根据赛事名称生成合法的赛事 ID，请确保包含英文或数字": "Can't build a valid event ID from the name; include letters or digits",
   "每组人数必须在 2 至 64 之间，留空表示不分组": "Group size must be between 2 and 64; leave empty for no groups",
   "赛事创建成功！已直接开启报名 (生成 ID: {0})": "Event created, registration is open! (ID: {0})",
