@@ -26,6 +26,7 @@ export function MatchRepo(db) {
     clearMatches: queries.clearMatches,
     setLiveScore: queries.setLiveScore,
     clearPendingReport: queries.clearPendingReport,
+    addSettlement: queries.addSettlement,
     setScore: queries.setScore,
     banpickSetup: queries.banpickSetup,
     lockBanpick: queries.lockBanpick,

@@ -59,6 +59,15 @@ export function matchQueries(db) {
     await db.query('UPDATE axsuck.matches SET pending_report = NULL WHERE id = $1', [id]);
   }
 
+  /** How the result came about (lib/match-flow.js settlementOf, migration 075). */
+  async function addSettlement(id, kind, { reportedBy, settledBy, reporterId, settlerId }) {
+    await db.query(
+      `INSERT INTO axsuck.match_settlements (match_id, kind, reported_by, settled_by, reporter_id, settler_id)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [id, kind, reportedBy, settledBy, reporterId, settlerId],
+    );
+  }
+
   /** Corrects the score only: no winner change, no advancement. */
   async function setScore(id, score1, score2) {
     await db.query('UPDATE axsuck.matches SET score1 = $1, score2 = $2 WHERE id = $3', [score1, score2, id]);
@@ -87,6 +96,6 @@ export function matchQueries(db) {
 
   return {
     getById, getByTournament, getNextPosition, create, clearMatches,
-    setLiveScore, clearPendingReport, setScore, banpickSetup, lockBanpick, saveBanpick,
+    setLiveScore, clearPendingReport, addSettlement, setScore, banpickSetup, lockBanpick, saveBanpick,
   };
 }

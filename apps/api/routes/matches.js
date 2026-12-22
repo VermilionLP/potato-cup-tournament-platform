@@ -1,7 +1,7 @@
 import { MatchRepo } from '../repositories/match-repo.js';
 import { getRequesterId, isAdminRequest, requireAdmin, requireMatchPlayerOrAdmin } from '../lib/admin.js';
 import { liveScoreProblem, scoreProblem } from '../lib/match-reports.js';
-import { afterResult, recordScore, recordWalkover } from '../lib/match-flow.js';
+import { afterResult, recordScore, recordWalkover, settlementOf } from '../lib/match-flow.js';
 import { runBanpick } from '../lib/banpick-action.js';
 import {
   confirmReport, disputeReport, rejectGroupEditDuringPlayoffs as frozenGroup, requireOpenMatch as openMatch, submitReport,
@@ -42,7 +42,7 @@ export default async function matchesRoutes(fastify) {
     }
 
     // Score and advancement in one transaction (lib/match-flow.js).
-    const { match: updated, advanced } = await recordScore(fastify.db, req.params.id, match.id, score1, score2);
+    const { match: updated, advanced } = await recordScore(fastify.db, req.params.id, match.id, score1, score2, settlementOf('admin', getRequesterId(req) || null));
 
     // Trigger real-time broadcast
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'match_result_submitted', matchId: match.id });
@@ -97,7 +97,7 @@ export default async function matchesRoutes(fastify) {
       return playerReports(req, match, { kind: 'walkover', winner_id });
     }
 
-    const result = await recordWalkover(fastify.db, req.params.id, match.id, winner_id);
+    const result = await recordWalkover(fastify.db, req.params.id, match.id, winner_id, settlementOf('admin', getRequesterId(req) || null));
 
     // Trigger real-time broadcast
     fastify.tournamentEvents.emit(`update:${req.params.id}`, { type: 'match_walkover_submitted', matchId: match.id });

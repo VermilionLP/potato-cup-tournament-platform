@@ -14,38 +14,57 @@ import { botNoticesEnabled, noticeText, queueBotNotice, resultLine, walkoverLine
 import { inTransaction } from './transaction.js';
 
 /**
- * Records a walkover (winner_id) and moves the bracket on, in one
- * transaction: a match is never left done without its winner advanced.
+ * How a result came about, for axsuck.match_settlements (migration 075):
+ * `settledBy` admin | player | timer | system, `settlerId` who that was.
+ * Without a report, whoever settled it also entered it.
  */
-export function recordWalkover(db, tournamentId, matchId, winnerId) {
-  return inTransaction(db, (client) => walkoverIn(client, tournamentId, matchId, winnerId));
+export function settlementOf(settledBy, settlerId = null, report = null) {
+  const reporterId = report ? report.by ?? null : settlerId;
+  let reportedBy = settledBy;
+  if (report) reportedBy = report.by === LOBBY_BOT_REPORTER ? 'bot' : 'player';
+  return { reportedBy, settledBy, reporterId, settlerId };
 }
 
-async function walkoverIn(db, tournamentId, matchId, winnerId) {
+/**
+ * Records a walkover (winner_id) and moves the bracket on, in one
+ * transaction: a match is never left done without its winner advanced.
+ * `settlement` (settlementOf) is stored with it.
+ */
+export function recordWalkover(db, tournamentId, matchId, winnerId, settlement) {
+  return inTransaction(db, (client) => walkoverIn(client, tournamentId, matchId, winnerId, settlement));
+}
+
+async function walkoverIn(db, tournamentId, matchId, winnerId, settlement) {
   const repo = MatchRepo(db);
   await db.query(`
     UPDATE axsuck.matches SET status = 'walkover', winner_id = $1, score1 = 0, score2 = 0, pending_report = NULL
     WHERE id = $2
   `, [winnerId, matchId]);
+  await repo.addSettlement(matchId, 'walkover', settlement);
   const match = await repo.getById(matchId);
   const advanced = await repo.advanceWinner(tournamentId, matchId);
   return { match, advanced };
 }
 
 /** Records a score and moves the bracket on, in one transaction. */
-export function recordScore(db, tournamentId, matchId, score1, score2) {
+export function recordScore(db, tournamentId, matchId, score1, score2, settlement) {
   return inTransaction(db, async (client) => {
     const repo = MatchRepo(client);
     const match = await repo.submitResult(matchId, score1, score2);
+    await repo.addSettlement(matchId, 'score', settlement);
     const advanced = await repo.advanceWinner(tournamentId, matchId);
     return { match, advanced };
   });
 }
 
-/** Applies a reported result ({ kind, score1, score2 } or { kind: 'walkover', winner_id }). */
-export async function applyReport(db, tournamentId, matchId, report) {
-  if (report.kind === 'walkover') return recordWalkover(db, tournamentId, matchId, report.winner_id);
-  return recordScore(db, tournamentId, matchId, report.score1, report.score2);
+/**
+ * Applies a reported result ({ kind, by, score1, score2 } or { kind: 'walkover', by, winner_id });
+ * `settledBy` (admin | player | timer) and `settlerId`: what made it count.
+ */
+export async function applyReport(db, tournamentId, matchId, report, settledBy, settlerId = null) {
+  const settlement = settlementOf(settledBy, settlerId, report);
+  if (report.kind === 'walkover') return recordWalkover(db, tournamentId, matchId, report.winner_id, settlement);
+  return recordScore(db, tournamentId, matchId, report.score1, report.score2, settlement);
 }
 
 /**
@@ -71,7 +90,7 @@ export async function settleForfeits(db, tournamentId) {
     if (!m) break;
     // Both forfeited: the first slot goes through (it plays nobody anyway).
     const winner = forfeited.has(m.player1_id) && !forfeited.has(m.player2_id) ? m.player2_id : m.player1_id;
-    await recordWalkover(db, tournamentId, m.id, winner);
+    await recordWalkover(db, tournamentId, m.id, winner, settlementOf('system'));
     settled += 1;
   }
   return settled;
