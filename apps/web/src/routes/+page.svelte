@@ -127,11 +127,6 @@
       toast.error("创建赛事需要管理员权限，请先点击右上角盾牌图标登录");
       return;
     }
-    if (!userState.qqGroup || !userState.id) {
-      toast.error("创建赛事需要先填写 QQ / Discord 联系方式与选手 ID。已为您打开配置面板！");
-      document.getElementById("header-profile-button")?.click();
-      return;
-    }
     createDialog?.start(typeof fromId === "string" ? fromId : "");
   }
 
