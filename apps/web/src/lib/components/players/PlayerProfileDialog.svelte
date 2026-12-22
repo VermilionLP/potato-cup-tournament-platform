@@ -11,6 +11,7 @@
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
   import { userState } from "#lib/player/user.svelte.js";
+  import { needsProfile } from "#lib/player/profile-prompt.js";
   import { buildContact, contactProblem, parseContact, requiredContactProblem } from "#lib/player/contact.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -56,12 +57,7 @@
   // do nothing.
   let pendingAction = $state(null);
 
-  function needsIdentity() {
-    if (userState.qqGroup && userState.id) return false;
-    toast.error("此操作需要先填写 QQ / Discord 联系方式与选手 ID。");
-    document.getElementById("header-profile-button")?.click();
-    return true;
-  }
+  const needsIdentity = needsProfile;
 
   export function openCreate() {
     if (!isAdmin) {
