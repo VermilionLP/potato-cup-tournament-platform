@@ -71,11 +71,11 @@ export function createWtApi({ fetch: fetchImpl = globalThis.fetch, config = wtap
     // WTApi's own { error } text goes along, so a refusal says why.
     const detail = async () => {
       const text = await res.json().then((d) => d?.error, () => null);
-      return text ? `（WTApi：${String(text).slice(0, 200)}）` : '';
+      return text ? ` (WTApi: ${String(text).slice(0, 200)})` : '';
     };
-    if (res.status === 401) throw new WtApiError(`WTApi 不认服务器的 Key（无效或已过期）${await detail()}`, 'BAD_KEY');
-    if (res.status === 403) throw new WtApiError(`服务器的 WTApi Key 没有 ${path} 的权限，或服务器 IP 不在 Key 的白名单里${await detail()}`, 'KEY_FORBIDDEN');
-    if (res.status === 400) throw new WtApiError(`WTApi 拒绝了这个请求${await detail()}`, 'BAD_REQUEST');
+    if (res.status === 401) throw new WtApiError('WTApi 不认服务器的 Key（无效或已过期）' + (await detail()), 'BAD_KEY');
+    if (res.status === 403) throw new WtApiError(`服务器的 WTApi Key 没有 ${path} 的权限，或服务器 IP 不在 Key 的白名单里` + (await detail()), 'KEY_FORBIDDEN');
+    if (res.status === 400) throw new WtApiError('WTApi 拒绝了这个请求' + (await detail()), 'BAD_REQUEST');
     if (res.status === 429) throw new WtApiError('请求太频繁，请稍后再试', 'RATE_LIMITED');
     if (res.status >= 500) throw new WtApiError('游戏服务器暂时不可用，请稍后再试', 'UNAVAILABLE');
     const data = await res.json().catch(() => null);
