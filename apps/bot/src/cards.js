@@ -208,7 +208,7 @@ export function createRenderer({
     final: (data, now) => render(finalCard(data, now, assets)),
     // src/ladder-cards.js (with vehicle pictures)
     ladderSeason: async (s, now) => render(ladderSeasonCard(s, await ladderPictures('season', s, siteUrl, fetcher), now, assets)),
-    ladderChallenge: async (c, now) => render(ladderChallengeCard(c, await ladderPictures('challenge', c, siteUrl, fetcher), now, assets)),
+    ladderChallenge: async (c, now, button) => render(ladderChallengeCard(c, await ladderPictures('challenge', c, siteUrl, fetcher), now, assets, button)),
     ladderDay: async (d, now) => render(ladderDayCard(d, await ladderPictures('day', d, siteUrl, fetcher), now, assets)),
   };
 }

@@ -75,7 +75,7 @@ test('refused: false, the image is still deleted, not tried again for a while', 
 });
 
 /** The commands registered on a stand-in Koishi context. */
-function register(site, buttons) {
+function register(site, buttons, drawn = []) {
   const actions = {};
   const events = {};
   const ctx = {
@@ -87,15 +87,16 @@ function register(site, buttons) {
       return c;
     },
   };
-  const pictures = { cards: { ladderChallenge: async () => png(2, 2) }, h: { image: () => 'PICTURE' } };
+  const pictures = { cards: { ladderChallenge: async (c, now, button) => { drawn.push(button || 'commands'); return png(2, 2); } }, h: { image: () => 'PICTURE' } };
   registerCommands(ctx, site, quiet, pictures, buttons);
   return { actions, events };
 }
 
 test('排位: the card with its button, or the plain card when that fails or in a private chat', async () => {
   const site = { ladderPost: async () => challenge };
+  const drawn = [];
   const run = (bot, extra = {}) => {
-    const { actions } = register(site, createButtonSender({ logger: quiet, fetchImpl }));
+    const { actions } = register(site, createButtonSender({ logger: quiet, fetchImpl }), drawn);
     return actions['排位']({ session: { ...groupSession(bot), ...extra } }, '');
   };
   const good = fakeBot();
@@ -108,6 +109,7 @@ test('排位: the card with its button, or the plain card when that fails or in 
   const direct = fakeBot();
   assert.equal(await run(direct, { isDirect: true }), 'PICTURE');
   assert.equal(direct.calls.length, 0);
+  assert.deepEqual(drawn, ['tap', 'fill', 'tap', 'commands', 'commands'], 'a card without its button shows the commands');
 });
 
 test('a tap accepts the challenge as the one who tapped, once', async () => {
