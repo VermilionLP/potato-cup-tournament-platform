@@ -18,13 +18,14 @@
 // Messages are English (shown on Discord as they are), Chinese with
 // `lang: 'zh'` (the QQ bot).
 
-import { CHALLENGE_TTL_MINUTES, LADDER_BEST_OF, beijingDate, currentPeriod, nextRotation, rotationFrom, vehicleOfDay } from '@potato-cup/shared/ladder-season.js';
+import { CHALLENGE_TTL_MINUTES, LADDER_BEST_OF, beijingDate, currentPeriod, ladderMission, nextRotation, rotationFrom, vehicleOfDay } from '@potato-cup/shared/ladder-season.js';
 import { LadderSeasonRepo, ladderEventName } from '../repositories/ladder-season-repo.js';
 import { LadderRepo } from '../repositories/ladder-repo.js';
 import { WtApiRepo } from '../repositories/wtapi-repo.js';
 import { getPlayerDisplayName } from '../repositories/player-repo.js';
 import { isOpen, uidOf } from './wtapi/lobby-rules.js';
 import { openLobby } from './wtapi/open-lobby.js';
+import { findAircraft, isJetUnit } from './wt-unit-index.js';
 import { claimNotice } from './push-sender.js';
 import { NOTICE_PLATFORMS, noticeText, queueBotNotice } from './bot-notices.js';
 
@@ -94,15 +95,39 @@ async function requireUid(wt, playerId, lang, mine = true) {
   return account;
 }
 
-/** A /queue (kind 'ranked') or /practice (kind 'practice') post for `playerId`. */
-export async function postChallenge(fastify, { playerId, kind, from = 'discord' }, { repo = LadderSeasonRepo(fastify.db), wt = WtApiRepo(fastify.db), now = new Date(), lang = 'en' } = {}) {
+/**
+ * The plane a /practice post asks for by name (findAircraft), marked
+ * `chosen` so the lobby keeps it whatever the day's vehicle. A name it doesn't
+ * know, or a premium vehicle (the lobby can't hand those out), is a 400.
+ */
+export function chosenVehicle(name, lang = 'en', find = findAircraft) {
+  const { vehicle, suggestions } = find(name);
+  if (!vehicle) {
+    const hint = suggestions.length ? say(lang, ` Did you mean: ${suggestions.join(', ')}?`, `你是不是想找：${suggestions.join('、')}？`) : '';
+    throw fail(400, say(lang, `No plane called "${name}".${hint}`, `找不到叫「${name}」的飞机。${hint}`), 'NO_VEHICLE');
+  }
+  if (vehicle.premium) {
+    throw fail(400, say(lang, `${vehicle.name} is a premium vehicle: the lobby can't hand it out. Pick a researchable one.`, `${vehicle.name} 是高级载具，机器人发不了，请换一架可研发的。`), 'PREMIUM');
+  }
+  return { ...vehicle, chosen: true };
+}
+
+/**
+ * A /queue (kind 'ranked') or /practice (kind 'practice') post for
+ * `playerId`. `vehicleName`: practice only, the plane to practise in (else
+ * the day's vehicle).
+ */
+export async function postChallenge(fastify, { playerId, kind, from = 'discord', vehicleName = '' }, { repo = LadderSeasonRepo(fastify.db), wt = WtApiRepo(fastify.db), now = new Date(), lang = 'en' } = {}) {
   if (kind !== 'ranked' && kind !== 'practice') throw fail(400, say(lang, 'Unknown challenge kind.', '未知的挑战类型。'));
+  const wanted = String(vehicleName ?? '').trim();
+  if (wanted && kind === 'ranked') throw fail(400, say(lang, 'Ranked matches are played in the vehicle of the day: a vehicle can only be chosen for /practice.', '排位赛用今日载具，只有练习可以指定飞机。'), 'RANKED_VEHICLE');
+  const chosen = wanted ? chosenVehicle(wanted, lang) : null;
   await requireUid(wt, playerId, lang);
   await repo.expireChallenges();
   const period = await runningPeriod(repo, now);
   if (!period) throw fail(409, say(lang, NO_PERIOD, '现在没有进行中的天梯赛期。'), 'NO_PERIOD');
-  const vehicle = vehicleOfDay(period, beijingDate(now));
-  if (kind === 'practice' && !period.practice_mission_id && !period.mission_id) {
+  const vehicle = chosen || vehicleOfDay(period, beijingDate(now));
+  if (kind === 'practice' && !ladderMission(period, 'practice')) {
     throw fail(409, say(lang, 'No practice map is set for this ladder period yet. Ask an admin.', '这期天梯还没有设置练习图，请联系管理员。'));
   }
   const mine = await repo.openChallengeOf(playerId);
@@ -208,8 +233,9 @@ export async function acceptChallenge(fastify, { playerId, challengeId }, { repo
     const v = await challengeView(fastify.db, fresh || c, { repo, now });
     throw Object.assign(fail(409, closed(v, true), 'CLOSED'), { view: v });
   }
-  // The vehicle of the day it is played (a challenge posted before midnight gets the new day's).
-  const vehicle = vehicleOfDay(period, beijingDate(now)) || c.vehicle || null;
+  // The vehicle of the day it is played (a challenge posted before midnight
+  // gets the new day's), or the plane the practice post chose.
+  const vehicle = (c.vehicle?.chosen ? c.vehicle : null) || vehicleOfDay(period, beijingDate(now)) || c.vehicle || null;
 
   let match = null;
   let eventId;
@@ -226,7 +252,8 @@ export async function acceptChallenge(fastify, { playerId, challengeId }, { repo
   }
 
   const event = { id: eventId, name: ladderEventName(period), game_mode: period.game_mode };
-  const missionId = c.kind === 'practice' ? period.practice_mission_id || period.mission_id : period.mission_id;
+  // The period's jet map for a jet, its prop map for the rest (ladderMission's fallbacks when one isn't set).
+  const missionId = ladderMission(period, c.kind, isJetUnit(vehicle?.unit));
   let lobby = null;
   let lobbyError = null;
   if (!bot?.enabled) lobbyError = 'The lobby bot is off on the site: open a custom battle room yourselves.';
@@ -322,7 +349,7 @@ export async function periodRecord(db, periodId, { repo = LadderSeasonRepo(db) }
   const period = await repo.period(periodId);
   if (!period) return null;
   const matches = await repo.periodMatches(period.tournament_id);
-  const { vehicles, mission_id, practice_mission_id, announced_on, ...shown } = period;
+  const { vehicles, mission_id, practice_mission_id, jet_mission_id, practice_jet_mission_id, announced_on, ...shown } = period;
   return { period: shown, matches, standings: periodStandings(matches) };
 }
 

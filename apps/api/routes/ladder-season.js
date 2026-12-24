@@ -6,13 +6,13 @@
 //   GET    /ladder/season                       the running period, today's vehicle, the next days, open challenges,
 //                                               recent matches; admins also get every period (`periods`)
 //   POST   /ladder/seasons                      admins: a new period {name, game_mode, vehicle_pool, starts_on, ends_on,
-//                                               vehicles: [{name, nation, br}], mission_id, practice_mission_id, rewards}
+//                                               vehicles: [{name, nation, br}], mission_id, practice_mission_id, jet_mission_id, practice_jet_mission_id, rewards}
 //   PUT    /ladder/seasons/:id                  admins: change it (mode / type only while no match was played)
 //   DELETE /ladder/seasons/:id                  admins: delete it (played matches stay and keep counting)
 //
 // Discord bot (BOT_TOKEN; `openid` = "discord-<user id>", bound with the site's code):
 //   GET    /bot/ladder/season                   as GET /ladder/season, for /ranked
-//   POST   /bot/ladder/challenges               {openid, kind: ranked | practice}: /queue or /practice
+//   POST   /bot/ladder/challenges               {openid, kind: ranked | practice, vehicle?}: /queue or /practice (vehicle: practice only, a plane's name)
 //   GET    /bot/ladder/challenges/:id           a challenge's card data (to mark it expired)
 //   POST   /bot/ladder/challenges/:id/accept    {openid}: the first other player takes it
 //   POST   /bot/ladder/challenges/:id/cancel    {openid}: the challenger withdraws it
@@ -88,7 +88,7 @@ export default async function ladderSeasonRoutes(fastify, opts = {}) {
       const unit = v.unit || unitIdOf({ name: v.name, nation: v.nation }, index) || null;
       return { ...v, unit, premium: Boolean(unit && isPremiumUnit(unit, index)) };
     });
-    const ids = [p.mission_id, p.practice_mission_id].filter(Boolean);
+    const ids = [p.mission_id, p.practice_mission_id, p.jet_mission_id, p.practice_jet_mission_id].filter(Boolean);
     if (ids.length) {
       const found = new Set((await missions.byIds(ids, { withHidden: true })).map((m) => String(m.id)));
       if (ids.some((id) => !found.has(String(id)))) throw fastify.httpErrors.badRequest('没有这个地图');
@@ -150,7 +150,7 @@ export default async function ladderSeasonRoutes(fastify, opts = {}) {
     const playerId = await boundPlayer(req.body?.openid);
     try {
       const from = String(req.body?.openid).startsWith('discord-') ? 'discord' : 'qq';
-      return { data: await withDiscord(await postChallenge(fastify, { playerId, kind: String(req.body?.kind || 'ranked'), from }, { repo, lang: langOf(req) })) };
+      return { data: await withDiscord(await postChallenge(fastify, { playerId, kind: String(req.body?.kind || 'ranked'), from, vehicleName: String(req.body?.vehicle ?? '').slice(0, 80) }, { repo, lang: langOf(req) })) };
     } catch (err) {
       throw httpOf(err);
     }

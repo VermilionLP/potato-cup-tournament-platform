@@ -37,13 +37,13 @@
     const today = beijingDate();
     const [y, m, d] = today.split("-").map(Number);
     const end = new Date(Date.UTC(y, m - 1, d + 27)).toISOString().slice(0, 10);
-    return { name: "", game_mode: "rb", vehicle_pool: "prop", starts_on: today, ends_on: end, vehicles: [], mission_id: "", practice_mission_id: "", rewards: "" };
+    return { name: "", game_mode: "rb", vehicle_pool: "prop", starts_on: today, ends_on: end, vehicles: [], mission_id: "", practice_mission_id: "", jet_mission_id: "", practice_jet_mission_id: "", rewards: "" };
   }
 
   function edit(p) {
     editingId = p?.id ?? null;
     draft = p
-      ? { ...p, vehicles: [...(p.vehicles || [])], mission_id: p.mission_id || "", practice_mission_id: p.practice_mission_id || "", rewards: p.rewards || "" }
+      ? { ...p, vehicles: [...(p.vehicles || [])], mission_id: p.mission_id || "", practice_mission_id: p.practice_mission_id || "", jet_mission_id: p.jet_mission_id || "", practice_jet_mission_id: p.practice_jet_mission_id || "", rewards: p.rewards || "" }
       : blank();
   }
 
@@ -179,19 +179,34 @@
               <input type="date" class="field w-full" bind:value={draft.ends_on} />
             </label>
             <label class="space-y-1">
-              <span class="text-small font-semibold text-muted-foreground">排位地图（BO5 决斗图）</span>
+              <span class="text-small font-semibold text-muted-foreground">螺旋桨排位地图（BO5 决斗图）</span>
               <select class="field w-full" bind:value={draft.mission_id}>
-                <option value="">不设置（选手自己开房）</option>
+                <option value="">不设置</option>
                 {#each missions as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
               </select>
             </label>
             <label class="space-y-1">
-              <span class="text-small font-semibold text-muted-foreground">练习地图</span>
-              <select class="field w-full" bind:value={draft.practice_mission_id}>
-                <option value="">用排位地图</option>
+              <span class="text-small font-semibold text-muted-foreground">喷气机排位地图（BO5 决斗图）</span>
+              <select class="field w-full" bind:value={draft.jet_mission_id}>
+                <option value="">不设置</option>
                 {#each missions as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
               </select>
             </label>
+            <label class="space-y-1">
+              <span class="text-small font-semibold text-muted-foreground">螺旋桨练习地图</span>
+              <select class="field w-full" bind:value={draft.practice_mission_id}>
+                <option value="">用螺旋桨排位地图</option>
+                {#each missions as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+              </select>
+            </label>
+            <label class="space-y-1">
+              <span class="text-small font-semibold text-muted-foreground">喷气机练习地图</span>
+              <select class="field w-full" bind:value={draft.practice_jet_mission_id}>
+                <option value="">用喷气机排位地图</option>
+                {#each missions as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+              </select>
+            </label>
+            <p class="text-small text-muted-foreground sm:col-span-2">机器人按当天载具（或练习指定的飞机）是喷气机还是螺旋桨选地图；某一种没设置时用另一种的地图，都没设置就让选手自己开房。</p>
           </div>
 
           <div class="space-y-2">

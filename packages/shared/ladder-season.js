@@ -102,7 +102,8 @@ export function cleanVehicle(v) {
 
 /**
  * A period from an admin's form, cleaned: { name, game_mode, vehicle_pool,
- * starts_on, ends_on, vehicles, mission_id, practice_mission_id, rewards }.
+ * starts_on, ends_on, vehicles, mission_id, practice_mission_id, jet_mission_id,
+ * practice_jet_mission_id, rewards } (the mission ids: prop maps, then jet maps).
  */
 export function cleanPeriod(raw = {}) {
   return {
@@ -114,6 +115,8 @@ export function cleanPeriod(raw = {}) {
     vehicles: (Array.isArray(raw.vehicles) ? raw.vehicles : []).map(cleanVehicle).filter(Boolean),
     mission_id: raw.mission_id ? String(raw.mission_id).trim() : null,
     practice_mission_id: raw.practice_mission_id ? String(raw.practice_mission_id).trim() : null,
+    jet_mission_id: raw.jet_mission_id ? String(raw.jet_mission_id).trim() : null,
+    practice_jet_mission_id: raw.practice_jet_mission_id ? String(raw.practice_jet_mission_id).trim() : null,
     rewards: String(raw.rewards ?? '').trim().slice(0, REWARDS_MAX),
   };
 }
@@ -136,4 +139,19 @@ export function periodProblem(p) {
 /** Whether a challenge is still open at `now` (not taken, cancelled or past its time). */
 export function challengeOpen(c, now = new Date()) {
   return c?.status === 'open' && new Date(c.expires_at).getTime() > new Date(now).getTime();
+}
+
+/**
+ * The map of a ladder lobby: ranked or practice, for a jet or a prop. The
+ * period's map of that kind first, then the nearest one it has (a jet
+ * practice falls back to the jet ranked map, then to the prop maps); null
+ * when it has none.
+ */
+export function ladderMission(period, kind, jet = false) {
+  const p = period || {};
+  const prop = kind === 'practice' ? [p.practice_mission_id, p.mission_id] : [p.mission_id];
+  const jets = kind === 'practice' ? [p.practice_jet_mission_id, p.jet_mission_id] : [p.jet_mission_id];
+  const order = jet ? [...jets, ...prop] : [...prop, ...jets];
+  const rest = kind === 'practice' ? [] : jet ? [p.practice_jet_mission_id, p.practice_mission_id] : [p.practice_mission_id, p.practice_jet_mission_id];
+  return [...order, ...rest].find(Boolean) || null;
 }
