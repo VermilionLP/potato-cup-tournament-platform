@@ -123,10 +123,11 @@ test("vehicle pool labels", async () => {
 });
 
 test("event summary: mode code, type, format and one detail", async () => {
-  const { eventSummary } = await import("../src/lib/event/tournament.js");
+  const { eventLine, eventSummary } = await import("../src/lib/event/tournament.js");
   assert.deepEqual(eventSummary({ game_mode: "rb", vehicle_pool: "prop", format: "swiss", swiss_rounds: 5 }), {
     mode: "RB", modeTitle: "历史模式 · Realistic", pool: "螺旋桨", format: "瑞士轮 · 5 轮", detail: "",
   });
+  assert.equal(eventLine({ tier: "C", event_kind: "weekly", game_mode: "rb", vehicle_pool: "prop", format: "single_elim" }), "C 级 · 周赛 · RB · 螺旋桨 · 单败淘汰");
   assert.equal(eventSummary({ format: "single_elim" }).detail, "");
   assert.equal(eventSummary({ format: "single_elim", loser_advances: true }).detail, "败者晋级");
   const two = eventSummary({ format: "double_elim", playoff_format: "double_elim", swiss_group_size: 8, advance_per_group: 2 });

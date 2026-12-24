@@ -287,3 +287,9 @@ export function eventSummary(t) {
     detail,
   };
 }
+
+/** One line for the lobby: "C 级 · 周赛 · RB · 螺旋桨 · 单败淘汰". */
+export function eventLine(t) {
+  const { mode, pool, format } = eventSummary(t);
+  return [tierTagText(t), mode, pool, format].filter(Boolean).join(" · ");
+}
