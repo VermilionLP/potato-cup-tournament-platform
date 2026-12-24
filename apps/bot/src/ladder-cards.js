@@ -120,13 +120,15 @@ export function ladderChallengeCard(c, pics = {}, now = new Date(), assets = NO_
     next = box({ flexDirection: 'column', gap: 12 }, [
       card({ alignItems: 'center', gap: 10, padding: '12px 16px', background: c.lobby_error ? '#fff7ed' : '#f0fdf4', border: `1px solid ${c.lobby_error ? '#fed7aa' : '#bbf7d0'}` }, [
         icon(c.lobby_error ? 'message-circle-warning' : 'circle-check', 20, c.lobby_error ? C.orangeInk : C.win),
-        text({ fontSize: 15, fontWeight: 700, color: C.ink }, room),
+        box({ flexDirection: 'column', gap: 4 }, [
+          text({ fontSize: 15, fontWeight: 700, color: C.ink }, room),
+          ranked && !c.lobby_error
+            ? text({ fontSize: 14, color: C.muted }, `打完后机器人按对局结果自动记分，不用报分也不用确认${c.match_id ? `（比赛编号 #${c.match_id}）` : ''}`)
+            : null,
+        ].filter(Boolean)),
       ]),
       ranked && c.lobby_error
         ? commands([['报分 3:1', '打完报分（自己的比分在前）', true], ['确认', '对手确认']], c.match_id ? `比赛编号 #${c.match_id}` : `在群里 ${BOT} 后发送`)
-        : null,
-      ranked && !c.lobby_error
-        ? text({ fontSize: 14, color: C.muted }, `打完后机器人按对局结果自动记分，不用报分${c.match_id ? `（比赛编号 #${c.match_id}）` : ''}`)
         : null,
     ].filter(Boolean));
   } else {
@@ -218,7 +220,7 @@ export function ladderSeasonCard(s, pics = {}, now = new Date(), assets = NO_ASS
       text({ fontSize: 14, color: C.ink, lineHeight: 1.5, flexShrink: 1 }, `本期奖励：${String(p.rewards).replace(/\s*\n\s*/g, '；')}`),
     ]));
   }
-  body.push(commands([['排位', '发起挑战', true], ['接受 编号', '应战'], ['练习', '开练习房']], '需要先在网站绑定游戏 UID'));
+  body.push(commands([['排位', '发起挑战', true], ['接受 编号', '应战'], ['练习', '开练习房']], '需要先在网站绑定游戏 UID · 打完自动记分'));
   return page({
     iconName: 'zap',
     title: '天梯赛',

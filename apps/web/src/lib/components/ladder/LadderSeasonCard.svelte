@@ -183,15 +183,12 @@
             </li>
             <li class="flex gap-2.5">
               <span class="num flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">3</span>
-              <div class="space-y-1">
-                <div>打完报分（自己的比分在前），对手确认后计入天梯分</div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-muted-foreground">Discord</span><code class="rounded bg-muted px-1.5 py-0.5">/report 3:1</code>
-                  <span class="ml-1 text-muted-foreground">QQ</span><code class="rounded bg-muted px-1.5 py-0.5">报分 3:1</code>
-                </div>
-              </div>
+              <div>打完机器人读取对局结果，直接计入天梯分，不用报分也不用确认</div>
             </li>
           </ol>
+          <div class="text-xs text-muted-foreground">
+            机器人没开成房间时：自己开自定义房间，打完 <code class="rounded bg-muted px-1">/report 3:1</code> 或「报分 3:1」（自己的比分在前），对手确认。比分记错了请找管理员。
+          </div>
           <div class="text-xs text-muted-foreground">
             没收到房间邀请：<code class="rounded bg-muted px-1">/invite</code> 或「重新邀请」；对手没来、一局没打：<code class="rounded bg-muted px-1">/cancelmatch</code> 或「取消比赛」，不计分。房间超时关闭且一局没打会自动取消。
           </div>
