@@ -95,11 +95,13 @@ function avatar(src, name, { size = 96, lit = true, empty = false } = {}) {
   return box({ padding: 4, borderRadius: 26, border: `3px solid ${lit ? C.orange : C.line}`, flexShrink: 0 }, [inner]);
 }
 
-function person({ name, standing, src, empty = false, lit = true, caption }) {
+function person({ name, standing, src, empty = false, lit = true, caption, size = 34 }) {
   return box({ flexDirection: 'column', alignItems: 'center', gap: 8, width: 190 }, [
     avatar(src, name, { empty, lit }),
     caption ? label(caption, empty ? C.faint : C.orange) : null,
-    txt({ fontFamily: DISPLAY_FONT, fontSize: 34, fontWeight: 700, lineHeight: 1, color: empty ? C.faint : C.ink, maxWidth: 190, overflow: 'hidden' }, empty ? 'Anyone' : name),
+    empty
+      ? txt({ fontFamily: DISPLAY_FONT, fontSize: 34, fontWeight: 700, lineHeight: 1, color: C.faint }, 'Anyone')
+      : fittedName(name, 190, size),
     standing ? txt({ fontSize: 16, color: C.muted }, `${standing.mmr} MMR${standing.tier ? ` · ${standing.tier}` : ''}`) : null,
   ]);
 }
@@ -154,6 +156,8 @@ export function challengeTree(c, pics = {}, mark = null) {
   else if (state === 'accepted') status = ranked ? `MATCH ON${c.match_id ? ` · #${c.match_id}` : ''}` : 'PRACTICE LOBBY OPEN';
   else status = c.status === 'cancelled' ? 'CANCELLED' : 'EXPIRED · NOBODY ACCEPTED';
   const dim = state === 'closed';
+  // Both names at one size, so a long name doesn't dwarf the other side.
+  const size = Math.min(34, nameSize(Math.max(nameWidth(c.challenger), c.opponent ? nameWidth(c.opponent) : 0)));
   return frame([
     header(title, chips, mark),
     panel({ flexDirection: 'column', opacity: dim ? 0.6 : 1 }, [
@@ -162,10 +166,10 @@ export function challengeTree(c, pics = {}, mark = null) {
         backgroundImage: 'linear-gradient(90deg, rgba(249,115,22,0.16) 0%, rgba(249,115,22,0.04) 45%, rgba(0,0,0,0) 60%)',
       }, [
         box({ alignItems: 'center', gap: 6 }, [
-          person({ name: c.challenger, standing: c.standing, src: pics.challenger, caption: 'CHALLENGER' }),
+          person({ name: c.challenger, standing: c.standing, src: pics.challenger, caption: 'CHALLENGER', size }),
           txt({ fontFamily: DISPLAY_FONT, fontSize: 40, fontWeight: 700, color: C.faint, width: 50, justifyContent: 'center' }, 'VS'),
           c.opponent
-            ? person({ name: c.opponent, src: pics.opponent, caption: 'OPPONENT', lit: false })
+            ? person({ name: c.opponent, src: pics.opponent, caption: 'OPPONENT', lit: false, size })
             : person({ empty: true, caption: state === 'open' ? 'WAITING' : '—' }),
         ]),
         vehicleBlock(c.vehicle, pics.vehicle, { width: 380, height: 190 }),
