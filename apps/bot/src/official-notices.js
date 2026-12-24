@@ -9,6 +9,10 @@
 // this bot for the person, so only players who signed in or bound with it
 // are @-ed (`mention_openids`, apps/api lib/bot-notices.js).
 //
+// Several groups get the same notices (createGroupsPoster). The first is the
+// main one: the community bot stands in there only, and admin alerts go
+// nowhere else. The others are posted to once per notice, whatever comes of it.
+//
 // A refused Markdown message is sent once more as plain text. When QQ says
 // the bot may not speak (or not now), it stops trying for a while; a notice
 // that is refused MAX_TRIES times is left alone, so it does not hold up the rest.
@@ -39,9 +43,10 @@ export const mentionTag = (openid) => `<qqbot-at-user id="${openid}" />`;
 /**
  * (notice) => true when the official bot posted it, false when it is left to
  * the community bot. `getBot()`: the online official bot or null; `group`:
- * the group's openid; `cards`: the renderer, or null (text only).
+ * the group's openid; `cards`: the renderer, or null (text only);
+ * `mentionsOf`: the openids to @ there.
  */
-export function createOfficialPoster({ getBot, group, cards = null, logger = console, now = () => Date.now(), fetchImpl = fetch, timeoutMs = SEND_TIMEOUT_MS }) {
+export function createOfficialPoster({ getBot, group, cards = null, logger = console, now = () => Date.now(), fetchImpl = fetch, timeoutMs = SEND_TIMEOUT_MS, mentionsOf = (notice) => notice.mention_openids }) {
   let offUntil = 0;
   const failures = new Map(); // notice id -> times refused
 
@@ -62,7 +67,7 @@ export function createOfficialPoster({ getBot, group, cards = null, logger = con
     const send = (data) => bot.internal.sendMessage(group, data);
     const plain = () => send({ msg_type: 0, content: noTags(notice.text) });
     const keyboard = noticeKeyboard(notice, { callback });
-    const mentions = notice.mention_openids || [];
+    const mentions = mentionsOf(notice) || [];
     const card = await draw(notice, callback);
     if (!keyboard && !mentions.length && !card) return plain();
     const rich = (image = '') => send({
@@ -97,5 +102,30 @@ export function createOfficialPoster({ getBot, group, cards = null, logger = con
       logger.warn?.(`[official] #${notice.id} (${notice.kind}) not sent${pause ? `, not trying again for ${pause / 1000} s` : ''}: ${why(err)}`);
       return false;
     }
+  };
+}
+
+/**
+ * createOfficialPoster for one or more groups: true when the main (first)
+ * group has the notice. Each group's trouble is its own, and a notice tried
+ * again for the main group is not posted twice in the others.
+ */
+export function createGroupsPoster({ groups: [main, ...others], logger = console, ...options }) {
+  const poster = (group, mentionsOf) => createOfficialPoster({ ...options, logger, group, mentionsOf });
+  const inGroup = (n, group) => (n.mention_openids || []).map((openid) => [openid, n.mention_groups?.[openid]?.[group]]);
+  // The main group: everyone, by the openid seen there or else their best-known one. The others: who was seen there.
+  const inMain = poster(main, (n) => inGroup(n, main).map(([openid, there]) => there || openid));
+  const elsewhere = others.map((group) => ({ group, post: poster(group, (n) => inGroup(n, group).map(([, there]) => there).filter(Boolean)) }));
+  const offered = new Set(); // notices the other groups had their turn with
+  return async (notice) => {
+    const sent = await inMain(notice);
+    if (elsewhere.length && notice.kind !== 'admin' && !offered.has(notice.id)) {
+      offered.add(notice.id);
+      if (offered.size > 1000) offered.delete(offered.values().next().value);
+      for (const { group, post } of elsewhere) {
+        if (!(await post(notice))) logger.warn?.(`[official] #${notice.id} (${notice.kind}) did not reach group ${group}`);
+      }
+    }
+    return sent;
   };
 }

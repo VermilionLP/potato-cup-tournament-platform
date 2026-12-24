@@ -36,7 +36,8 @@ export function readConfig(env) {
         // The group's openid (状态 in the group shows it): this bot posts the
         // site's notices there, with buttons (official-notices.js); the
         // community bot only what it cannot. Empty: the community bot posts all.
-        group: (env.QQ_GROUP_OPENID || '').trim() || null,
+        // Several, comma separated: the first is the main group, the others get the same notices (admin alerts stay in the main one).
+        groups: [...new Set((env.QQ_GROUP_OPENID || '').split(/[,\s]+/).filter(Boolean))],
         // Events to receive. Default USER_MESSAGE (1 << 25): group messages
         // that @ the bot and private (C2C) messages, and INTERACTION
         // (1 << 26): taps on the cards' buttons, dropped again when QQ does

@@ -29,9 +29,16 @@ export function BotRepo(db) {
       `, [openid, playerId]);
     },
 
-    /** The official QQ bot saw this openid in a group: the one it can @ there. How many rows (0: not bound). */
-    async seenInGroup(openid) {
-      return (await db.query('UPDATE axsuck.qq_bindings SET group_seen_at = NOW() WHERE openid = $1', [openid])).rowCount;
+    /** The official QQ bot saw this openid in a group (`group`: its openid): the one it can @ there. How many rows (0: not bound). */
+    async seenInGroup(openid, group = null) {
+      const { rowCount } = await db.query('UPDATE axsuck.qq_bindings SET group_seen_at = NOW() WHERE openid = $1', [openid]);
+      if (rowCount && group) {
+        await db.query(`
+          INSERT INTO axsuck.qq_group_seen (group_openid, openid) VALUES ($1, $2)
+          ON CONFLICT (group_openid, openid) DO UPDATE SET seen_at = NOW()
+        `, [group, openid]);
+      }
+      return rowCount;
     },
 
     /** Removes one openid's binding; how many rows went. */

@@ -46,7 +46,7 @@ export function createSite({ siteUrl, botToken, timeoutMs = 8000, fetchImpl = fe
     }),
     bind: (code, openid) => call('POST', '/bot/bind', { code, openid }),
     /** This openid was seen in the QQ group: the site @s its player there with it. { bound } */
-    seenInGroup: (openid) => call('POST', '/bot/seen', { openid }),
+    seenInGroup: (openid, group) => call('POST', '/bot/seen', { openid, group }),
     /** Signing in on the site: who sent this login code ({ username, name } from Discord). { player_id } or null when new. */
     login: (code, openid, profile = {}) => call('POST', '/bot/login', { code, openid, ...profile }),
     unbind: (openid) => call('DELETE', `/bot/bind/${enc(openid)}`),

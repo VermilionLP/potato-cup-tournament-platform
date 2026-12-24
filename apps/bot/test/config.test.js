@@ -18,6 +18,13 @@ test('official bot alone: no sandbox; group @, private message and button intent
   assert.equal(readConfig({ QQ_APP_ID: '102', QQ_APP_SECRET: 's', QQ_INTENTS: '1073741824' }).qq.intents, 1 << 30);
 });
 
+test('the groups the official bot posts in: none, one or several', () => {
+  const groups = (value) => readConfig({ QQ_APP_ID: '1', QQ_APP_SECRET: 's', QQ_GROUP_OPENID: value }).qq.groups;
+  assert.deepEqual(groups(undefined), []);
+  assert.deepEqual(groups(' A '), ['A']);
+  assert.deepEqual(groups('A, B,A,'), ['A', 'B']);
+});
+
 test('official bot needs both id and secret', () => {
   assert.equal(readConfig({ QQ_APP_ID: '102' }).problems.length, 1);
 });

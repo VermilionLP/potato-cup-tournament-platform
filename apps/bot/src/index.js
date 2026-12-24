@@ -18,7 +18,7 @@ import { registerCommands } from './commands.js';
 import { createRenderer } from './cards.js';
 import { startNoticeLoop } from './notices.js';
 import { guardInteractions } from './qq-buttons.js';
-import { createOfficialPoster } from './official-notices.js';
+import { createGroupsPoster } from './official-notices.js';
 import { registerDiscord } from './discord/commands.js';
 import { noticePayload } from './discord/text.js';
 import { sendToChannel } from './discord/rest.js';
@@ -132,11 +132,11 @@ if (config.botToken) {
     registerDiscord(app, { site, siteUrl: config.siteUrl, publicUrl, render: pictures?.cards.render || null, logger: discordLog, ladderRole: config.discord.ladderRole });
   }
   // The QQ group's notices: the official bot posts them (QQ_GROUP_OPENID), the community bot what it cannot.
-  if (config.onebot || config.qq?.group) {
+  if (config.onebot || config.qq?.groups.length) {
     // The online OneBot bot, or null while NapCat is down or logging in, or without one.
     const getBot = () => app.bots.find((b) => b.platform === 'onebot' && b.status === Universal.Status.ONLINE) || null;
     const officialBot = () => app.bots.find((b) => b.platform === 'qq' && b.adapter && b.status === Universal.Status.ONLINE) || null;
-    const first = config.qq?.group ? createOfficialPoster({ getBot: officialBot, group: config.qq.group, cards: pictures?.cards || null }) : null;
+    const first = config.qq?.groups.length ? createGroupsPoster({ getBot: officialBot, groups: config.qq.groups, cards: pictures?.cards || null }) : null;
     startNoticeLoop({ site, getBot, groupId: config.onebot?.noticeGroup, h, cards: pictures?.cards || null, first });
   }
   if (config.discord?.noticeChannel) {
@@ -218,8 +218,8 @@ if (config.botToken) {
 
 await app.start();
 console.log(`[bot] started: ${[
-  config.qq && `official QQ bot${config.qq.group ? ' (posts the group notices)' : ''}`,
-  config.onebot && `community bot (${config.qq?.group ? 'stands in for notices' : 'notices'} to ${config.onebot.noticeGroup})`,
+  config.qq && `official QQ bot${config.qq.groups.length ? ` (notices to ${config.qq.groups.length} group${config.qq.groups.length > 1 ? 's' : ''})` : ''}`,
+  config.onebot && `community bot (${config.qq?.groups.length ? 'stands in for notices' : 'notices'} to ${config.onebot.noticeGroup})`,
   config.discord && `Discord bot (${config.discord.noticeChannel ? `notices to channel ${config.discord.noticeChannel}` : 'no notice channel'})`,
 ].filter(Boolean).join(', ')}`);
 // The log channel says the bot (re)started: a restart in the middle of a match shows there.
