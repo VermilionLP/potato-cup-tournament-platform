@@ -1,6 +1,6 @@
 <script>
   // Lobby: the event that matters now on top (LobbyHero), the other upcoming
-  // / running events (filtered by status, 8 at a time), then finished ones
+  // / running events (filtered by status when there are many, 8 at a time), then finished ones
   // 5 at a time; the type / tier filters open with 筛选. Rows and the create-event wizard live in #lib/components/lobby.
   import { FilterBar, FilterGroup } from "#lib/components/ui/filter-group/index.js";
   import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
@@ -216,7 +216,7 @@
       {#if otherActive.length}
         <div class="space-y-3">
           <h2 class="text-heading font-bold text-foreground">其他赛事</h2>
-          {#if statusChips.length > 2}
+          {#if otherActive.length > 5 && statusChips.length > 2}
             <FilterBar>
               <FilterGroup
                 label="状态"

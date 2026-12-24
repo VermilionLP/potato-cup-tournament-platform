@@ -44,6 +44,6 @@
         <Trash2Icon class="h-4 w-4" />
       </button>
     {/if}
-    <span class="{isAdmin ? '' : 'ml-auto'} pointer-events-none whitespace-nowrap font-bold text-brand-ink md:ml-0 md:w-12 md:text-right">{actionLabel(t)}</span>
+    <span class="{isAdmin ? '' : 'ml-auto'} pointer-events-none whitespace-nowrap font-bold text-brand-ink md:ml-0 md:w-12 md:text-right">{registered && t.status === "registration" ? "查看" : actionLabel(t)}</span>
   </div>
 </div>
