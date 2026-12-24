@@ -214,3 +214,23 @@ test('PATCH goes out upper case (fetch leaves a lower-case "patch" as it is)', a
   assert.deepEqual(await patch(http, '/channels/1/messages/2', { content: 'x' }), { id: 'm' });
   assert.deepEqual(calls, [['/channels/1/messages/2', 'PATCH', { content: 'x' }]]);
 });
+
+import { lobbyTree, nameSize, nameWidth } from '../src/discord/ladder-card.js';
+import { embedCard as plainCard } from '../src/discord/cards.js';
+
+test('lobby picture: both names at one size that fits the longer, the room, the next steps', () => {
+  assert.equal(nameWidth('老鸢呸'), 6);
+  assert.equal(nameWidth('萌新の虎-美利坚空战猫娘'), 23);
+  const d = { a: '老鸢呸', b: '萌新の虎-美利坚空战猫娘', room: 'PC · Ladder', vehicle: 'P-51C-10-NT', ladder: true, best_of: 5 };
+  const json = JSON.stringify(lobbyTree(d));
+  const sizes = [...json.matchAll(/"fontSize":(\d+),"fontWeight":700,"lineHeight":1.15/g)].map((m) => Number(m[1]));
+  assert.deepEqual(sizes, [nameSize(23), nameSize(23)]);
+  assert.match(json, /PC · Ladder/);
+  assert.match(json, /score counts by itself/);
+  assert.doesNotMatch(JSON.stringify(lobbyTree({ ...d, ladder: false, best_of: null })), /score counts by itself/);
+});
+
+test('versus row: text after the second name is not read as part of it', () => {
+  const json = JSON.stringify(plainCard({ title: 'T', description: '**A** vs **Bob** · **BO5**' }));
+  assert.doesNotMatch(json, /"Bob\*\*/);
+});

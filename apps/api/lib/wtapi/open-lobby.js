@@ -40,7 +40,11 @@ export async function openLobby(fastify, {
       matchId: match.id,
       text: noticeText.lobby(event?.name, match.player1_id, match.player2_id, lobbyName(event), slotbar ? vehicle.name : null),
       mention: [match.player1_id, match.player2_id],
-      data: { event: event?.name || null, a: match.player1_id, b: match.player2_id, room: lobbyName(event), vehicle: slotbar ? vehicle.name : null, ...noticeData },
+      data: {
+        event: event?.name || null, a: match.player1_id, b: match.player2_id, room: lobbyName(event),
+        vehicle: slotbar ? vehicle.name : null, vehicle_unit: slotbar ? vehicle.unit || null : null, vehicle_nation: slotbar ? vehicle.nation || null : null,
+        game_mode: event?.game_mode || null, vehicle_pool: event?.vehicle_pool || null, ...noticeData,
+      },
     }, fastify.log);
   }
   return row;

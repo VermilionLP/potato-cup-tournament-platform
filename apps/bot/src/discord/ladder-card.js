@@ -8,6 +8,9 @@
 //              expired / cancelled)
 //   day        the vehicle of the day (ladder_day notice), tomorrow's below
 //   season     /ranked: today's vehicle and the next days as tiles
+//   lobby      the `lobby` notice: both players (avatars, names that fit),
+//              the vehicle given in the room, the room's name to look for
+//              and what happens next (ranked: the score counts by itself)
 //
 // ladder.js marks its payloads with LADDER_PICTURE ({ kind, data }); the
 // picture hook (rest.js usePictures, set in commands.js) draws them here.
@@ -99,6 +102,22 @@ function person({ name, standing, src, empty = false, lit = true, caption }) {
     txt({ fontFamily: DISPLAY_FONT, fontSize: 34, fontWeight: 700, lineHeight: 1, color: empty ? C.faint : C.ink, maxWidth: 190, overflow: 'hidden' }, empty ? 'Anyone' : name),
     standing ? txt({ fontSize: 16, color: C.muted }, `${standing.mmr} MMR${standing.tier ? ` · ${standing.tier}` : ''}`) : null,
   ]);
+}
+
+/** A name's width in Latin letters (CJK and other wide characters count twice). */
+export function nameWidth(name) {
+  return [...String(name || '')].reduce((n, ch) => n + (/[\u1100-\uffff]/.test(ch) ? 2 : 1), 0);
+}
+
+/** The font size that fits names of this width on two lines of a 200 px column. */
+export const nameSize = (w) => (w <= 10 ? 36 : w <= 14 ? 30 : w <= 20 ? 24 : 20);
+
+/** A player's name at `size`, centred, at most two lines of `width` px. */
+function fittedName(name, width, size) {
+  return txt({
+    fontFamily: DISPLAY_FONT, fontSize: size, fontWeight: 700, lineHeight: 1.15, color: C.ink,
+    width, justifyContent: 'center', textAlign: 'center', maxHeight: Math.ceil(size * 1.15 * 2), overflow: 'hidden',
+  }, name);
 }
 
 /** The vehicle block: big picture, name, BR and nation. */
@@ -213,6 +232,63 @@ export function seasonTree(s, pics = {}, mark = null) {
   ]);
 }
 
+/**
+ * The `lobby` notice: the room is open. `d`: the notice data (a, b, room,
+ * vehicle, vehicle_unit, ladder, best_of, event, game_mode, vehicle_pool).
+ * `pics`: { a, b (avatars), vehicle }.
+ */
+export function lobbyTree(d, pics = {}, mark = null) {
+  const ranked = !!d.ladder && d.best_of != null;
+  const chips = [
+    d.best_of ? chip(`BO${d.best_of}`, { strong: true }) : null,
+    d.ladder && !ranked ? chip('UNRATED', { color: C.info }) : null,
+    chip(MODES[d.game_mode] || 'RB'),
+    POOLS[d.vehicle_pool] ? chip(POOLS[d.vehicle_pool]) : null,
+  ];
+  // One size for both names, so a long name doesn't make the sides look unequal.
+  const size = nameSize(Math.max(nameWidth(d.a), nameWidth(d.b)));
+  const side = (name, src) => box({ flexDirection: 'column', alignItems: 'center', gap: 10, width: 200 }, [
+    avatar(src, name, { size: 88 }),
+    fittedName(name, 200, size),
+  ]);
+  const step = (n, words) => box({ alignItems: 'center', gap: 12 }, [
+    txt({ width: 30, height: 30, borderRadius: 15, background: C.orange, color: C.page, fontSize: 17, fontWeight: 700, justifyContent: 'center', alignItems: 'center' }, n),
+    txt({ fontSize: 19, color: C.body, flexShrink: 1 }, words),
+  ]);
+  const last = ranked ? 'Play the BO5: the score counts by itself when the battle ends.'
+    : d.ladder ? 'Practice as long as you like: nothing is scored.'
+      : 'Play the match: the referee records the score.';
+  return frame([
+    header(d.event || (ranked ? 'Ranked Ladder' : 'Match lobby'), chips, mark),
+    panel({ flexDirection: 'column' }, [
+      box({
+        alignItems: 'center', justifyContent: 'space-between', padding: '24px 28px',
+        backgroundImage: 'linear-gradient(90deg, rgba(249,115,22,0.16) 0%, rgba(249,115,22,0.04) 50%, rgba(0,0,0,0) 62%)',
+      }, [
+        box({ alignItems: 'flex-start', gap: 4 }, [
+          side(d.a, pics.a),
+          txt({ fontFamily: DISPLAY_FONT, fontSize: 40, fontWeight: 700, color: C.orange, width: 56, height: 96, alignItems: 'center', justifyContent: 'center' }, 'VS'),
+          side(d.b, pics.b),
+        ]),
+        d.vehicle
+          ? vehicleBlock({ name: d.vehicle, nation: d.vehicle_nation }, pics.vehicle, { width: 380, height: 180, caption: 'GIVEN TO YOU IN THE ROOM' })
+          : box({ flexDirection: 'column', alignItems: 'center', gap: 8, width: 380 }, [
+            label('VEHICLE'),
+            txt({ fontSize: 22, fontWeight: 700, color: C.ink }, 'Bring your own lineup'),
+          ]),
+      ]),
+      box({ flexDirection: 'column', gap: 12, padding: '18px 28px 20px', borderTop: `1px solid ${C.line}` }, [
+        box({ alignItems: 'center', gap: 14 }, [
+          label('ROOM'),
+          txt({ fontSize: 22, fontWeight: 700, color: C.orangeSoft, background: C.tile, borderRadius: 10, padding: '6px 14px' }, d.room || '—'),
+        ]),
+        step('1', 'Open War Thunder and accept the room invite (both of you are invited).'),
+        step('2', last),
+      ]),
+    ]),
+  ]);
+}
+
 // ---- Drawing a marked payload ----
 
 const big = async (publicUrl, unit, fetcher) => (await vehiclePicture(publicUrl, unit, fetcher, 'images')) || vehiclePicture(publicUrl, unit, fetcher);
@@ -227,6 +303,14 @@ export async function picturesFor(kind, data, { publicUrl, bot = null, fetcher =
       data.vehicle?.unit ? big(publicUrl, data.vehicle.unit, fetcher) : null,
     ]);
     return { challenger, opponent, vehicle };
+  }
+  if (kind === 'lobby') {
+    const [a, b, vehicle] = await Promise.all([
+      bot && firstId([data.discord?.a]) ? discordAvatar(bot, firstId([data.discord.a]), fetcher) : null,
+      bot && firstId([data.discord?.b]) ? discordAvatar(bot, firstId([data.discord.b]), fetcher) : null,
+      data.vehicle_unit ? big(publicUrl, data.vehicle_unit, fetcher) : null,
+    ]);
+    return { a, b, vehicle };
   }
   if (kind === 'day') {
     const [vehicle, tomorrow] = await Promise.all([
@@ -243,7 +327,7 @@ export async function picturesFor(kind, data, { publicUrl, bot = null, fetcher =
   return { today, days };
 }
 
-const TREES = { challenge: challengeTree, day: dayTree, season: seasonTree };
+const TREES = { challenge: challengeTree, day: dayTree, season: seasonTree, lobby: lobbyTree };
 
 /**
  * A payload ladder.js marked, as a picture (`ladder.png`) with its buttons
