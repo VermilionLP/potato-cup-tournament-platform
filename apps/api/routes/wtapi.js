@@ -57,7 +57,7 @@ export default async function wtapiRoutes(fastify, opts = {}) {
 
   const httpError = (err) => {
     if (!(err instanceof WtApiError)) return err;
-    const status = { NOT_CONFIGURED: 'serviceUnavailable', BAD_NICK: 'badRequest', NOT_DELIVERED: 'conflict', RATE_LIMITED: 'tooManyRequests' }[err.code] || 'badGateway';
+    const status = { NOT_CONFIGURED: 'serviceUnavailable', BAD_NICK: 'badRequest', BAD_REQUEST: 'badRequest', NOT_DELIVERED: 'conflict', RATE_LIMITED: 'tooManyRequests' }[err.code] || 'badGateway';
     if (status === 'badGateway') fastify.log?.warn({ err }, 'WTApi request failed');
     return Object.assign(fastify.httpErrors[status](err.message), { code: err.code });
   };

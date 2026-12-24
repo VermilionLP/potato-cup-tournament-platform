@@ -43,6 +43,10 @@ test('WTApi HTTP: key in the header, nick searched, codes and errors', async () 
   await assert.rejects(status(401).search('Verm'), (e) => e.code === 'BAD_KEY');
   // 403: a valid key without this endpoint's permission (or a non-whitelisted IP), named in the message.
   await assert.rejects(status(403).sendCode('7'), (e) => e.code === 'KEY_FORBIDDEN' && e.message.includes('/v1/authservice/otpviachat'));
+  // WTApi's own error text is passed on.
+  const said = (n) => createWtApi({ fetch: async () => ({ ok: false, status: n, json: async () => ({ error: 'Access to this endpoint is not allowed' }) }), config: { key: 'k', base: 'x', enabled: true } });
+  await assert.rejects(said(403).sendCode('7'), (e) => e.code === 'KEY_FORBIDDEN' && e.message.includes('Access to this endpoint is not allowed'));
+  await assert.rejects(said(400).sendCode('7'), (e) => e.code === 'BAD_REQUEST' && e.message.includes('WTApi'));
   const none = createWtApi({ fetch, config: { key: '', base: 'x', enabled: false } });
   await assert.rejects(none.search('Verm'), (e) => e.code === 'NOT_CONFIGURED');
 });
