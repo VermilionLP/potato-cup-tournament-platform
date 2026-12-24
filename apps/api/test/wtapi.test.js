@@ -665,6 +665,7 @@ test('a battle result becomes the lobby bot score report, when the event wants i
     repo: { preset: async () => preset },
     matches: { getById: async () => match },
     submit: async (f, tid, m, by, report) => { sent.push([tid, m.id, by, report]); return { report: 'pending' }; },
+    ladder: async () => false,
   };
   assert.deepEqual(await reportBattle({}, row, result, deps), { report: 'pending' });
   assert.deepEqual(sent[0], ['t1', 3, LOBBY_BOT_REPORTER, { kind: 'score', score1: 2, score2: 0 }]);
@@ -677,6 +678,21 @@ test('a battle result becomes the lobby bot score report, when the event wants i
   match = { ...match, pending_report: null, status: 'completed' };
   assert.equal(await reportBattle({}, row, result, deps), null);
   assert.equal(sent.length, 1);
+
+  // A ladder match: the result counts at once (settled by the system), over a player's waiting report.
+  const applied = [];
+  let afters = 0;
+  const ladderDeps = {
+    ...deps,
+    ladder: async () => true,
+    apply: async (db, tid, id, report, settledBy) => { applied.push([tid, id, report.score1, report.score2, report.by, settledBy]); return { match: { id } }; },
+    after: async () => { afters += 1; },
+  };
+  match = { ...match, status: 'pending', pending_report: { kind: 'score', by: 'B', score1: 0, score2: 2 } };
+  assert.equal((await reportBattle({}, row, result, ladderDeps)).report, 'recorded');
+  assert.deepEqual(applied, [['t1', 3, 2, 0, LOBBY_BOT_REPORTER, 'system']]);
+  assert.equal(afters, 1);
+  assert.equal(sent.length, 1, 'no report to confirm');
 
   // Either player confirms or disputes the bot's score; the same score from a player confirms it.
   const m = { player1_id: 'A', player2_id: 'B', pending_report: { kind: 'score', score1: 2, score2: 0, by: LOBBY_BOT_REPORTER, disputed: false } };

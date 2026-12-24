@@ -104,7 +104,7 @@ export function textLine(line, style, now) {
 
 // ---- Special rows ----
 
-const VERSUS = /^\*\*(.+?)\*\* vs \*\*(.+?)\*\*$/;
+const VERSUS = /^\*\*([^*]+)\*\* vs \*\*([^*]+)\*\*$/;
 const SCORE = /^\*\*(.+?)\*\* (\d+) : (\d+) \*\*(.+?)\*\*(.*)$/;
 
 function versusRow(a, b, accent, mid = null) {

@@ -45,7 +45,13 @@ test('notices: English embeds, @s in the text, links to the event', () => {
   assert.match(result.embeds[0].description, /\*\*Alpha\*\* 2 : 1 \*\*Bravo\*\* · Alpha wins\n\*\*Delta\*\* wins by walkover \(Charlie forfeited\)/);
 
   const lobby = noticePayload({ kind: 'lobby', tournament_id: 'w', items: [{ a: 'A', b: 'B', room: 'PC · W', vehicle: 'F-16A' }] }, SITE);
-  assert.match(lobby.embeds[0].description, /PC · W.*\n.*F-16A/s);
+  assert.deepEqual(lobby.embeds[0].fields.map((f) => f.value), ['F-16A', 'PC · W']);
+  assert.equal(lobby.embeds[0].description.split('\n')[0], '**A** vs **B**', 'nothing after the names: the card reads it as the versus row');
+  const mark = Object.getOwnPropertySymbols(lobby).map((k) => lobby[k])[0];
+  assert.equal(mark.kind, 'lobby', 'drawn as the lobby picture');
+  const ranked = noticePayload({ kind: 'lobby', mentions: ['123456789012345678'], items: [{ a: 'A', b: 'B', room: 'R', ladder: true, best_of: 5 }] }, SITE);
+  assert.match(ranked.embeds[0].description, /counts by itself/);
+  assert.match(Object.getOwnPropertySymbols(ranked).map((k) => ranked[k])[0].content, /^<@123456789012345678> /, 'the @ stays in the picture message');
 
   // Older rows without data: the site's text, translated where it can be.
   const old = noticePayload({ kind: 'unknown', text: '现在不能进行这个操作', items: [] }, SITE);

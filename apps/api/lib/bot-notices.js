@@ -308,7 +308,12 @@ export async function pendingNotices(db, limit = 20, platform = 'qq') {
   if (platform === 'discord') {
     // @ the Discord accounts bound to the players (none for players who bound none).
     const bound = await discordIdsOf(db, list.flatMap((r) => r.mention_players || []));
-    list = list.map((r) => ({ ...r, mentions: [...new Set((r.mention_players || []).flatMap((id) => bound.get(id) || []))] }));
+    list = list.map((r) => ({
+      ...r,
+      mentions: [...new Set((r.mention_players || []).flatMap((id) => bound.get(id) || []))],
+      // The lobby card shows each player's Discord avatar: whose account is whose.
+      ...(r.kind === 'lobby' && r.data ? { data: { ...r.data, discord: { a: bound.get(r.data.a)?.[0] || null, b: bound.get(r.data.b)?.[0] || null } } } : {}),
+    }));
   }
   return noticeBatches(list.map(({ mention_players: _, ...r }) => r), platform).slice(0, limit);
 }

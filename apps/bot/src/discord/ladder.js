@@ -81,7 +81,9 @@ export function challengeCard(c, site) {
         description: [
           `**${c.challenger}** vs **${c.opponent}** · **BO${c.best_of || 5}** · ${vehicleText(c.vehicle)}`,
           lobby,
-          `Match #${c.match_id}: the lobby, the score and everything else are in its thread. Report with \`/report 3:1\` (your score first).`,
+          c.lobby_error
+            ? `Match #${c.match_id}: everything else is in its thread. After the match, report with \`/report 3:1\` (your score first).`
+            : `Match #${c.match_id}: the lobby and everything else are in its thread. The score counts automatically from the battle when it ends.`,
         ].join('\n'),
       }
       : {
@@ -130,7 +132,8 @@ export function challengeLine(c) {
   }
   if (c.status === 'accepted') {
     const lobby = c.lobby_error ? `⚠️ ${c.lobby_error}` : 'Lobby open: accept the invite in War Thunder.';
-    return ranked ? `${lobby} Report in the match thread with \`/report 3:1\` (your score first).` : lobby;
+    if (!ranked) return lobby;
+    return c.lobby_error ? `${lobby} Report in the match thread with \`/report 3:1\` (your score first).` : `${lobby} The score counts automatically when the battle ends.`;
   }
   return c.status === 'expired' ? `Post a new one with \`/${ranked ? 'queue' : 'practice'}\`.` : '';
 }
@@ -181,7 +184,7 @@ export function seasonEmbed(s, site) {
     fields: [
       ...(coming.length ? [{ name: 'Next days', value: coming.join('\n') }] : []),
       ...(p.rewards ? [{ name: 'Rewards', value: p.rewards.slice(0, 1024) }] : []),
-      { name: 'How to play', value: '`/queue` post a ranked challenge · `/practice` an unrated practice lobby · `/report 3:1` after the match (your score first)' },
+      { name: 'How to play', value: '`/queue` post a ranked challenge · `/practice` an unrated practice lobby · the score counts automatically (`/report 3:1` only without a bot lobby)' },
     ],
     footer: footer(site),
   };
@@ -197,7 +200,7 @@ export function seasonPayload(s, site, role = null) {
   if (!s?.period) return { embeds: [embed], components: pingRow(role) };
   const p = s.period;
   const lines = [
-    `Next vehicle ${whenIso(s.next_rotation, 'R')} · \`/queue\` ranked · \`/practice\` practice · \`/report 3:1\` after the match`,
+    `Next vehicle ${whenIso(s.next_rotation, 'R')} · \`/queue\` ranked · \`/practice\` practice · the score counts automatically`,
     p.rewards ? `**Rewards:** ${String(p.rewards).replace(/\s*\n\s*/g, ' · ').slice(0, 300)}` : null,
   ];
   return { embeds: [embed], components: pingRow(role), [LADDER_PICTURE]: { kind: 'season', data: s, content: lines.filter(Boolean).join('\n') } };

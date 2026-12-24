@@ -5,6 +5,7 @@
 
 import EN from '../../../web/src/lib/i18n/en.js';
 import { createTranslator } from '../../../web/src/lib/i18n/translate.js';
+import { LADDER_PICTURE } from './ladder-card.js';
 
 export const NOT_BOUND = 'You have not linked your player yet. On the site, press **Sign in** (top right) → Discord, then send `/login 123456` here.';
 
@@ -116,6 +117,7 @@ export function noticePayload(notice, site = DEFAULT_SITE) {
   const author = d.event ? { name: d.event, url } : undefined;
   let embed;
   let components;
+  let lobbyMark = null;
   switch (notice.kind) {
     case 'ready':
       embed = {
@@ -208,16 +210,27 @@ export function noticePayload(notice, site = DEFAULT_SITE) {
           : `**${d.a}** vs **${d.b}**: ${d.by} claims the opponent forfeited. Please confirm in the match-day console.`,
       };
       break;
-    case 'lobby':
+    case 'lobby': {
+      const ranked = d.ladder && d.best_of != null;
       embed = {
         ...base,
         author,
-        title: d.ladder ? 'Ranked match: lobby ready' : 'Lobby ready',
-        description: d.ladder
-          ? `**${d.a}** vs **${d.b}** · **BO${d.best_of || 5}**\nThe room **${d.room}** is open in War Thunder and both of you have been invited: accept the invite in game to join.${d.vehicle ? `\nVehicle of the day: **${d.vehicle}** (given to you in the room).` : ''}\nWhen the battle ends the lobby bot reports the score for you to \`/confirm\`; or report it yourself with \`/report 3:1\` (your score first).`
-          : `**${d.a}** vs **${d.b}**\nThe room **${d.room}** is open in War Thunder and both of you have been invited: accept the invite in game to join.${d.vehicle ? `\nVehicle: **${d.vehicle}** (given to you in the room).` : ''}\nNo invite? Ask the referee.`,
+        title: ranked ? 'Ranked match: lobby ready' : d.ladder ? 'Practice: lobby ready' : 'Lobby ready',
+        description: [
+          `**${d.a}** vs **${d.b}**`,
+          'Accept the room invite in War Thunder (both of you are invited).',
+          ranked ? 'The score counts by itself when the battle ends: no need to report.' : d.ladder ? 'Unrated: nothing is scored.' : 'No invite? Ask the referee.',
+        ].join('\n'),
+        fields: [
+          d.best_of ? { name: 'Format', value: `BO${d.best_of}`, inline: true } : null,
+          { name: d.vehicle ? 'Vehicle (given in the room)' : 'Vehicle', value: d.vehicle || 'Your own lineup', inline: true },
+          { name: 'Room', value: d.room || '—' },
+        ].filter(Boolean),
       };
+      // Drawn as the lobby picture (ladder-card.js lobbyTree); the @s stay in the text.
+      lobbyMark = { kind: 'lobby', data: d, content: [pings(notice.mentions).content, ranked ? 'Your ranked lobby is open: accept the invite in game.' : 'Your lobby is open: accept the invite in game.'].filter(Boolean).join(' ') };
       break;
+    }
     case 'ladder_cancel':
       embed = {
         ...base,
@@ -231,7 +244,7 @@ export function noticePayload(notice, site = DEFAULT_SITE) {
     default:
       embed = { ...base, description: en(notice.text) };
   }
-  return { ...pings(notice.mentions), embeds: [embed], ...(components ? { components } : {}) };
+  return { ...pings(notice.mentions), embeds: [embed], ...(components ? { components } : {}), ...(lobbyMark ? { [LADDER_PICTURE]: lobbyMark } : {}) };
 }
 
 function resultLine(x) {

@@ -25,12 +25,13 @@ test('排位 / 练习 replies say how to accept, by number', () => {
   assert.match(formatPosted({ ...challenge, kind: 'practice', best_of: null, vehicle: { name: 'Bf 109 F-4', chosen: true } }), /无限重生，载具 Bf 109 F-4/);
 });
 
-test('接受 reply: the pairing, the lobby or why there is none, how to report', () => {
+test('接受 reply: the pairing, the lobby or why there is none, how the score counts', () => {
   const done = { ...challenge, status: 'accepted', opponent: 'Bob', match_id: 100 };
   assert.match(formatAccepted(done), /Alice vs Bob（BO5，载具 P-51D-5/);
   assert.match(formatAccepted(done), /邀请已发到双方的游戏里/);
-  assert.match(formatAccepted(done), /报分 3:1.*#100/s);
+  assert.match(formatAccepted(done), /自动记分，不用报分。比赛编号 #100/);
   assert.match(formatAccepted({ ...done, lobby_error: 'The lobby bot is off' }), /自己开自定义房间/);
+  assert.match(formatAccepted({ ...done, lobby_error: 'The lobby bot is off' }), /报分 3:1.*#100/s, 'no bot lobby: report by hand');
   assert.doesNotMatch(formatAccepted({ ...done, kind: 'practice', match_id: null }), /报分/);
 });
 
