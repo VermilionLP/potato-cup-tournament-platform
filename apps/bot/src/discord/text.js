@@ -259,7 +259,7 @@ export function helpEmbed(site = DEFAULT_SITE) {
     ['Account', '`/login 123456` sign in on the site with Discord (code from Sign in, top right) · `/bind 123456` link while signed in · `/unbind`'],
     ['Events', '`/register` open events · `/register 1` sign up · `/withdraw 1` · `/checkin`'],
     ['Matches', '`/schedule` your events and what to do now · `/banpick` your Ban / Pick · `/report 2:1` (your score first) · `/confirm` · `/dispute` · with a ranked and a tournament match at once add `ranked` or the event (`/report 3:1 ranked`), or use the match\'s thread'],
-    ['Ranked ladder', '`/queue` post a ranked challenge (BO5, vehicle of the day): the first to press Accept plays you · `/practice` an unrated practice lobby · `/ranked` this period and its vehicles · `/invite` the lobby invite again · `/cancelmatch` call off your match before any battle'],
+    ['Ranked ladder', '`/queue` post a ranked challenge (BO5, vehicle of the day): the first to press Accept plays you · `/practice` an unrated practice lobby (`/practice Bf 109 F-4` picks the plane) · `/ranked` this period and its vehicles · `/invite` the lobby invite again · `/cancelmatch` call off your match before any battle'],
     ['Stats', '`/stats [player]` · `/vs player` or `/vs A B` · `/ladder` · `/points` · `/top20` · `/badges [player]` · `/recap [player]`'],
     ['Other', '`/status` is the bot online · `/help`'],
   ];

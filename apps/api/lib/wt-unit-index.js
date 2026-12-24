@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { unitIdOf } from '../../web/src/lib/vehicles/wt-units.js';
+import { looseName, pickUnit, unitIdOf } from '../../web/src/lib/vehicles/wt-units.js';
 
 const DEFAULT_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'static', 'wt-units.json');
 let index = null;
@@ -44,4 +44,40 @@ export function withUnits(template, idx = unitIndex()) {
       return { ...v, unit, premium: isPremiumUnit(unit, idx) };
     }),
   };
+}
+
+/** A plane or helicopter by unit id, as a lobby hands it out: { name, unit, nation, premium }, or null. */
+export function aircraftOf(unit, idx = unitIndex()) {
+  const nation = idx.aircraft?.[unit];
+  if (!nation) return null;
+  return { name: idx.titles?.[unit] || unit, unit, nation, premium: isPremiumUnit(unit, idx) };
+}
+
+/**
+ * A plane or helicopter by its name as players type it ("Re.2005 Serie 0",
+ * "re2005", "零战", or its unit id): { vehicle, suggestions }. `vehicle`
+ * (aircraftOf) when the name is known; otherwise up to `max` names that
+ * contain what was typed, researchable ones first.
+ */
+export function findAircraft(query, idx = unitIndex(), max = 5) {
+  const text = String(query ?? '').trim();
+  const air = idx.aircraft || {};
+  if (!text) return { vehicle: null, suggestions: [] };
+  if (air[text]) return { vehicle: aircraftOf(text, idx), suggestions: [] };
+  const key = looseName(text);
+  const units = [].concat(idx.names?.[key] || []).filter((u) => air[u]);
+  if (units.length) return { vehicle: aircraftOf(pickUnit(units), idx), suggestions: [] };
+  if (key.length < 2) return { vehicle: null, suggestions: [] };
+  const found = new Map(); // unit -> how close (the shorter the name, the closer)
+  for (const [name, ids] of Object.entries(idx.names || {})) {
+    if (!name.includes(key)) continue;
+    for (const u of [].concat(ids)) {
+      if (air[u] && (!found.has(u) || found.get(u) > name.length)) found.set(u, name.length);
+    }
+  }
+  const suggestions = [...found.entries()]
+    .sort(([a, x], [b, y]) => isPremiumUnit(a, idx) - isPremiumUnit(b, idx) || x - y || (a < b ? -1 : 1))
+    .slice(0, max)
+    .map(([u]) => idx.titles?.[u] || u);
+  return { vehicle: null, suggestions: [...new Set(suggestions)] };
 }

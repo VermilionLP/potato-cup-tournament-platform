@@ -2,7 +2,9 @@
 // Adds `premium` to apps/web/static/wt-units.json: the unit ids of the
 // vehicles a lobby can't simply hand out (premium, pack, gift, event and
 // marketplace vehicles; the rest are researchable and the WTApi bot gives
-// them to players through the slotbar). The Ban / Pick spaded filter only
+// them to players through the slotbar), and `aircraft`: each plane's and
+// helicopter's nation (unit id -> "italy"), for the slotbar of a vehicle
+// chosen by name (/practice <vehicle>, lib/wt-unit-index.js findAircraft). The Ban / Pick spaded filter only
 // leaves out these (packages/shared/spaded.js). Source: wpcost.blkx of the
 // War Thunder datamine (github.com/gszabi99/War-Thunder-Datamine,
 // char.vromfs.bin_u/config/wpcost.blkx). Run after build-index.mjs:
@@ -25,7 +27,13 @@ const premium = Object.entries(cost)
   .filter(([, u]) => u && typeof u === 'object' && u.country && isPremium(u))
   .map(([id]) => id)
   .sort();
+// Planes and helicopters: their nation, as the slotbar's country_<nation> key.
+const AIR = new Set(['exp_fighter', 'exp_assault', 'exp_bomber', 'exp_helicopter']);
+const aircraft = Object.fromEntries(Object.entries(cost)
+  .filter(([, u]) => u && typeof u === 'object' && AIR.has(u.unitClass) && /^country_/.test(u.country || ''))
+  .map(([id, u]) => [id, u.country.replace(/^country_/, '')])
+  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 const target = join(dirname(fileURLToPath(import.meta.url)), '../../apps/web/static/wt-units.json');
 const index = JSON.parse(readFileSync(target, 'utf8'));
-writeFileSync(target, JSON.stringify({ ...index, premium }));
-console.log(`${premium.length} premium units -> ${target}`);
+writeFileSync(target, JSON.stringify({ ...index, premium, aircraft }));
+console.log(`${premium.length} premium units, ${Object.keys(aircraft).length} aircraft -> ${target}`);

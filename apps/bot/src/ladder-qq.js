@@ -26,7 +26,7 @@ const md = (date) => {
 export function formatPosted(c) {
   if (c.kind === 'practice') {
     return [
-      `练习房 #${c.id} 已发出（不计分，无限重生，今日载具 ${vehicleZh(c.vehicle)}）`,
+      `练习房 #${c.id} 已发出（不计分，无限重生，${c.vehicle?.chosen ? '载具' : '今日载具'} ${vehicleZh(c.vehicle)}）`,
       `想一起练的 @我 发送「接受 ${c.id}」加入，Discord 上的选手也能加入。`,
       '15 分钟内没人加入会自动关闭；发送「取消排位」可以撤回。',
     ].join('\n');

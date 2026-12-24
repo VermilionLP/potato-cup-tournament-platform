@@ -188,6 +188,18 @@ test('practice: a lobby on the practice map, no match; only the challenger cance
   assert.equal(gone.status, 'cancelled');
 });
 
+test('practice in a plane chosen by name: the lobby hands it out whatever the day; unknown, premium and ranked refused', async () => {
+  const h = harness();
+  await assert.rejects(postChallenge(h.fastify, { playerId: 'alice', kind: 'ranked', vehicleName: 'Re.2005 Serie 0' }, h.opts), (e) => e.code === 'RANKED_VEHICLE');
+  await assert.rejects(postChallenge(h.fastify, { playerId: 'alice', kind: 'practice', vehicleName: 'spitfire' }, h.opts), (e) => e.code === 'NO_VEHICLE' && /Spitfire Mk/.test(e.message));
+  await assert.rejects(postChallenge(h.fastify, { playerId: 'alice', kind: 'practice', vehicleName: 'a-26c' }, h.opts), (e) => e.code === 'PREMIUM');
+  const c = await postChallenge(h.fastify, { playerId: 'alice', kind: 'practice', vehicleName: 're2005' }, h.opts);
+  assert.equal(c.vehicle.unit, 're_2005_serie0');
+  await acceptChallenge(h.fastify, { playerId: 'bob', challengeId: c.id }, h.opts);
+  assert.equal(h.created[0].vehicle.unit, 're_2005_serie0');
+  assert.equal(h.created[0].request.session_settings.slotbar.country_italy[0].unit, 're_2005_serie0');
+});
+
 test('QQ: Chinese messages, a challenge announced on Discord only, cancel without an id', async () => {
   const h = harness({ uids: { alice: null } });
   await assert.rejects(postChallenge(h.fastify, { playerId: 'alice', kind: 'ranked', from: 'qq' }, { ...h.opts, lang: 'zh' }), (e) => e.code === 'NO_UID' && /绑定游戏账号/.test(e.message));

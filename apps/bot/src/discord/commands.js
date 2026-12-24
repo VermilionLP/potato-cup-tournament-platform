@@ -257,10 +257,10 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
     site, bot, channelId: msg?.channel_id, messageId: msg?.id, challenge: c, publicUrl, logger,
   });
 
-  const challenge = (kind) => async ({ session }) => {
+  const challenge = (kind) => async ({ session }, vehicle) => {
     const what = kind === 'ranked' ? 'queue' : 'practice';
     try {
-      const c = await site.ladderPost(discordKey(session), kind);
+      const c = await site.ladderPost(discordKey(session), kind, 'en', kind === 'practice' ? String(vehicle || '').trim() : '');
       const msg = await reply(session, withRolePing(challengeCard(c, publicUrl), c, ladderRole));
       expireLater(session.bot, msg, c);
       logger.info?.(`${who(session)}${where(session)} /${what}: challenge #${c.id}`);
@@ -271,7 +271,7 @@ export function registerDiscord(ctx, { site, siteUrl, publicUrl, render = null, 
   };
 
   dc.command('queue', 'Post a ranked ladder challenge (BO5, vehicle of the day): the first to accept plays you').action(challenge('ranked'));
-  dc.command('practice', 'Open an unrated practice lobby (unlimited respawns) for anyone to join').action(challenge('practice'));
+  dc.command('practice [vehicle:text]', 'Open an unrated practice lobby (unlimited respawns); vehicle: a plane by name, else the vehicle of the day').action(challenge('practice'));
   // The player's own ranked match: the lobby invite again, or calling it off before any battle.
   dc.command('invite', 'Send the in-game lobby invite of your ranked match to both players again').action(run('invite', async (session) => {
     const r = await site.ladderReinvite(discordKey(session));

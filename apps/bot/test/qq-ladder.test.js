@@ -22,6 +22,7 @@ test('排位 / 练习 replies say how to accept, by number', () => {
   assert.match(text, /「接受 12」/);
   assert.match(text, /取消排位/);
   assert.match(formatPosted({ ...challenge, kind: 'practice', best_of: null }), /练习房 #12 已发出（不计分/);
+  assert.match(formatPosted({ ...challenge, kind: 'practice', best_of: null, vehicle: { name: 'Bf 109 F-4', chosen: true } }), /无限重生，载具 Bf 109 F-4/);
 });
 
 test('接受 reply: the pairing, the lobby or why there is none, how to report', () => {

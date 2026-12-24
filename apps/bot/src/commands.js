@@ -320,9 +320,9 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   // ---- The ranked ladder (one pool with Discord's /queue: cards in src/ladder-cards.js, text in src/ladder-qq.js) ----
 
-  const post = (kind) => async ({ session }) => {
+  const post = (kind) => async ({ session }, vehicle) => {
     try {
-      const c = await site.ladderPost(userKey(session), kind, 'zh');
+      const c = await site.ladderPost(userKey(session), kind, 'zh', String(vehicle || '').trim());
       return picture((cards) => cards.ladderChallenge(c), () => formatPosted(c));
     } catch (err) {
       logger.warn?.(`[commands] ladder ${kind} failed: ${err?.message || err}`);
@@ -330,7 +330,7 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
     }
   };
   qq.command('排位', '发起天梯排位挑战（BO5，今日载具）').action(post('ranked'));
-  qq.command('练习', '开一个不计分的练习房').action(post('practice'));
+  qq.command('练习 [vehicle:text]', '开一个不计分的练习房（可指定飞机，如「练习 Bf 109 F-4」，不写就用今日载具）').action(post('practice'));
 
   qq.command('接受 [id:string]', '接受天梯挑战').action(async ({ session }, arg) => {
     try {

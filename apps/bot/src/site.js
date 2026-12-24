@@ -89,7 +89,7 @@ export function createSite({ siteUrl, botToken, timeoutMs = 8000, fetchImpl = fe
     // The ranked ladder (lib/ladder-queue.js): /queue, /practice, the Accept and Cancel buttons, /ranked;
     // on QQ 排位 / 练习 / 接受 12 / 取消排位 / 天梯赛 (lang 'zh': the site answers in Chinese).
     ladderSeason: () => call('GET', '/bot/ladder/season'),
-    ladderPost: (openid, kind, lang = 'en') => call('POST', '/bot/ladder/challenges', { openid, kind, lang }),
+    ladderPost: (openid, kind, lang = 'en', vehicle = '') => call('POST', '/bot/ladder/challenges', { openid, kind, lang, ...(vehicle ? { vehicle } : {}) }),
     ladderChallenge: (id) => call('GET', `/bot/ladder/challenges/${enc(id)}`),
     ladderAccept: (openid, id, lang = 'en') => call('POST', `/bot/ladder/challenges/${enc(id)}/accept`, { openid, lang }),
     ladderCancel: (openid, id, lang = 'en') => call('POST', `/bot/ladder/challenges/${enc(id)}/cancel`, { openid, lang }),

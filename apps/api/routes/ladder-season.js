@@ -12,7 +12,7 @@
 //
 // Discord bot (BOT_TOKEN; `openid` = "discord-<user id>", bound with the site's code):
 //   GET    /bot/ladder/season                   as GET /ladder/season, for /ranked
-//   POST   /bot/ladder/challenges               {openid, kind: ranked | practice}: /queue or /practice
+//   POST   /bot/ladder/challenges               {openid, kind: ranked | practice, vehicle?}: /queue or /practice (vehicle: practice only, a plane's name)
 //   GET    /bot/ladder/challenges/:id           a challenge's card data (to mark it expired)
 //   POST   /bot/ladder/challenges/:id/accept    {openid}: the first other player takes it
 //   POST   /bot/ladder/challenges/:id/cancel    {openid}: the challenger withdraws it
@@ -150,7 +150,7 @@ export default async function ladderSeasonRoutes(fastify, opts = {}) {
     const playerId = await boundPlayer(req.body?.openid);
     try {
       const from = String(req.body?.openid).startsWith('discord-') ? 'discord' : 'qq';
-      return { data: await withDiscord(await postChallenge(fastify, { playerId, kind: String(req.body?.kind || 'ranked'), from }, { repo, lang: langOf(req) })) };
+      return { data: await withDiscord(await postChallenge(fastify, { playerId, kind: String(req.body?.kind || 'ranked'), from, vehicleName: String(req.body?.vehicle ?? '').slice(0, 80) }, { repo, lang: langOf(req) })) };
     } catch (err) {
       throw httpOf(err);
     }
