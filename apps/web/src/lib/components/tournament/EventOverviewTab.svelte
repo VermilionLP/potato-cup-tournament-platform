@@ -1,17 +1,15 @@
 <script>
   // The 概览 tab: the stage's main panel. Registration (sign-up, 管理选手 /
   // 管理小组 for admins, prizes, roster, and the bracket preview for admins), voting (the
-  // vote board and the time proposal), the results, or what is being played now.
-  // The vote proposals (calendar) load on first use. `bracket`, `roster` and
-  // `participants` are the page's snippets.
+  // vote board), the results, or what is being played now. The vote board loads
+  // on first use. `bracket`, `roster` and `participants` are the page's snippets.
   import { lazy } from "#lib/lazy.js";
   import RegistrationCard from "./RegistrationCard.svelte";
-  import VoteBoard from "./VoteBoard.svelte";
   import ResultsPanel from "./ResultsPanel.svelte";
   import LiveNow from "./LiveNow.svelte";
   import PrizeCard from "./PrizeCard.svelte";
 
-  const loadProposals = lazy(() => import("./VoteProposals.svelte"));
+  const loadVoteBoard = lazy(() => import("./VoteBoard.svelte"));
 
   let {
     tournament,
@@ -21,7 +19,7 @@
     isRegistered = false,
     unregisteredPlayers = [],
     voteOptions = [],
-    weekOffset = $bindable(0),
+    voteNow = undefined,
     podium = null,
     standings = [],
     isSwiss = false,
@@ -66,16 +64,11 @@
     {@render bracket()}
   {/if}
 {:else if tournament.status === "voting"}
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <div class="lg:col-span-2 space-y-6">
-      <VoteBoard {tournament} {tid} {isAdmin} {voteOptions} bind:weekOffset {playerName} onchanged={onreload} />
-    </div>
-    <div class="space-y-6">
-      {#await loadProposals() then m}
-        <m.default {tid} onchanged={onreload} />
-      {/await}
-      <PrizeCard {tournament} />
-    </div>
+  <div class="space-y-6">
+    {#await loadVoteBoard() then m}
+      <m.default {tid} {isAdmin} options={voteOptions} now={voteNow} {playerName} onchanged={onreload} />
+    {/await}
+    <PrizeCard {tournament} />
   </div>
 {:else if tournament.status === "completed"}
   <ResultsPanel {tournament} {podium} {standings} swissTable={isSwiss && !isTwoStage} {isAdmin} {playerName} {onexportjson} {onexportwiki} />
