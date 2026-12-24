@@ -18,7 +18,7 @@
   import { EventData } from "#lib/event/event-data.svelte.js";
   import { buildMatchOrder } from "#lib/bracket/bracket.js";
   import { overlayStages, pickStage } from "#lib/overlay/overlay.js";
-  import { suggestedVoteTimes, voteOptionsFrom } from "#lib/event/votes.js";
+  import { beijingClock, upcomingSuggestions, voteOptionsFrom } from "#lib/event/votes.js";
   import { activeTabOf, eventTabs, tabFromHash } from "#lib/event/event-tabs.js";
   import { GROUP_FORMATS, startBlockedMessage } from "#lib/event/tournament.js";
   import {
@@ -129,9 +129,15 @@
     ) || assignedGroupsMessage(tournament),
   );
 
-  // Time vote: suggested times (moved by "顺延一周") merged with the votes cast.
-  let voteWeekOffset = $state(0);
-  let voteOptions = $derived(voteOptionsFrom(tournament?.votes || [], suggestedVoteTimes(data.playTimes, voteWeekOffset)));
+  // Time vote: suggested times merged with the votes cast. The clock ticks so a
+  // time that starts while the page is open can't be voted for any more.
+  let voteNow = $state.raw(beijingClock());
+  $effect(() => {
+    if (tournament?.status !== "voting") return;
+    const timer = setInterval(() => (voteNow = beijingClock()), 30_000);
+    return () => clearInterval(timer);
+  });
+  let voteOptions = $derived(voteOptionsFrom(tournament?.votes || [], upcomingSuggestions(data.playTimes, voteNow), voteNow));
 
   // Dialogs
   let finalTimeDialog = $state(null);
@@ -450,7 +456,7 @@
         unregisteredPlayers={data.unregisteredPlayers}
         {participants}
         {voteOptions}
-        bind:weekOffset={voteWeekOffset}
+        {voteNow}
         {podium}
         {standings}
         {isSwiss}

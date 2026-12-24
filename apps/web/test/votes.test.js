@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  VOTE_TIME_SLOTS, formatVoteTime, groupVoteDates, nextVoteOccurrence,
-  pastVotes, suggestedVoteTimes, voteIso, voteOptionsFrom,
+  VOTE_TIME_SLOTS, beijingClock, formatVoteTime, nextVoteOccurrence, rankedOptions,
+  suggestedVoteTimes, upcomingSuggestions, voteIso, voteOptionsFrom, voteTimeLabel, voteWeeks,
 } from "../src/lib/event/votes.js";
 
 test("time slots run 13:00 to 23:30 every half hour", () => {
@@ -27,24 +27,52 @@ test("suggestions are unique, at most six, and move with the week offset", () =>
   assert.equal(suggestedVoteTimes(null, 1, now)[0].proposed_time, "2026-11-05T20:30:00");
 });
 
-test("vote options merge votes with suggestions and group by date", () => {
-  const votes = [
-    { player_id: "a", proposed_time: "2026-10-29T20:30:00" },
-    { player_id: "b", proposed_time: "2026-10-29T20:30:00" },
-    { player_id: "a", proposed_time: "2026-10-31T15:00:00" },
-  ];
-  const options = voteOptionsFrom(votes, [{ proposed_time: "2026-10-29T20:30:00" }, { proposed_time: "2026-11-01T15:00:00" }]);
-  assert.deepEqual(options.map((o) => [o.proposed_time.slice(5, 16), o.count, o.suggested]), [
-    ["10-29T20:30", 2, true], ["10-31T15:00", 1, false], ["11-01T15:00", 0, true],
-  ]);
-  const days = groupVoteDates(options);
-  assert.equal(days.length, 3);
-  assert.equal(days[0].formattedDate, "10/29 周四");
-  assert.equal(days[0].options[0].timeOnly, "20:30");
+test("the Beijing clock does not depend on the viewer's time zone", () => {
+  assert.equal(voteIso(beijingClock(new Date("2026-12-24T17:15:00Z"))), "2026-12-25T01:15:00");
 });
 
-test("formatting and past votes", () => {
+const FRIDAY = new Date(2026, 11, 25, 20, 30); // 2026-12-25 20:30
+const vote = (player_id, proposed_time) => ({ player_id, proposed_time });
+
+test("four weeks of suggestions, none of them past", () => {
+  const times = upcomingSuggestions(null, FRIDAY).map((s) => s.proposed_time);
+  assert.equal(new Set(times).size, times.length);
+  assert.ok(times.every((t) => t > voteIso(FRIDAY)));
+  assert.ok(times.includes("2026-12-26T20:30:00") && times.includes("2027-01-16T20:30:00"));
+});
+
+test("vote options merge votes with suggestions and mark the past ones", () => {
+  const options = voteOptionsFrom(
+    [vote("a", "2026-12-20T20:30:00"), vote("a", "2026-12-26T20:30:00"), vote("b", "2026-12-26T20:30:00")],
+    [{ proposed_time: "2026-12-26T20:30:00" }, { proposed_time: "2026-12-25T20:30:00" }],
+    FRIDAY,
+  );
+  assert.deepEqual(options.map((o) => [o.proposed_time.slice(5, 16), o.count, o.past]), [
+    ["12-20T20:30", 1, true], ["12-25T20:30", 0, true], ["12-26T20:30", 2, false],
+  ]);
+});
+
+test("ranking ignores past and empty times; the earlier time wins a tie", () => {
+  const options = voteOptionsFrom([
+    vote("a", "2026-12-20T20:30:00"), vote("b", "2026-12-20T20:30:00"), vote("c", "2026-12-20T20:30:00"),
+    vote("a", "2026-12-31T20:30:00"), vote("a", "2026-12-26T15:00:00"),
+    vote("a", "2026-12-27T20:30:00"), vote("b", "2026-12-27T20:30:00"),
+  ], [{ proposed_time: "2027-01-02T20:30:00" }], FRIDAY);
+  assert.deepEqual(rankedOptions(options).map((o) => o.proposed_time.slice(5, 16)), ["12-27T20:30", "12-26T15:00", "12-31T20:30"]);
+});
+
+test("the calendar starts on this week's Monday and pages without gaps", () => {
+  const options = voteOptionsFrom([], upcomingSuggestions(null, FRIDAY), FRIDAY);
+  const days = voteWeeks(options, FRIDAY).flat();
+  assert.equal(days.length, 35);
+  assert.deepEqual([days[0].date, days[0].weekday, days[0].past], ["2026-12-21", "周一", true]);
+  assert.ok(days[4].today && !days[4].past);
+  assert.equal(days.reduce((n, day) => n + day.options.length, 0), options.length);
+  assert.equal(voteWeeks(options, FRIDAY, 1)[0][0].date, "2027-01-25");
+});
+
+test("formatting", () => {
+  assert.equal(voteTimeLabel("2026-12-26T20:30:00"), "12/26 周六 20:30");
   assert.equal(formatVoteTime("2026-10-31T20:30:00"), "2026-10-31 (周六) 20:30");
   assert.equal(formatVoteTime("本周六晚8点"), "本周六晚8点");
-  assert.equal(pastVotes([{ proposed_time: "2020-01-01T00:00:00" }, { proposed_time: "2999-01-01T00:00:00" }]).length, 1);
 });
