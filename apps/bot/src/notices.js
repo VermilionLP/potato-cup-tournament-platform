@@ -110,11 +110,12 @@ export async function deliverOnce({
   memberCache = {}, cards = null, platform = 'qq', pauseFor = pauseMs, post = null, first = null,
 }) {
   const bot = getBot();
-  if (!bot) return 0;
+  // The community bot is down: what `first` can send still goes out, the rest stays queued.
+  if (!bot && !first) return 0;
   const notices = await site.notices(platform);
   if (!notices.length) return 0;
   // Discord: no member list (a privileged intent), and an @ of someone outside the server does no harm.
-  const members = platform === 'qq' && typeof bot.getGuildMemberList === 'function' ? await groupMembers(bot, groupId, memberCache) : null;
+  const members = platform === 'qq' && typeof bot?.getGuildMemberList === 'function' ? await groupMembers(bot, groupId, memberCache) : null;
   let posted = 0;
   const send = (msg) => withTimeout(bot.sendMessage(String(groupId), msg), timeoutMs, `no answer in ${timeoutMs / 1000} s`);
   for (let notice of notices) {
@@ -135,6 +136,7 @@ export async function deliverOnce({
       await pause(pauseFor(random));
       continue;
     }
+    if (!bot) continue;
     let image = null;
     let text = notice.text;
     const draw = cards && notice.data && !post ? PICTURES[notice.kind] : null;
