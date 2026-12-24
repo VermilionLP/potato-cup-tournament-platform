@@ -29,9 +29,9 @@ import { findAircraft, isJetUnit } from './wt-unit-index.js';
 import { claimNotice } from './push-sender.js';
 import { NOTICE_PLATFORMS, noticeText, queueBotNotice } from './bot-notices.js';
 
-export const NO_UID = 'Link your War Thunder account on the site first (profile → Linked accounts → War Thunder, or fill in your Statshark ID). Lobbies invite players by their game UID.';
+export const NO_UID = 'Fill in your Statshark ID on the site first (profile → Linked accounts). It is your game UID, and lobbies invite players by it.';
 export const NO_PERIOD = 'No ranked ladder period is running right now.';
-export const NO_UID_ZH = '请先在网站绑定游戏账号（个人主页 → 关联账号 → War Thunder，或填写 Statshark ID）。房间是按游戏 UID 邀请的。';
+export const NO_UID_ZH = '请先在网站填写 Statshark ID（个人主页 → 关联账号），它就是游戏 UID，房间按它邀请。';
 
 const fail = (status, message, code = null) => Object.assign(new Error(message), { statusCode: status, code });
 /** The English or (lang 'zh') Chinese wording. */
@@ -90,7 +90,7 @@ export async function challengeView(db, challenge, { period = null, repo = Ladde
 async function requireUid(wt, playerId, lang, mine = true) {
   const account = await wt.account(playerId);
   if (!uidOf(account)) {
-    throw fail(403, mine ? say(lang, NO_UID, NO_UID_ZH) : say(lang, 'The challenger has no game UID on the site yet.', '发起人还没有在网站绑定游戏 UID。'), 'NO_UID');
+    throw fail(403, mine ? say(lang, NO_UID, NO_UID_ZH) : say(lang, 'The challenger has no game UID on the site yet.', '发起人还没有在网站填写 Statshark ID（游戏 UID）。'), 'NO_UID');
   }
   return account;
 }

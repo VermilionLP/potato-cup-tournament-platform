@@ -169,7 +169,7 @@
           <ol class="space-y-2">
             <li class="flex gap-2.5">
               <span class="num flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</span>
-              <div>先在个人资料「关联账号」绑定游戏账号（或填 Statshark ID）</div>
+              <div>先在个人资料「关联账号」填写 Statshark ID（就是游戏 UID）</div>
             </li>
             <li class="flex gap-2.5">
               <span class="num flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">2</span>

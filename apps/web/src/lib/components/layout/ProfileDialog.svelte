@@ -34,6 +34,10 @@
     { id: "key", label: "设备密钥", Icon: KeyRoundIcon },
   ];
   let tab = $state("basic");
+  // Self-service game-account binding needs WTApi's in-game code endpoint,
+  // which our key doesn't have (2026-12-24): players fill in the Statshark ID
+  // (= game UID) meanwhile; admins can still bind directly on the players page.
+  const WT_BIND_OPEN = false;
   const loadWtAccount = lazy(() => import("#lib/components/players/WtAccountCard.svelte"));
 
   const needsLook = (id) => (id === "accounts" ? Boolean(spaded?.error) : id === "key" ? !userState.key : false);
@@ -327,7 +331,7 @@
       </Dialog.Title>
       <Dialog.Description class="text-xs text-muted-foreground max-sm:hidden">
         {#if userState.id}
-          修改联系方式、国籍和战队；关联游戏账号、Statshark 和 Liquipedia（可选）；管理设备密钥。
+          修改联系方式、国籍和战队；填写 Statshark ID 和 Liquipedia（可选）；管理设备密钥。
         {:else if manual}
           填写游戏内昵称、国籍和联系方式（QQ 号或 Discord 用户名），就可以报名、投票和修改自己的资料。
         {:else}
@@ -367,7 +371,7 @@
             <div class="py-3"><DeviceKeyCard /></div>
           {:else}
             <ProfileFields part={tab} bind:idInput bind:qq bind:discord bind:flag bind:team bind:link bind:statshark {spaded} />
-            {#if tab === "accounts"}
+            {#if tab === "accounts" && WT_BIND_OPEN}
               {#await loadWtAccount() then m}
                 <div class="pb-3"><m.default playerId={userState.id} /></div>
               {/await}

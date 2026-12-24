@@ -387,7 +387,7 @@
         </p>
         {#if lobbyMeta.unbound?.length}
           <p class="text-small text-amber-600 dark:text-amber-400">
-            还没绑定游戏账号、也没填 Statshark ID 的选手（他们的比赛开不了房）：{lobbyMeta.unbound.map((id) => playerName(id)).join("、")}。请他们在「个人资料 → 关联账号」里绑定。
+            还没填 Statshark ID（游戏 UID）的选手（他们的比赛开不了房）：{lobbyMeta.unbound.map((id) => playerName(id)).join("、")}。请他们在「个人资料 → 关联账号」里填写，或由管理员在选手页直接绑定。
           </p>
         {/if}
       </section>

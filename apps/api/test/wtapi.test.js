@@ -60,7 +60,7 @@ test('lobby rules: who can get a lobby and the create command', () => {
   const p1 = { id: 'A', wt_uid: '11' };
   const p2 = { id: 'B', wt_uid: '22' };
   assert.equal(lobbyProblem({ match, p1, p2, open: false }), null);
-  assert.match(lobbyProblem({ match, p1, p2: { id: 'B' }, open: false }), /B 还没有绑定/);
+  assert.match(lobbyProblem({ match, p1, p2: { id: 'B' }, open: false }), /B 还没有填写 Statshark ID/);
   assert.match(lobbyProblem({ match, p1, p2, open: true }), /已经有一个房间/);
   assert.match(lobbyProblem({ match: { ...match, status: 'completed' }, p1, p2 }), /不能开房/);
   assert.match(lobbyProblem({ match, p1, p2: { id: 'B', wt_uid: '11' } }), /同一个/);

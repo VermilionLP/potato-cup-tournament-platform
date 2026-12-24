@@ -220,7 +220,7 @@ export function ladderSeasonCard(s, pics = {}, now = new Date(), assets = NO_ASS
       text({ fontSize: 14, color: C.ink, lineHeight: 1.5, flexShrink: 1 }, `本期奖励：${String(p.rewards).replace(/\s*\n\s*/g, '；')}`),
     ]));
   }
-  body.push(commands([['排位', '发起挑战', true], ['接受 编号', '应战'], ['练习', '开练习房']], '需要先在网站绑定游戏 UID · 打完自动记分'));
+  body.push(commands([['排位', '发起挑战', true], ['接受 编号', '应战'], ['练习', '开练习房']], '需要先在网站填写 Statshark ID · 打完自动记分'));
   return page({
     iconName: 'zap',
     title: '天梯赛',

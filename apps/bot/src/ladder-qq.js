@@ -74,7 +74,7 @@ export function formatSeason(s) {
     lines.push(`等待应战：${open.slice(0, 5).map((c) => `#${c.id} ${c.challenger_id}${c.kind === 'practice' ? '（练习）' : ''}`).join('，')}`);
   }
   if (p.rewards) lines.push(`本期奖励：${String(p.rewards).replace(/\s*\n\s*/g, '；')}`);
-  lines.push('发送「排位」发起挑战，「接受 编号」应战，「练习」开练习房。需要先在网站绑定游戏 UID。');
+  lines.push('发送「排位」发起挑战，「接受 编号」应战，「练习」开练习房。需要先在网站填写 Statshark ID（游戏 UID）。');
   return lines.join('\n');
 }
 
