@@ -1,13 +1,14 @@
 <script>
   // 「管理选手」 tab of ParticipantsCard (admins, during registration): the
   // seed table. Drag a row by its handle (or use the arrows) to change the
-  // seeds, re-seed automatically (ladder MMR, or the season points
-  // leaderboard 年度积分榜: seed_mode 'points'), shuffle similar seeds, edit a player's
-  // profile or remove them. Any manual change switches to manual seeding.
+  // seeds; the 重排种子 menu re-seeds automatically (ladder MMR, or the season
+  // points leaderboard 年度积分榜: seed_mode 'points') or shuffles similar
+  // seeds; edit a player's profile or remove them (the row's buttons show on
+  // hover on wide screens). Any manual change switches to manual seeding.
   import { gameModeInfo, vehiclePoolLabel } from "#lib/event/tournament.js";
   import { askConfirm } from "#lib/confirm.svelte.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Badge } from "#lib/components/ui/badge/index.js";
+  import * as Popover from "#lib/components/ui/popover/index.js";
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
   import TierBadge from "#lib/components/common/TierBadge.svelte";
   import Flag from "#lib/components/common/Flag.svelte";
@@ -15,8 +16,6 @@
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import TrashIcon from "@lucide/svelte/icons/trash-2";
   import SearchIcon from "@lucide/svelte/icons/search";
-  import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
-  import ShuffleIcon from "@lucide/svelte/icons/shuffle";
   import ChevronUpIcon from "@lucide/svelte/icons/chevron-up";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
 
@@ -28,6 +27,15 @@
   let division = $derived(
     gameModeInfo(tournament.game_mode).code + (vehiclePoolLabel(tournament.vehicle_pool) ? ` ${vehiclePoolLabel(tournament.vehicle_pool)}` : ""),
   );
+  // The 重排种子 menu; the current way is marked.
+  let menuOpen = $state(false);
+  let ways = $derived([
+    { id: "auto", label: "按天梯分重排", hint: `按 ${division} 分榜 MMR，高种子在前，轮空优先给高种子；没有该分榜对局的选手排在最后。`, run: () => onauto?.("ladder") },
+    { id: "points", label: "按年度积分榜重排", hint: "年度积分榜（本场赛季、同类型）靠前的在前；没有积分的按天梯排在后面。新报名的选手也按这个顺序插入。", run: () => onauto?.("points") },
+    ...(byPoints ? [] : [{ id: "random", label: "随机微调", hint: "只打乱 MMR 相近的选手，前 2 / 后 2 名不动", run: () => onrandom?.() }]),
+  ]);
+  let mode = $derived(tournament.seed_mode === "manual" ? "manual" : byPoints ? "points" : "auto");
+
   let playersById = $derived(new Map((tournament.players || []).map((p) => [p.id, p])));
 
   let query = $state("");
@@ -66,57 +74,46 @@
 </script>
 
 <div class="space-y-4">
-  <div class="space-y-1.5">
-    <div class="flex flex-wrap items-center gap-2">
-      <Badge variant="outline" class="text-label px-1.5 py-0 uppercase tracking-wider
-        {tournament.seed_mode === 'manual' ? 'border-amber-500/30 bg-amber-500/10 text-amber-500' : 'border-primary/30 bg-primary/10 text-brand-ink'}">
-        {tournament.seed_mode === "manual" ? "手动模式" : byPoints ? "自动按年度积分榜排序" : "自动按天梯排序"}
-      </Badge>
-      <span class="text-small text-muted-foreground">
-        {#if byPoints}
-          年度积分榜（本场赛季、同类型）靠前的在前；没有积分的按天梯排在后面。新报名的选手也按这个顺序插入。
-        {:else}
-          按 {division} 分榜 MMR，高种子在前，轮空优先给高种子；没有该分榜对局的选手排在最后。
-        {/if}
-      </span>
-    </div>
-  </div>
-
   <div class="flex flex-wrap items-center gap-2">
     <label class="relative min-w-40 flex-1 sm:max-w-64">
       <span class="sr-only">搜索选手</span>
       <input class="field w-full pr-8" placeholder="搜索选手" bind:value={query} />
       <SearchIcon class="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
     </label>
-    <div class="ml-auto flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" onclick={() => onauto?.("ladder")} class="gap-1">
-        <RefreshCwIcon class="size-3.5" />
-        按天梯分重排
-      </Button>
-      <Button variant="outline" size="sm" onclick={() => onauto?.("points")} class="gap-1">
-        <RefreshCwIcon class="size-3.5" />
-        按年度积分榜重排
-      </Button>
-      {#if !byPoints}
-        <Button variant="outline" size="sm" onclick={onrandom} class="gap-1" title="只打乱 MMR 相近的选手，前 2 / 后 2 名不动">
-          <ShuffleIcon class="size-3.5" />
-          随机微调
-        </Button>
-      {/if}
-    </div>
+    <span class="ml-auto text-small text-muted-foreground">{mode === "manual" ? "手动模式" : byPoints ? "自动按年度积分榜排序" : "自动按天梯排序"}</span>
+    <Popover.Root bind:open={menuOpen}>
+      <Popover.Trigger class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-border px-3 text-small font-semibold hover:border-primary/50 hover:text-brand-ink">
+        重排种子<ChevronDownIcon class="size-3.5" />
+      </Popover.Trigger>
+      <Popover.Content align="end" class="w-[min(20rem,calc(100vw-1.5rem))] gap-0 p-1.5">
+        {#each ways as w (w.id)}
+          <button
+            type="button"
+            onclick={() => {
+              menuOpen = false;
+              w.run();
+            }}
+            class="w-full cursor-pointer rounded-md px-2.5 py-2 text-left hover:bg-muted"
+          >
+            <span class="block text-body font-bold {mode === w.id ? 'text-brand-ink' : ''}">{w.label}</span>
+            <span class="block text-small text-muted-foreground">{w.hint}</span>
+          </button>
+        {/each}
+      </Popover.Content>
+    </Popover.Root>
   </div>
 
-  <div class="overflow-hidden rounded-xl border border-border">
-    <div class="grid grid-cols-[2.75rem_1fr_auto] items-center gap-2 bg-muted/60 px-3 py-2 text-small font-semibold text-muted-foreground sm:grid-cols-[2.75rem_1fr_9rem_auto]">
+  <div class="overflow-hidden">
+    <div class="grid grid-cols-[2.75rem_1fr_auto] items-center gap-2 border-b border-border px-1 pb-2 text-small font-semibold text-muted-foreground sm:grid-cols-[2.75rem_1fr_9rem_auto]">
       <span>种子</span>
       <span>选手</span>
       <span class="hidden sm:block">天梯</span>
-      <span class="w-24 text-right">操作</span>
+      <span class="w-24"></span>
     </div>
-    <ol class="max-h-120 divide-y divide-border overflow-y-auto">
+    <ol class="max-h-120 divide-y divide-border/60 overflow-y-auto">
       {#each shown as { id, idx, p } (id)}
         <li
-          class="grid grid-cols-[2.75rem_1fr_auto] items-center gap-2 px-3 py-1.5 text-xs transition-colors sm:grid-cols-[2.75rem_1fr_9rem_auto]
+          class="group grid grid-cols-[2.75rem_1fr_auto] items-center gap-2 px-1 py-1.5 text-xs transition-colors sm:grid-cols-[2.75rem_1fr_9rem_auto]
             {dragFrom === idx ? 'opacity-40' : ''} {dragOver === idx && dragFrom !== idx ? (dragFrom !== null && dragFrom < idx ? 'border-b-2 border-b-primary' : 'border-t-2 border-t-primary') : ''} hover:bg-muted/30"
           draggable={canDrag}
           ondragstart={(e) => {
@@ -140,7 +137,7 @@
         >
           <span class="flex items-center gap-1">
             <GripIcon class="size-3.5 shrink-0 {canDrag ? 'cursor-grab text-muted-foreground' : 'text-muted-foreground/30'}" />
-            <span class="num font-bold text-amber-500">{idx + 1}</span>
+            <span class="num font-bold text-muted-foreground">{idx + 1}</span>
           </span>
           <span class="flex min-w-0 items-center gap-2">
             <Flag code={p?.flag} size={14} />
@@ -155,7 +152,7 @@
               <span class="text-small text-amber-500/80">不活跃</span>
             {/if}
           </span>
-          <span class="flex w-24 items-center justify-end">
+          <span class="flex w-24 items-center justify-end transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100">
             <Button variant="ghost" size="icon-xs" title="上移" disabled={!canDrag || idx === 0} onclick={() => moveTo(idx, idx - 1)}>
               <ChevronUpIcon class="size-3.5" />
             </Button>

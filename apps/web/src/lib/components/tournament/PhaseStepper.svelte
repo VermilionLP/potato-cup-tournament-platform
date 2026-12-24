@@ -1,9 +1,10 @@
 <script>
-  // The event's stage guide, like Challonge's status menu: one slim row with
-  // the current step, a dot per step (done / now / to come) and what this
-  // step means; the button opens every step, numbered, with a line on each,
-  // optional ones marked (可选) and a skipped time vote (已跳过). Steps come
-  // from #lib/event/event-phases.js.
+  // The event's stage guide, like Challonge's status menu: a small button
+  // next to the title with the current step and a dot per step (done / now /
+  // to come); it opens every step, numbered, with a line on each, optional
+  // ones marked (可选) and a skipped time vote (已跳过). A note next to it
+  // only when something waits for the admin. Steps come from
+  // #lib/event/event-phases.js.
   import * as Popover from "#lib/components/ui/popover/index.js";
   import CheckIcon from "@lucide/svelte/icons/check";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
@@ -27,11 +28,12 @@
 </script>
 
 {#if current}
-  <div class="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card/25 px-2 py-1.5 text-small">
+  <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-small">
     <Popover.Root bind:open>
       <Popover.Trigger
-        class="inline-flex shrink-0 items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1 font-bold text-foreground hover:border-primary/50 transition-colors cursor-pointer"
+        class="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-card px-3 py-1 font-bold text-foreground hover:border-primary/50 transition-colors cursor-pointer"
         aria-label="赛事阶段：{current.label}，查看全部阶段"
+        title={current.hint}
       >
         <span>{current.label}</span>
         <span class="flex items-center gap-[3px]" aria-hidden="true">
@@ -61,6 +63,6 @@
         </ol>
       </Popover.Content>
     </Popover.Root>
-    <span class="min-w-0 flex-1 line-clamp-2 text-muted-foreground sm:line-clamp-1" title={current.note || current.hint}>{current.note || current.hint}</span>
+    {#if current.note}<span class="min-w-0 text-muted-foreground">{current.note}</span>{/if}
   </div>
 {/if}
