@@ -1,4 +1,4 @@
-// Notices for the QQ group, posted by the community bot (apps/bot). The
+// Notices for the QQ group and Discord, posted by the bots (apps/bot). The
 // site already decides who needs to hear what (lib/match-flow.js: match
 // ready, score to confirm, ban turn; lib/bot-scheduler.js: the hour before
 // an event); each of those also queues a row here. The bot fetches the
@@ -19,8 +19,9 @@
 // (noticeBatches). When an event is marked finished, its final placings
 // (lib/event-final-notice.js).
 //
-// Two bots read the same queue, each marking what it posted: the QQ
-// community bot (sent_at, @ the QQ numbers in `mentions`) and the Discord
+// Two platforms read the same queue, each marking what it posted: the QQ
+// bots (sent_at; the official bot @s the openids bound to the players, the
+// community bot standing in for it the QQ numbers in `mentions`) and the Discord
 // bot (?platform=discord: discord_sent_at, @ the Discord accounts bound to
 // the players in `mention_players`, migration 068).
 
@@ -98,6 +99,8 @@ export const noticeText = {
   ladderCancel: (d) => `【天梯赛】比赛 #${d.match_id} ${d.a} vs ${d.b} 已取消，不计分：${d.reason === 'player'
     ? `${d.by || '一位选手'}在一局都没打的时候取消了比赛。`
     : '游戏里的房间因为有人没进房或没准备而超时关闭，一局都没打。'}\n双方可以重新发「排位」或接受新的挑战。`,
+  // Check-in is open (lib/bot-scheduler.js on time, or an admin's 开始签到).
+  checkin: (event, time) => `${tag(event)}签到开始了！${time ? `${time} 开赛，` : ''}已报名的选手请在开赛前签到，没签到的可能被移出名单。\n在群里 @土豆杯机器人 发送「签到」，也可以到网站签到。`,
   soon: (event, time, checkin) => `${tag(event)}将在 ${time} 开始${checkin ? '，开赛前 30 分钟开放签到，请记得到网站签到' : ''}。`,
 };
 
@@ -157,6 +160,34 @@ export async function queueDiscordRole(db, { playerId, eventType, event, remove 
   }
 }
 
+/** push_reminders kind of the check-in message: the automatic one goes out once per event (and start time). */
+export const CHECKIN_NOTICE_KIND = 'bot-checkin';
+
+/** Whether the check-in message of this event is still to be sent; from now on it is not. */
+export async function claimCheckinNotice(db, tournamentId) {
+  const { rowCount } = await db.query(`
+    INSERT INTO axsuck.push_reminders (tournament_id, kind) VALUES ($1, $2)
+    ON CONFLICT DO NOTHING RETURNING tournament_id
+  `, [tournamentId, CHECKIN_NOTICE_KIND]);
+  return rowCount > 0;
+}
+
+/** "Check-in is open", with an @ for the registered players who have not checked in; false when there are none (or no bot). */
+export async function queueCheckinOpen(db, event, log = console) {
+  const { rows } = await db.query(
+    'SELECT player_id FROM axsuck.tournament_players WHERE tournament_id = $1 AND checked_in_at IS NULL ORDER BY player_id', [event.id],
+  );
+  if (!rows.length) return false;
+  const start = parseScheduledDateTime(event.scheduled_time);
+  return Boolean(await queueBotNotice(db, {
+    kind: 'checkin',
+    tournamentId: event.id,
+    text: noticeText.checkin(event.name, start?.hasTime ? clockOf(start) : ''),
+    mention: rows.map((r) => r.player_id),
+    data: { event: event.name, scheduled_time: event.scheduled_time || null },
+  }, log));
+}
+
 /** "11月14日 20:00" from a scheduled time, or a word when there is none. */
 export function dateOf(scheduledTime) {
   const p = parseScheduledDateTime(scheduledTime);
@@ -195,7 +226,7 @@ export const RESULT_MESSAGES = {
 /** Notices whose data goes to the QQ bot too (it draws them as picture cards). */
 const PICTURED = new Set(['final', 'ladder_challenge', 'ladder_day']);
 
-export const NOTICE_PRIORITY = { admin: 0, confirm: 1, ban: 1, lobby: 1, ready: 2, soon: 2, result: 3, final: 3, open: 4, top: 4, ladder_day: 4, ladder_challenge: 1, discord_role: 4 };
+export const NOTICE_PRIORITY = { admin: 0, confirm: 1, ban: 1, lobby: 1, ready: 2, soon: 2, checkin: 2, result: 3, final: 3, open: 4, top: 4, ladder_day: 4, ladder_challenge: 1, discord_role: 4 };
 // Ready / result notices of one event merged into one message, at most this many.
 export const MERGE_MAX = 8;
 
@@ -213,12 +244,14 @@ export function noticeBatches(rows, platform = 'qq') {
     const mergeable = platform !== 'discord' && ((r.kind === 'ready' && r.data?.a && !r.data?.ladder) || (r.kind === 'result' && r.data?.line));
     const key = `${r.kind}:${r.tournament_id}`;
     const batch = mergeable ? open.get(key) : null;
+    const openids = r.mention_openids || [];
     if (batch && batch.rows.length < MERGE_MAX && batch.mentions.length + (r.mentions?.length || 0) <= MAX_MENTIONS) {
       batch.rows.push(r);
       for (const qq of r.mentions || []) if (!batch.mentions.includes(qq)) batch.mentions.push(qq);
+      for (const id of openids) if (!batch.openids.includes(id)) batch.openids.push(id);
       continue;
     }
-    const fresh = { kind: r.kind, tournament_id: r.tournament_id, match_id: r.match_id ?? null, rows: [r], mentions: [...(r.mentions || [])] };
+    const fresh = { kind: r.kind, tournament_id: r.tournament_id, match_id: r.match_id ?? null, rows: [r], mentions: [...(r.mentions || [])], openids: [...openids] };
     out.push(fresh);
     if (mergeable) open.set(key, fresh);
   }
@@ -230,10 +263,12 @@ export function noticeBatches(rows, platform = 'qq') {
     const ids = b.rows.map((r) => Number(r.id));
     // The final placings and the ladder's challenge / vehicle of the day travel along: the bot draws them as pictures.
     const data = PICTURED.has(b.kind) && first.data ? { data: first.data } : {};
+    // The official QQ bot's own @s, and the event's name for its buttons' commands.
+    const official = platform === 'qq' ? { mention_openids: b.openids, event: first.data?.event || null } : {};
     // The Discord bot words each notice itself (in English) from these.
     const items = platform === 'discord' ? { items: b.rows.map((r) => (r.data ? { ...r.data, match_id: r.match_id ?? null } : null)) } : {};
     return {
-      id: ids[0], ids, kind: b.kind, tournament_id: b.tournament_id, match_id: b.match_id, text, mentions: b.mentions, created_at: first.created_at, ...data, ...items,
+      id: ids[0], ids, kind: b.kind, tournament_id: b.tournament_id, match_id: b.match_id, text, mentions: b.mentions, created_at: first.created_at, ...data, ...official, ...items,
     };
   });
 }
@@ -267,6 +302,22 @@ export async function discordIdsOf(db, playerIds) {
   return out;
 }
 
+/**
+ * The openid the official QQ bot can @ each of these players with (player id
+ * -> openid): the one it last saw in a group, else the newest binding.
+ */
+export async function qqOpenidsOf(db, playerIds) {
+  const ids = [...new Set(playerIds.filter(Boolean))];
+  if (!ids.length) return new Map();
+  const { rows } = await db.query(
+    `SELECT DISTINCT ON (player_id) player_id, openid FROM axsuck.qq_bindings
+     WHERE player_id = ANY($1::text[]) AND openid NOT LIKE '${DISCORD_OPENID_PREFIX}%'
+     ORDER BY player_id, group_seen_at DESC NULLS LAST, bound_at DESC`,
+    [ids],
+  );
+  return new Map(rows.map((r) => [r.player_id, r.openid]));
+}
+
 export async function pendingNotices(db, limit = 20, platform = 'qq') {
   const sent = NOTICE_PLATFORMS[platform] || NOTICE_PLATFORMS.qq;
   await db.query(`
@@ -287,6 +338,12 @@ export async function pendingNotices(db, limit = 20, platform = 'qq') {
         OR EXISTS (SELECT 1 FROM axsuck.bot_notices later WHERE later.match_id = n.match_id AND later.kind = 'ban' AND later.id > n.id)
       ))
     )
+  `);
+  // The event started: too late to check in.
+  await db.query(`
+    DELETE FROM axsuck.bot_notices n
+    USING axsuck.tournaments t
+    WHERE n.kind = 'checkin' AND (n.sent_at IS NULL OR n.discord_sent_at IS NULL) AND n.tournament_id = t.id AND t.status <> 'registration'
   `);
   // A ranked ladder challenge that was taken, cancelled or ran out is not announced any more.
   await db.query(`
@@ -314,6 +371,10 @@ export async function pendingNotices(db, limit = 20, platform = 'qq') {
       // The lobby card shows each player's Discord avatar: whose account is whose.
       ...(r.kind === 'lobby' && r.data ? { data: { ...r.data, discord: { a: bound.get(r.data.a)?.[0] || null, b: bound.get(r.data.b)?.[0] || null } } } : {}),
     }));
+  }
+  if (platform === 'qq') {
+    const openids = await qqOpenidsOf(db, list.flatMap((r) => r.mention_players || []));
+    list = list.map((r) => ({ ...r, mention_openids: (r.mention_players || []).map((id) => openids.get(id)).filter(Boolean) }));
   }
   return noticeBatches(list.map(({ mention_players: _, ...r }) => r), platform).slice(0, limit);
 }

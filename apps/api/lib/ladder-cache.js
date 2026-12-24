@@ -142,6 +142,7 @@ export const CACHE_NEUTRAL_ROUTES = new Set([
   'DELETE /tournaments/:id/vote',
   'POST /tournaments/:id/checkin',
   'DELETE /tournaments/:id/checkin',
+  'POST /tournaments/:id/checkin/open',
   'POST /tournaments/:id/overlay-state',
   // The auto-scene script checks in every 10 s.
   'POST /tournaments/:id/game-state',
@@ -155,6 +156,7 @@ export const CACHE_NEUTRAL_ROUTES = new Set([
   'POST /bot/notices/:id/sent',
   'POST /bot/notices/sent',
   'POST /bot/bind',
+  'POST /bot/seen',
   'DELETE /bot/bind/:openid',
   'POST /players/:id/qq-bind-code',
   'POST /bot/checkin',

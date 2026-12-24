@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import {
-  QQ_INTERACTION, RETRY_MS, acceptKeyboard, acceptedId, createButtonSender, createChallengePoster, guardInteractions, hearsClicks, pngSize, tapFilter,
+  QQ_INTERACTION, RETRY_MS, acceptKeyboard, createButtonSender, eventsKeyboard, guardInteractions, hearsClicks, noticeKeyboard, pngSize, tapFilter, tapOf,
 } from '../src/qq-buttons.js';
 import { registerCommands } from '../src/commands.js';
 import { deliverOnce } from '../src/notices.js';
+import { createOfficialPoster, markdownOf } from '../src/official-notices.js';
 
 const quiet = { warn() {}, info() {} };
 /** The first bytes of a PNG of this size. */
@@ -40,11 +41,11 @@ const challenge = { id: 12, kind: 'ranked', status: 'open', challenger: 'Alice',
 test('the button: a callback, or the command for the input box', () => {
   const button = (c, o) => acceptKeyboard(c, o).content.rows[0].buttons[0];
   assert.deepEqual([button(challenge).render_data.label, button(challenge).action.type, button(challenge).action.data], ['接受挑战', 1, 'ladder:accept:12']);
-  assert.equal(acceptedId(button(challenge).action.data), '12');
+  assert.deepEqual(tapOf(button(challenge).action.data), { action: 'ladder:accept', id: '12' });
   const typed = button({ ...challenge, kind: 'practice' }, { callback: false });
   assert.deepEqual([typed.render_data.label, typed.action.type, typed.action.data], ['加入练习', 2, '接受 12']);
-  assert.equal(acceptedId('ladder:cancel:12'), null);
-  assert.equal(acceptedId(undefined), null);
+  assert.deepEqual(tapOf('event:checkin:weekly-40'), { action: 'event:checkin', id: 'weekly-40' });
+  for (const other of ['ladder:cancel:12', 'match:confirm:x', 'event:register:', undefined]) assert.equal(tapOf(other), null);
 });
 
 test('a card with buttons: uploaded, sent as Markdown in reply, deleted from the store', async () => {
@@ -88,7 +89,7 @@ function register(site, buttons, drawn = []) {
       return c;
     },
   };
-  const pictures = { cards: { ladderChallenge: async (c, now, button) => { drawn.push(button || 'commands'); return png(2, 2); } }, h: { image: () => 'PICTURE' } };
+  const pictures = { cards: { ladderChallenge: async (c, now, button) => { drawn.push(button || 'commands'); return png(2, 2); }, openEvents: async () => png(2, 2) }, h: { image: () => 'PICTURE' } };
   registerCommands(ctx, site, quiet, pictures, buttons);
   return { actions, events };
 }
@@ -165,33 +166,119 @@ test('QQ refuses the button intent: the bot goes on without it', () => {
   assert.equal(hearsClicks(flaky), false);
 });
 
-test('a challenge from Discord: the official bot with the button, else the community bot', async () => {
-  const run = async (official, notice, online = true) => {
-    notice ||= { id: 5, kind: 'ladder_challenge', text: 't', data: { ...challenge, from: 'discord' } };
-    const drawn = [];
-    const cards = { ladderChallenge: async (c, now, button) => { drawn.push(button || 'commands'); return png(2, 2); } };
-    const community = [];
-    const marked = [];
-    const first = createChallengePoster({ getBot: () => official, group: 'GROUP', cards, logger: quiet, buttons: createButtonSender({ logger: quiet, fetchImpl }) });
-    await deliverOnce({
-      site: { notices: async () => [notice], markSent: async (ids) => marked.push(...ids) },
-      getBot: () => (online ? { sendMessage: async (g, m) => community.push(m) } : null), groupId: '1',
-      h: { image: () => 'PICTURE' }, logger: quiet, pause: async () => {}, cards, first,
-    });
-    return { community: community.length, marked, drawn };
+test('taps on 报名, 签到, 确认比分 and 有异议 act for the one who tapped', async () => {
+  const calls = [];
+  const site = {
+    register: async (...a) => { calls.push(['register', ...a]); return { player_id: 'Bob', name: 'Weekly', scheduled_time: '2026-12-26T20:00', checkin_enabled: true }; },
+    checkin: async (...a) => { calls.push(['checkin', ...a]); return { player_id: 'Bob', checked_in: [a[1]] }; },
+    confirm: async (...a) => { calls.push(['confirm', ...a]); return { result: 'confirmed', tournament: 'Weekly', me: 'Bob', opponent: 'Al', report: { mine: 1, theirs: 2 } }; },
+    dispute: async (...a) => { calls.push(['dispute', ...a]); throw Object.assign(new Error('你现在没有可以提出异议的结果。'), { status: 404 }); },
+  };
+  const { events } = register(site);
+  const sent = [];
+  for (const data of ['event:register:w40', 'event:checkin:w40', 'match:confirm:7', 'match:dispute:7']) {
+    await events['interaction/button']({ platform: 'qq', userId: 'bob', event: { button: { data } }, send: async (m) => sent.push(m) });
+  }
+  assert.deepEqual(calls, [['register', 'bob', 'w40'], ['checkin', 'bob', 'w40'], ['confirm', 'bob', undefined, 7], ['dispute', 'bob', undefined, 7]]);
+  assert.match(sent[0], /^Bob 报名成功：Weekly（12-26 20:00）/);
+  assert.equal(sent[1], 'Bob 签到成功。');
+  assert.match(sent[2], /Bob 1 : 2 Al，比分已生效/);
+  assert.equal(sent[3], '有异议：你现在没有可以提出异议的结果。');
+});
+
+test('报名: buttons under the list for events with a place left or check-in open', async () => {
+  const events = [
+    { id: 'a', name: 'A', player_count: 3, player_capacity: 8, checkin_open: true },
+    { id: 'b', name: 'B', player_count: 8, player_capacity: 8 },
+    { id: 'c', name: 'C', player_count: 0, player_capacity: 8 },
+  ];
+  const labels = (k) => k.content.rows.map((r) => r.buttons.map((b) => `${b.render_data.label}=${b.action.data}`));
+  assert.deepEqual(labels(eventsKeyboard(events)), [['报名 1=event:register:a', '签到 1=event:checkin:a'], ['报名 3=event:register:c']]);
+  assert.equal(eventsKeyboard([events[1]]), null);
+  const run = (bot, list) => {
+    const { actions } = register({ openEvents: async () => ({ player_id: 'Bob', events: list }) }, createButtonSender({ logger: quiet, fetchImpl }));
+    return actions['报名']({ session: groupSession(bot) }, '');
   };
   const good = fakeBot();
-  assert.deepEqual(await run(good), { community: 0, marked: [5], drawn: ['tap'] });
-  const [, group, sent] = good.calls.find((c) => c[0] === 'SEND');
-  assert.equal(group, 'GROUP');
-  assert.deepEqual([sent.msg_id, sent.msg_seq], [undefined, undefined]);
-  assert.deepEqual(await run(fakeBot({ refuse: true })), { community: 1, marked: [5], drawn: ['tap', 'commands'] });
-  assert.deepEqual(await run(null), { community: 1, marked: [5], drawn: ['commands'] });
-  // NapCat down: the official bot still posts it; what it cannot send stays queued.
-  assert.deepEqual(await run(fakeBot(), null, false), { community: 0, marked: [5], drawn: ['tap'] });
-  assert.deepEqual((await run(fakeBot({ refuse: true }), null, false)).marked, []);
-  assert.deepEqual((await run(fakeBot(), { id: 6, kind: 'open', text: 't' }, false)).marked, []);
-  const other = fakeBot();
-  assert.equal((await run(other, { id: 6, kind: 'open', text: 't' })).community, 1);
-  assert.equal(other.calls.length, 0);
+  assert.equal(await run(good, events), undefined);
+  assert.equal(good.calls.filter((c) => c[0] === 'SEND').length, 1);
+  assert.equal(await run(fakeBot(), []), 'PICTURE');
+  assert.equal(await run(fakeBot({ refuse: true }), events), 'PICTURE');
+});
+
+test('buttons under notices', () => {
+  const of = (n, o) => noticeKeyboard(n, o)?.content.rows[0].buttons.map((b) => [b.render_data.label, b.action.type, b.action.data]) ?? null;
+  assert.deepEqual(of({ kind: 'open', tournament_id: 'w40', event: 'Weekly #40' }), [['报名', 1, 'event:register:w40']]);
+  assert.deepEqual(of({ kind: 'checkin', tournament_id: 'w40', event: 'Weekly #40' }, { callback: false }), [['签到', 2, '签到 Weekly #40']]);
+  assert.deepEqual(of({ kind: 'confirm', match_id: 7 }), [['确认比分', 1, 'match:confirm:7'], ['有异议', 1, 'match:dispute:7']]);
+  assert.equal(of({ kind: 'result', tournament_id: 'w40', match_id: 7 }), null);
+});
+
+/** One round of the notice loop with the official bot first; what each bot sent. */
+async function round(official, notice, { online = true, poster = null } = {}) {
+  const drawn = [];
+  const cards = {
+    ladderChallenge: async (c, now, button) => { drawn.push(button || 'commands'); return png(2, 2); },
+    final: async () => png(4, 4),
+  };
+  const community = [];
+  const marked = [];
+  const first = poster || createOfficialPoster({ getBot: () => official, group: 'GROUP', cards, logger: quiet, fetchImpl });
+  await deliverOnce({
+    site: { notices: async () => [notice], markSent: async (ids) => marked.push(...ids) },
+    getBot: () => (online ? { sendMessage: async (g, m) => community.push(m) } : null), groupId: '1',
+    h: { image: () => 'PICTURE', at: (id) => `@${id}` }, logger: quiet, pause: async () => {}, cards, first,
+  });
+  return { community: community.length, marked, drawn };
+}
+const sentBy = (bot) => bot.calls.filter((c) => c[0] === 'SEND').map((c) => c[2]);
+
+test('a challenge from Discord: the official bot with the button, else its text, else the community bot', async () => {
+  const notice = { id: 5, kind: 'ladder_challenge', text: 't', data: { ...challenge, from: 'discord' } };
+  const good = fakeBot();
+  assert.deepEqual(await round(good, notice), { community: 0, marked: [5], drawn: ['tap'] });
+  const [sent] = sentBy(good);
+  assert.equal(good.calls.find((c) => c[0] === 'SEND')[1], 'GROUP');
+  assert.deepEqual([sent.msg_type, sent.msg_id, sent.markdown.content], [2, undefined, '![卡片 #1px #1px](qqbot-media://image/v1/tok)']);
+  assert.deepEqual(await round(fakeBot({ refuse: true }), notice), { community: 1, marked: [5], drawn: ['tap', 'commands'] });
+  assert.deepEqual(await round(null, notice), { community: 1, marked: [5], drawn: ['commands'] });
+  // No community bot: what the official bot cannot send stays queued.
+  assert.deepEqual((await round(fakeBot({ refuse: true }), notice, { online: false })).marked, []);
+});
+
+test('other notices: @s by openid, names kept from becoming tags or Markdown, plain text without either', async () => {
+  const bot = fakeBot();
+  assert.deepEqual((await round(bot, { id: 6, kind: 'confirm', match_id: 7, text: '【W】请确认：_A_ 2 : 1 <qqbot-at-user id="x" />\n第二行', mentions: ['10001'], mention_openids: ['OB', 'OC'] }, { online: false })).marked, [6]);
+  const [rich] = sentBy(bot);
+  assert.equal(rich.markdown.content, '<qqbot-at-user id="OB" /> <qqbot-at-user id="OC" />\n\n【W】请确认：\\_A\\_ 2 : 1 ＜qqbot-at-user id="x" />\n\n第二行');
+  assert.equal(rich.keyboard.content.rows[0].buttons.length, 2);
+  assert.equal(markdownOf('# a\n- b'), '\\# a\n\n\\- b');
+  const plain = fakeBot();
+  await round(plain, { id: 7, kind: 'result', text: '赛果 _A_' });
+  assert.deepEqual(sentBy(plain), [{ msg_type: 0, content: '赛果 _A_' }]);
+  const final = fakeBot();
+  await round(final, { id: 8, kind: 'final', text: '结束', data: { rows: [1] } });
+  assert.match(sentBy(final)[0].markdown.content, /^结束\n\n!\[卡片 #2px #2px\]/);
+});
+
+test('refusals: Markdown refused goes as text, not allowed to speak pauses, a bad notice is left alone', async () => {
+  let t = 0;
+  const make = (answer) => {
+    const bot = fakeBot();
+    bot.internal.sendMessage = async (g, data) => { bot.calls.push(['SEND', g, data]); const code = answer(data); if (code) throw Object.assign(new Error('no'), { response: { status: 400, data: { code, message: 'x' } } }); };
+    return [bot, createOfficialPoster({ getBot: () => bot, group: 'G', logger: quiet, now: () => t, fetchImpl })];
+  };
+  const notice = { id: 9, kind: 'confirm', match_id: 7, text: 'hi', mention_openids: ['OB'] };
+  const [md, mdPost] = make((d) => (d.msg_type === 2 ? 40034127 : 0));
+  assert.equal(await mdPost(notice), true);
+  assert.deepEqual(sentBy(md).map((d) => d.msg_type), [2, 0]);
+  const [off, offPost] = make(() => 40034105);
+  assert.deepEqual([await offPost(notice), await offPost(notice), sentBy(off).length], [false, false, 1]);
+  t = 10 * 60_000;
+  await offPost(notice);
+  assert.equal(sentBy(off).length, 2);
+  const [bad, badPost] = make((d) => (d.content === 'bad' ? 1 : 0));
+  for (let i = 0; i < 5; i += 1) assert.equal(await badPost({ id: 1, kind: 'x', text: 'bad' }), false);
+  assert.equal(sentBy(bad).length, 3);
+  assert.equal(await badPost({ id: 2, kind: 'x', text: 'ok' }), true);
 });

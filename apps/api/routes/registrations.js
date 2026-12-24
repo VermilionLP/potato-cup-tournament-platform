@@ -4,9 +4,9 @@
 
 import { TournamentRepo } from '../repositories/tournament-repo.js';
 import { LadderRepo } from '../repositories/ladder-repo.js';
-import { isAdminRequest, requireSelfOrAdmin } from '../lib/admin.js';
+import { isAdminRequest, requireAdmin, requireSelfOrAdmin } from '../lib/admin.js';
 import { hasLadderLimit, ladderLimitProblem } from '../lib/ladder-limit.js';
-import { registerPlayer, setCheckin, unregisterPlayer } from '../lib/registration.js';
+import { openCheckin, registerPlayer, setCheckin, unregisterPlayer } from '../lib/registration.js';
 
 export default async function registrationRoutes(fastify) {
   const tourneyRepo = TournamentRepo(fastify.db);
@@ -63,4 +63,11 @@ export default async function registrationRoutes(fastify) {
 
   fastify.post('/tournaments/:id/checkin', (req) => checkin(req, true));
   fastify.delete('/tournaments/:id/checkin', (req) => checkin(req, false));
+
+  // 开始签到 (admins): opens check-in now and tells the players who have not
+  // checked in; once it is open, tells them again. { already_open, notified }
+  fastify.post('/tournaments/:id/checkin/open', async (req) => {
+    requireAdmin(fastify, req);
+    return openCheckin(fastify, req.params.id);
+  });
 }

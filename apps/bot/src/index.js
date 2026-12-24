@@ -1,5 +1,6 @@
 // Potato Cup bots: one Koishi process that runs the official QQ bot
-// (front desk, answers when @ed), the community NapCat bot (announcer) and
+// (answers when @ed, posts the group's notices), the community NapCat bot
+// (posts the notices the official bot cannot; optional) and
 // the Discord bot (both: commands and notices). Each adapter starts only
 // when its credentials are in apps/bot/.env, so any bot can be brought up
 // on its own; the Discord bot runs on its own server outside the mainland
@@ -16,7 +17,8 @@ import { createSite, pingSite } from './site.js';
 import { registerCommands } from './commands.js';
 import { createRenderer } from './cards.js';
 import { startNoticeLoop } from './notices.js';
-import { createChallengePoster, guardInteractions } from './qq-buttons.js';
+import { guardInteractions } from './qq-buttons.js';
+import { createOfficialPoster } from './official-notices.js';
 import { registerDiscord } from './discord/commands.js';
 import { noticePayload } from './discord/text.js';
 import { sendToChannel } from './discord/rest.js';
@@ -129,12 +131,13 @@ if (config.botToken) {
   if (config.discord) {
     registerDiscord(app, { site, siteUrl: config.siteUrl, publicUrl, render: pictures?.cards.render || null, logger: discordLog, ladderRole: config.discord.ladderRole });
   }
-  if (config.onebot) {
-    // The online OneBot bot, or null while NapCat is down or logging in.
+  // The QQ group's notices: the official bot posts them (QQ_GROUP_OPENID), the community bot what it cannot.
+  if (config.onebot || config.qq?.group) {
+    // The online OneBot bot, or null while NapCat is down or logging in, or without one.
     const getBot = () => app.bots.find((b) => b.platform === 'onebot' && b.status === Universal.Status.ONLINE) || null;
     const officialBot = () => app.bots.find((b) => b.platform === 'qq' && b.adapter && b.status === Universal.Status.ONLINE) || null;
-    const first = config.qq?.group && pictures ? createChallengePoster({ getBot: officialBot, group: config.qq.group, cards: pictures.cards }) : null;
-    startNoticeLoop({ site, getBot, groupId: config.onebot.noticeGroup, h, cards: pictures?.cards || null, first });
+    const first = config.qq?.group ? createOfficialPoster({ getBot: officialBot, group: config.qq.group, cards: pictures?.cards || null }) : null;
+    startNoticeLoop({ site, getBot, groupId: config.onebot?.noticeGroup, h, cards: pictures?.cards || null, first });
   }
   if (config.discord?.noticeChannel) {
     const getBot = discordBot;
@@ -215,8 +218,8 @@ if (config.botToken) {
 
 await app.start();
 console.log(`[bot] started: ${[
-  config.qq && 'official QQ bot',
-  config.onebot && `community bot (notices to ${config.onebot.noticeGroup})`,
+  config.qq && `official QQ bot${config.qq.group ? ' (posts the group notices)' : ''}`,
+  config.onebot && `community bot (${config.qq?.group ? 'stands in for notices' : 'notices'} to ${config.onebot.noticeGroup})`,
   config.discord && `Discord bot (${config.discord.noticeChannel ? `notices to channel ${config.discord.noticeChannel}` : 'no notice channel'})`,
 ].filter(Boolean).join(', ')}`);
 // The log channel says the bot (re)started: a restart in the middle of a match shows there.

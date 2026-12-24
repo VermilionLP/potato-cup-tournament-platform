@@ -149,6 +149,13 @@ export default async function botRoutes(fastify) {
     return { data: { player_id: playerId } };
   });
 
+  // The official bot saw this openid in the QQ group: that is the one it can
+  // @ there (lib/bot-notices.js qqOpenidsOf). { bound }
+  fastify.post('/bot/seen', async (req) => {
+    requireBot(fastify, req);
+    return { data: { bound: (await repo.seenInGroup(openidOf(fastify, req.body?.openid))) > 0 } };
+  });
+
   fastify.delete('/bot/bind/:openid', async (req) => {
     requireBot(fastify, req);
     const openid = openidOf(fastify, req.params.openid);
@@ -222,7 +229,7 @@ export default async function botRoutes(fastify) {
     const playerId = await boundPlayer(openidOf(fastify, req.body?.openid));
     const tournamentId = eventId(req.body?.tournament_id);
     const t = await registerPlayer(fastify, { tournamentId, playerId });
-    return { data: { player_id: playerId, tournament_id: tournamentId, name: t.name, checkin_enabled: Boolean(t.checkin_enabled) } };
+    return { data: { player_id: playerId, tournament_id: tournamentId, name: t.name, scheduled_time: t.scheduled_time || '', checkin_enabled: Boolean(t.checkin_enabled) } };
   });
 
   fastify.post('/bot/unregister', async (req) => {

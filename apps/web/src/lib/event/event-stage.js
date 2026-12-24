@@ -1,5 +1,5 @@
-// Stage actions of the event page: status changes, the check-in switch and
-// checking a player in, playoffs (start / withdraw), Swiss round count, the
+// Stage actions of the event page: status changes, the check-in switch,
+// opening check-in and checking a player in, playoffs (start / withdraw), Swiss round count, the
 // console's live match and the JSON download. `ctx` gives the page's state: tid(), tournament(),
 // setTournament(t), bracketMatches(), live(), liveChannel(),
 // setStageView(v), setPlayoffBusy(b), isAdmin(), load(), ensureAdmin().
@@ -29,6 +29,23 @@ export function stageActions(ctx) {
     try {
       await API.updateTournament(ctx.tid(), { checkin_enabled: enabled });
       toast.success(enabled ? "已开启签到：开赛前 30 分钟开放" : "已关闭签到");
+      await ctx.load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  }
+
+  // 开始签到: opens check-in now and calls the players in the groups; again when it is open.
+  async function openCheckin() {
+    if (!ctx.ensureAdmin()) return;
+    const again = Boolean(ctx.tournament()?.checkin?.open);
+    const ask = again ? "再提醒一次还没签到的选手吗？会在 QQ 群和 Discord 里 @ 他们。" : "现在就开放签到，并在 QQ 群和 Discord 里通知已报名的选手，确定吗？";
+    if (!(await askConfirm(ask))) return;
+    try {
+      const res = await API.openCheckin(ctx.tid());
+      if (res.notified) toast.success(res.already_open ? "已再次提醒还没签到的选手" : "签到已开放，已通知选手");
+      else if (res.already_open) toast.info("没有发送提醒：选手都已签到，或机器人没有启用");
+      else toast.success("签到已开放");
       await ctx.load();
     } catch (e) {
       toast.error(e.message);
@@ -133,5 +150,5 @@ export function stageActions(ctx) {
     toast.success("赛事 JSON 导出成功");
   }
 
-  return { changeStatus, setCheckin, checkInFor, toggleActiveMatch, startPlayoffs, withdrawPlayoffs, editSwissRounds, downloadJson };
+  return { changeStatus, setCheckin, openCheckin, checkInFor, toggleActiveMatch, startPlayoffs, withdrawPlayoffs, editSwissRounds, downloadJson };
 }

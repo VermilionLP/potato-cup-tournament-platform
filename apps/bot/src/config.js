@@ -33,9 +33,9 @@ export function readConfig(env) {
         // The new QQ bot console (q.qq.com, 2026) has no sandbox: an
         // unpublished bot is limited by its 服务范围 instead.
         sandbox: env.QQ_SANDBOX === 'true',
-        // The group's openid (状态 in the group shows it): challenges from
-        // Discord are posted there by this bot, with a button. Empty: by the
-        // community bot, without.
+        // The group's openid (状态 in the group shows it): this bot posts the
+        // site's notices there, with buttons (official-notices.js); the
+        // community bot only what it cannot. Empty: the community bot posts all.
         group: (env.QQ_GROUP_OPENID || '').trim() || null,
         // Events to receive. Default USER_MESSAGE (1 << 25): group messages
         // that @ the bot and private (C2C) messages, and INTERACTION

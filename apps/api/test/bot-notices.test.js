@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { checkinState } from '../lib/checkin.js';
 import { noticeText, queueBotNotice, qqNumbersOf } from '../lib/bot-notices.js';
-import { queueEventReminders, queueTopReveals } from '../lib/bot-scheduler.js';
+import { queueCheckinOpens, queueEventReminders, queueTopReveals } from '../lib/bot-scheduler.js';
 
 // A database that answers the few queries these helpers make.
 function db({ players = [], events = [], registered = [], claimed = new Set() } = {}) {
@@ -102,6 +103,26 @@ test('the hour-before reminder goes out once per event, inside the window only',
     const again = db({ players, events, registered: ['Alpha'], claimed });
     assert.equal(await queueEventReminders(again, Date.UTC(2026, 10, 14, 11, 20)), 0, 'once per event');
   });
+});
+
+test('check-in open: one message at 30 minutes before, for those who have not checked in; an admin can open it earlier', async () => {
+  const event = { id: 'w40', name: 'Weekly #40', status: 'registration', scheduled_time: '2026-11-14T20:00', checkin_enabled: true };
+  const start = Date.UTC(2026, 10, 14, 12);
+  await withToken(async () => {
+    const claimed = new Set();
+    const make = (e = event, registered = ['Alpha', 'Charlie']) => db({ players, events: [e], registered, claimed });
+    assert.equal(await queueCheckinOpens(make(), start - 31 * 60_000), 0, 'too early');
+    const due = make();
+    assert.equal(await queueCheckinOpens(due, start - 30 * 60_000), 1);
+    assert.equal(due.inserted[0].kind, 'checkin');
+    assert.match(due.inserted[0].text, /^【Weekly #40】签到开始了！20:00 开赛/);
+    assert.deepEqual(due.inserted[0].mentions, ['10001']);
+    assert.equal(await queueCheckinOpens(make(), start - 60_000), 0, 'once');
+    claimed.clear();
+    assert.equal(await queueCheckinOpens(make(), start + 60_000), 0, 'not after the start');
+    assert.equal(await queueCheckinOpens(make(event, []), start - 60_000), 0, 'everyone checked in');
+  });
+  assert.equal(checkinState({ ...event, checkin_opened_at: '2026-11-13T00:00:00Z' }, start - 86400_000).open, true);
 });
 
 test('season Top 20: each reveal is announced once, with a mention', async () => {
