@@ -226,7 +226,8 @@ export function createLobbyBot({
     async create({ tournamentId, matchId, missionId = null, vehicle = null, request, roster, createdBy = null }) {
       const sock = requireSocket();
       // The event's room rules (lobby_preset.room_rules, lobby-rules.js ROOM_RULES).
-      request = withRoomRules(request, cleanPreset(await repo.preset(tournamentId)).room_rules);
+      const preset = cleanPreset(await repo.preset(tournamentId));
+      request = withRoomRules(request, preset.room_rules, { limitedAmmo: preset.limited_ammo });
       let row = await repo.insertLobby({ tournamentId, matchId, missionId, vehicle, roster, createdBy });
       emit(tournamentId, matchId);
       let data;
@@ -286,8 +287,8 @@ export function createLobbyBot({
 
     /** Gives both players another vehicle (between battles): `slotbar` from match-vehicle.js. */
     async setVehicle(row, vehicle, slotbar) {
-      const rules = cleanPreset(await repo.preset(row.tournament_id)).room_rules;
-      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: withRoomRules({ session_settings: spawnSettings(slotbar) }, rules) });
+      const preset = cleanPreset(await repo.preset(row.tournament_id));
+      await requireSocket().send('settings', { lobbyId: row.lobby_id, data: withRoomRules({ session_settings: spawnSettings(slotbar) }, preset.room_rules, { limitedAmmo: preset.limited_ammo }) });
       return write(row, { vehicle, error: null });
     },
 

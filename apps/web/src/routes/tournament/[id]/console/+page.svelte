@@ -54,6 +54,7 @@
   let autoScore = $state(true);
   let autoStart = $state(true);
   let roomRules = $state("manual");
+  let limitedAmmo = $state(false);
   // Minutes after the lobby opens / a battle ends when the game starts anyway (0 = only when everyone is ready).
   let startMinutes = $state(0);
   // The event's saved defaults (map, the two options, spectators invited to
@@ -104,7 +105,7 @@
 
   // Saves the map and the two options shortly after they change.
   $effect(() => {
-    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, spectators: untrack(() => presetSpectators) });
+    const body = presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, limitedAmmo, spectators: untrack(() => presetSpectators) });
     const key = JSON.stringify(body);
     if (presetFor !== tid || !isAdmin || key === presetSaved) return;
     const id = tid;
@@ -116,13 +117,13 @@
     const r = await API.setLobbyPreset(id, body);
     if (id !== tid) return;
     presetSpectators = r.data?.spectators || [];
-    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, spectators: presetSpectators }));
+    presetSaved = JSON.stringify(presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, limitedAmmo, spectators: presetSpectators }));
   }
 
   async function changeSpectators(next) {
     presetBusy = true;
     try {
-      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, spectators: next }));
+      await savePreset(tid, presetBody({ pick: missionPick, custom: missionCustom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, limitedAmmo, spectators: next }));
       spectatorInput = "";
     } catch (e) {
       toast.error(e.message);
@@ -172,8 +173,9 @@
       autoStart = preset ? preset.auto_start !== false : true;
       startMinutes = Number(preset?.start_minutes) || 0;
       roomRules = preset?.room_rules || "manual";
+      limitedAmmo = preset?.limited_ammo === true;
       presetSpectators = preset?.spectators || [];
-      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, spectators: presetSpectators }));
+      presetSaved = JSON.stringify(presetBody({ pick, custom, spectate, giveVehicle, autoScore, autoStart, startMinutes, roomRules, limitedAmmo, spectators: presetSpectators }));
       presetFor = id;
     });
     return liveSync(id, {
@@ -363,6 +365,10 @@
               <option value="full">全部额外规则</option>
               <option value="map">只用地图设置</option>
             </select>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer" title="房间设置里的「有限弹药」：打光了不会在空中重新装填。改了以后新开的房间和「换成这辆」生效；如果勾上后发的载具又不能用，先取消它">
+            <input type="checkbox" bind:checked={limitedAmmo} />
+            关闭弹药重装填（有限弹药）
           </label>
         </div>
         <div class="flex flex-wrap items-center gap-2">

@@ -4028,6 +4028,8 @@ export default {
   "自动开始失败：{0}": "Auto start failed: {0}",
   "强制开打": "Force start after",
   "房间规则": "Room rules",
+  "关闭弹药重装填（有限弹药）": "No ammo reload (limited ammunition)",
+  "房间设置里的「有限弹药」：打光了不会在空中重新装填。改了以后新开的房间和「换成这辆」生效；如果勾上后发的载具又不能用，先取消它": "The room's Limited ammunition setting: no reload in the air once the ammo runs out. Applies to lobbies opened afterwards and to Use this vehicle; if the given vehicle stops working with it on, untick it first",
   "和手动开房一样": "Like a hand-made room",
   "全部额外规则": "All extra rules",
   "只用地图设置": "The map's settings only",

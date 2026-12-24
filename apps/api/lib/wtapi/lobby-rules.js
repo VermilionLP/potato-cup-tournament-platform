@@ -66,13 +66,22 @@ export function roomSettings(rules = 'manual') {
   return { ...MANUAL };
 }
 
-/** A create / settings request with only the rules `rules` allows (slotbar, mission and difficulty stay). */
-export function withRoomRules(request, rules = 'manual') {
+// Limited ammunition (lobby_preset.limited_ammo, off by default): no ammo
+// refill in the air (arcade battles restock a plane that runs dry). Off
+// unless the admins tick it: Lux_ (WTApi) warned that some settings can
+// block the given vehicle's slot, so the bot sends as few as it can.
+const LIMITED_AMMO = { is_limited_ammo: true };
+
+/**
+ * A create / settings request with only the rules `rules` allows (slotbar,
+ * mission and difficulty stay), plus limited ammunition when `limitedAmmo`.
+ */
+export function withRoomRules(request, rules = 'manual', { limitedAmmo = false } = {}) {
   if (!request?.session_settings) return request;
-  const session = Object.fromEntries(Object.entries(request.session_settings).filter(([k]) => !ADDED.includes(k)));
+  const session = Object.fromEntries(Object.entries(request.session_settings).filter(([k]) => !ADDED.includes(k) && !(k in LIMITED_AMMO)));
   const lobby = request.lobby_settings ? { ...request.lobby_settings } : null;
   if (lobby && rules === 'map') delete lobby.allow_jip;
-  return { ...request, ...(lobby ? { lobby_settings: lobby } : {}), session_settings: { ...session, ...roomSettings(rules) } };
+  return { ...request, ...(lobby ? { lobby_settings: lobby } : {}), session_settings: { ...session, ...roomSettings(rules), ...(limitedAmmo ? LIMITED_AMMO : {}) } };
 }
 
 /** The respawn rules plus, with one, the slotbar. */
@@ -259,7 +268,7 @@ const CUSTOM_MAX = 500;
 
 /**
  * An event's lobby defaults (tournaments.lobby_preset), cleaned: { mission_id,
- * mission_custom, spectate, give_vehicle, auto_score, auto_start, start_minutes, room_rules, spectators: [{ uid, name, player_id }] }.
+ * mission_custom, spectate, give_vehicle, auto_score, auto_start, start_minutes, room_rules, limited_ammo, spectators: [{ uid, name, player_id }] }.
  * Spectators must already be resolved to UIDs (unknown entries are dropped).
  */
 export function cleanPreset(raw) {
@@ -281,6 +290,7 @@ export function cleanPreset(raw) {
     auto_score: p.auto_score !== false,
     auto_start: p.auto_start !== false,
     room_rules: ROOM_RULES.includes(p.room_rules) ? p.room_rules : 'manual',
+    limited_ammo: p.limited_ammo === true,
     start_minutes: Math.min(START_MINUTES_MAX, Math.max(0, Math.round(Number(p.start_minutes) || 0))),
     spectators,
   };
