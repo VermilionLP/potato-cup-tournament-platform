@@ -24,7 +24,9 @@
 // drawn here from the notice's data (cards.final); the ladder's challenges
 // from Discord and vehicle of the day (ladder_challenge / ladder_day) go out
 // as their Chinese picture card alone (ladder-cards.js). Text only if
-// drawing fails or there is no renderer.
+// drawing fails or there is no renderer. `first(notice)` may send a notice
+// another way: challenges go out through the official bot, with a button
+// (qq-buttons.js createChallengePoster), when QQ_GROUP_OPENID is set.
 
 export const POLL_MS = 5_000;
 export const MAX_TRIES = 3;
@@ -105,7 +107,7 @@ export function withTimeout(promise, ms, what = 'timed out') {
  */
 export async function deliverOnce({
   site, getBot, groupId, h, logger = console, pause = sleep, random = Math.random, failures = new Map(), timeoutMs = SEND_TIMEOUT_MS,
-  memberCache = {}, cards = null, platform = 'qq', pauseFor = pauseMs, post = null,
+  memberCache = {}, cards = null, platform = 'qq', pauseFor = pauseMs, post = null, first = null,
 }) {
   const bot = getBot();
   if (!bot) return 0;
@@ -120,6 +122,19 @@ export async function deliverOnce({
     const key = ids.join(',');
     const outside = members ? (notice.mentions || []).filter((qq) => !members.has(String(qq))) : [];
     if (outside.length) logger.warn?.(`[notices] #${key}: not @-ing ${outside.join(', ')} (not in the group)`);
+    // Sent another way (a challenge with its button, by the official bot): nothing left to post here.
+    if (first && (await first(notice).catch((err) => logger.warn?.(`[notices] #${key}: ${short(err)}, posting it here`)))) {
+      failures.delete(key);
+      posted += 1;
+      try {
+        await site.markSent(ids, platform);
+      } catch (err) {
+        logger.warn?.(`[notices] marking #${key} sent failed: ${err?.message || err}`);
+        break;
+      }
+      await pause(pauseFor(random));
+      continue;
+    }
     let image = null;
     let text = notice.text;
     const draw = cards && notice.data && !post ? PICTURES[notice.kind] : null;

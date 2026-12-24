@@ -325,17 +325,19 @@ export function registerCommands(ctx, site, logger = console, pictures = null, b
   // The challenge with 接受挑战 under it in a group; the card alone when that
   // cannot be sent, the text when the card cannot be drawn.
   async function challengeReply(session, c) {
-    if (!pictures || !buttons.usable(session)) return picture((cards) => cards.ladderChallenge(c), () => formatPosted(c));
+    const plain = () => picture((cards) => cards.ladderChallenge(c), () => formatPosted(c));
+    if (!pictures || !buttons.usable(session)) return plain();
+    const callback = hearsClicks(session.bot);
     let png;
     try {
-      png = await pictures.cards.ladderChallenge(c);
+      png = await pictures.cards.ladderChallenge(c, new Date(), callback ? 'tap' : 'fill');
     } catch (err) {
       logger.warn?.(`[commands] drawing a card failed, sending text: ${err?.message || err}`);
       return formatPosted(c);
     }
-    const keyboard = acceptKeyboard(c, { callback: hearsClicks(session.bot) });
-    const sent = await buttons.sendCard(session, png, keyboard, c.kind === 'practice' ? '练习房' : '排位挑战');
-    return sent ? undefined : pictures.h.image(png, 'image/png');
+    const sent = await buttons.sendCard(session, png, acceptKeyboard(c, { callback }), c.kind === 'practice' ? '练习房' : '排位挑战');
+    // Without the button the card must say what to type: drawn again.
+    return sent ? undefined : plain();
   }
 
   // A tap on 接受挑战: the same as 接受 12. (The adapter has already told QQ the tap arrived.)
