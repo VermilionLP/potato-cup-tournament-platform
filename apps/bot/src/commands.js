@@ -9,6 +9,7 @@ import {
   resolveLookup,
 } from './format.js';
 import { formatAccepted, formatPosted, formatSeason, pickChallenge } from './ladder-qq.js';
+import { acceptKeyboard, acceptedId, createButtonSender, hearsClicks, tapFilter } from './qq-buttons.js';
 
 /** At most `limit` tries per key in `windowMs` (binding codes are only 6 digits). */
 export function attemptLimiter(limit = 5, windowMs = 10 * 60_000, now = () => Date.now()) {
@@ -52,8 +53,9 @@ const failed = (err) => (err?.status && err.status < 500 ? err.message : '网站
 /**
  * `pictures`: { cards, h } to answer 帮助 / 报名 / 赛程 / 战绩 with PNG cards
  * (src/cards.js); without it, or if drawing fails, the replies are text.
+ * `buttons`: sends a card with buttons under it (src/qq-buttons.js).
  */
-export function registerCommands(ctx, site, logger = console, pictures = null) {
+export function registerCommands(ctx, site, logger = console, pictures = null, buttons = createButtonSender({ logger })) {
   const qq = ctx.platform('qq', 'discord');
   // A card for the reply, or the text when there are no cards or drawing fails.
   async function picture(draw, fallback) {
@@ -320,10 +322,44 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   // ---- The ranked ladder (one pool with Discord's /queue: cards in src/ladder-cards.js, text in src/ladder-qq.js) ----
 
+  // The challenge with 接受挑战 under it in a group; the card alone when that
+  // cannot be sent, the text when the card cannot be drawn.
+  async function challengeReply(session, c) {
+    if (!pictures || !buttons.usable(session)) return picture((cards) => cards.ladderChallenge(c), () => formatPosted(c));
+    let png;
+    try {
+      png = await pictures.cards.ladderChallenge(c);
+    } catch (err) {
+      logger.warn?.(`[commands] drawing a card failed, sending text: ${err?.message || err}`);
+      return formatPosted(c);
+    }
+    const keyboard = acceptKeyboard(c, { callback: hearsClicks(session.bot) });
+    const sent = await buttons.sendCard(session, png, keyboard, c.kind === 'practice' ? '练习房' : '排位挑战');
+    return sent ? undefined : pictures.h.image(png, 'image/png');
+  }
+
+  // A tap on 接受挑战: the same as 接受 12. (The adapter has already told QQ the tap arrived.)
+  const firstTap = tapFilter();
+  ctx.on('interaction/button', async (session) => {
+    if (session.platform !== 'qq') return;
+    const id = acceptedId(session.event?.button?.data);
+    if (!id || !firstTap(`${session.userId}:${id}`)) return;
+    let reply;
+    try {
+      const c = await site.ladderAccept(userKey(session), id, 'zh');
+      reply = await picture((cards) => cards.ladderChallenge(c), () => formatAccepted(c));
+    } catch (err) {
+      logger.warn?.(`[commands] ladder accept (button) failed: ${err?.message || err}`);
+      // Nothing in the group shows which tap this answers: say it.
+      reply = `接受挑战 #${id}：${failed(err)}`;
+    }
+    await session.send(reply).catch((err) => logger.warn?.(`[commands] answering a button failed: ${err?.message || err}`));
+  });
+
   const post = (kind) => async ({ session }, vehicle) => {
     try {
       const c = await site.ladderPost(userKey(session), kind, 'zh', String(vehicle || '').trim());
-      return picture((cards) => cards.ladderChallenge(c), () => formatPosted(c));
+      return await challengeReply(session, c);
     } catch (err) {
       logger.warn?.(`[commands] ladder ${kind} failed: ${err?.message || err}`);
       return failed(err);

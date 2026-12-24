@@ -1,3 +1,5 @@
+import { QQ_INTERACTION } from './qq-buttons.js';
+
 /** QQ gateway intent: GROUP_AT_MESSAGE_CREATE + C2C_MESSAGE_CREATE. */
 export const QQ_USER_MESSAGE = 1 << 25;
 /**
@@ -32,9 +34,11 @@ export function readConfig(env) {
         // unpublished bot is limited by its 服务范围 instead.
         sandbox: env.QQ_SANDBOX === 'true',
         // Events to receive. Default USER_MESSAGE (1 << 25): group messages
-        // that @ the bot and private (C2C) messages. Without intents the
-        // gateway answers "invalid intents".
-        intents: Number(env.QQ_INTENTS) || QQ_USER_MESSAGE,
+        // that @ the bot and private (C2C) messages, and INTERACTION
+        // (1 << 26): taps on the cards' buttons, dropped again when QQ does
+        // not allow it (qq-buttons.js guardInteractions). Without intents
+        // the gateway answers "invalid intents".
+        intents: Number(env.QQ_INTENTS) || (QQ_USER_MESSAGE | QQ_INTERACTION),
       };
     }
   }

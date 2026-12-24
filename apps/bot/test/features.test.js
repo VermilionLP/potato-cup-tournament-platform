@@ -245,7 +245,7 @@ test('a failing card falls back to the text reply', async () => {
   const { Context } = createRequire(import.meta.url)('koishi');
   const { registerCommands } = await import('../src/commands.js');
   const handlers = {};
-  const fakeCtx = { platform: () => fakeCtx, middleware() {}, command: (decl) => {
+  const fakeCtx = { platform: () => fakeCtx, middleware() {}, on() {}, command: (decl) => {
     const cmd = { alias: () => cmd, action: (fn) => { handlers[decl.split(' ')[0]] = fn; return cmd; } };
     return cmd;
   } };
