@@ -8,11 +8,11 @@ test('nothing configured is a problem', () => {
   assert.equal(readConfig({}).problems.length, 1);
 });
 
-test('official bot alone: no sandbox, group @ and private message intents by default', () => {
+test('official bot alone: no sandbox; group @, private message and button intents by default', () => {
   const c = readConfig({ QQ_APP_ID: '102', QQ_APP_SECRET: 's' });
   assert.deepEqual(c.problems, []);
   assert.equal(c.qq.sandbox, false);
-  assert.equal(c.qq.intents, 1 << 25);
+  assert.equal(c.qq.intents, (1 << 25) | (1 << 26));
   assert.equal(c.onebot, null);
   assert.equal(readConfig({ QQ_APP_ID: '102', QQ_APP_SECRET: 's', QQ_SANDBOX: 'true' }).qq.sandbox, true);
   assert.equal(readConfig({ QQ_APP_ID: '102', QQ_APP_SECRET: 's', QQ_INTENTS: '1073741824' }).qq.intents, 1 << 30);

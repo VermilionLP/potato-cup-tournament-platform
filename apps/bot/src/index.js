@@ -16,6 +16,7 @@ import { createSite, pingSite } from './site.js';
 import { registerCommands } from './commands.js';
 import { createRenderer } from './cards.js';
 import { startNoticeLoop } from './notices.js';
+import { guardInteractions } from './qq-buttons.js';
 import { registerDiscord } from './discord/commands.js';
 import { noticePayload } from './discord/text.js';
 import { sendToChannel } from './discord/rest.js';
@@ -62,6 +63,11 @@ if (config.qq) {
     sandbox: config.qq.sandbox,
     intents: config.qq.intents,
     protocol: 'websocket',
+  });
+  // Runs before the bot connects: without the button intent if QQ refuses it, never offline for it.
+  app.on('ready', () => {
+    const bot = app.bots.find((b) => b.platform === 'qq' && b.adapter);
+    if (bot) guardInteractions(bot);
   });
 }
 
