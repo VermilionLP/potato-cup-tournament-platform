@@ -6,6 +6,7 @@ import {
 } from '../src/qq-buttons.js';
 import { registerCommands } from '../src/commands.js';
 import { deliverOnce } from '../src/notices.js';
+import { checkinCard, confirmCard, openCard } from '../src/notice-cards.js';
 import { createOfficialPoster, markdownOf } from '../src/official-notices.js';
 
 const quiet = { warn() {}, info() {} };
@@ -259,6 +260,23 @@ test('other notices: @s by openid, names kept from becoming tags or Markdown, pl
   const final = fakeBot();
   await round(final, { id: 8, kind: 'final', text: '结束', data: { rows: [1] } });
   assert.match(sentBy(final)[0].markdown.content, /^结束\n\n!\[卡片 #2px #2px\]/);
+});
+
+test('sign-up, check-in and confirm notices are cards: the @s above, the button named on the card, the commands without buttons', async () => {
+  const words = (n) => (n == null ? '' : typeof n !== 'object' ? String(n) : Array.isArray(n) ? n.map(words).join(' ') : words(n.props?.children));
+  const event = { event: 'Weekly #42', scheduled_time: '2026-12-26T20:00', capacity: 16, checkin: true, player_count: 9, checked_in: 2, game_mode: 'rb' };
+  const score = { event: 'Weekly #42', a: 'Alice', b: 'Bob', s1: 2, s2: 1, by: 'Alice' };
+  assert.match(words(openCard(event, undefined, undefined, 'tap')), /WEEKLY|Weekly #42.*12\/26 周六 20:00.*16.*点下方「报名」按钮/);
+  assert.match(words(checkinCard(event, undefined, undefined, 'fill')), /2 \/ 9.*点下方「签到」按钮，再点发送/);
+  assert.match(words(confirmCard(score, undefined, undefined, 'tap')), /Alice.*2.*:.*1.*Bob.*点「确认比分」/);
+  assert.match(words(confirmCard(score)), /发送 确认 发送 有异议/);
+  const bot = fakeBot();
+  const drawn = [];
+  const cards = { noticeCheckin: async (d, now, button) => { drawn.push([d, button]); return png(4, 4); } };
+  const post = createOfficialPoster({ getBot: () => bot, group: 'G', cards, logger: quiet, fetchImpl });
+  assert.equal(await post({ id: 1, kind: 'checkin', tournament_id: 'w42', text: 't', data: event, mention_openids: ['OB'] }), true);
+  assert.deepEqual(drawn, [[event, 'tap']]);
+  assert.match(sentBy(bot)[0].markdown.content, /^<qqbot-at-user id="OB" \/>\n\n!\[卡片/);
 });
 
 test('refusals: Markdown refused goes as text, not allowed to speak pauses, a bad notice is left alone', async () => {

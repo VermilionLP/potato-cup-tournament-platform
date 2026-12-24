@@ -49,7 +49,7 @@ export function createOfficialPoster({ getBot, group, cards = null, logger = con
     const picture = cards && notice.data ? PICTURES[notice.kind] : null;
     if (!picture?.when(notice.data)) return null;
     try {
-      // (`button`: how the challenge card says to accept; the other cards take no third argument.)
+      // (The third argument: how a card with buttons under it says to use them.)
       return { png: await cards[picture.card](notice.data, new Date(now()), callback ? 'tap' : 'fill'), alone: picture.alone };
     } catch (err) {
       logger.warn?.(`[official] #${notice.id}: drawing the ${notice.kind} picture failed, text only: ${err?.message || err}`);

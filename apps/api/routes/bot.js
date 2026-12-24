@@ -26,7 +26,7 @@
 
 import { randomInt } from 'crypto';
 import { requireBot } from '../lib/bot-auth.js';
-import { BIND_MESSAGES, NOTICE_PLATFORMS, REGISTER_MESSAGES, RESULT_MESSAGES, pendingNotices } from '../lib/bot-notices.js';
+import { BIND_MESSAGES, NOTICE_PLATFORMS, REGISTER_MESSAGES, RESULT_MESSAGES, eventTags, pendingNotices } from '../lib/bot-notices.js';
 import { checkinState } from '../lib/checkin.js';
 import { registerPlayer, setCheckin, unregisterPlayer } from '../lib/registration.js';
 import { confirmReport, disputeReport, rejectGroupEditDuringPlayoffs, requireOpenMatch, submitReport } from '../lib/player-reports.js';
@@ -45,16 +45,6 @@ export const BIND_CODE_TTL_MINUTES = 10;
 // One code binds a QQ group, a QQ private chat (different openids) and Discord.
 export const BIND_CODE_USES = 3;
 
-// What the bot's cards show as an event's tags (as the site's event list:
-// tier and kind, mode, vehicle pool, format).
-const eventTags = (t) => ({
-  game_mode: t.game_mode || null,
-  format: t.format || null,
-  two_stage: Boolean(t.playoff_format),
-  vehicle_pool: t.vehicle_pool || null,
-  tier: t.tier || null,
-  event_kind: t.event_kind || null,
-});
 const OPENID = /^[A-Za-z0-9_-]{8,128}$/;
 
 function openidOf(fastify, value) {

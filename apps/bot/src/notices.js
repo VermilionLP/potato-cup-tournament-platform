@@ -23,8 +23,9 @@
 //
 // An event's final placings (kind 'final') also carry a results picture,
 // drawn here from the notice's data (cards.final); the ladder's challenges
-// from Discord and vehicle of the day (ladder_challenge / ladder_day) go out
-// as their Chinese picture card alone (ladder-cards.js). Text only if
+// from Discord and vehicle of the day (ladder_challenge / ladder_day), open
+// sign-ups, check-in and scores to confirm go out as their Chinese picture
+// card alone, under the @s (ladder-cards.js, notice-cards.js). Text only if
 // drawing fails or there is no renderer. `first(notice)` sends a notice
 // another way: through the official bot, with its buttons
 // (official-notices.js), when QQ_GROUP_OPENID is set. What it could not send
@@ -74,11 +75,14 @@ export function noticeMessage(h, notice, members = null, image = null) {
   return parts;
 }
 
-// Notices drawn as pictures (cards.js / ladder-cards.js) when their data came along.
+// Notices drawn as pictures (cards.js, ladder-cards.js, notice-cards.js) when their data came along.
 export const PICTURES = {
   final: { card: 'final', when: (d) => d.rows?.length },
   ladder_challenge: { card: 'ladderChallenge', when: (d) => d.id, alone: true },
   ladder_day: { card: 'ladderDay', when: (d) => d.vehicle, alone: true },
+  open: { card: 'noticeOpen', when: (d) => d.event, alone: true },
+  checkin: { card: 'noticeCheckin', when: (d) => d.event, alone: true },
+  confirm: { card: 'noticeConfirm', when: (d) => d.a && d.s1 != null, alone: true },
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

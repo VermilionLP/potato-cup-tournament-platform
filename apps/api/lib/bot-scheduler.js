@@ -47,7 +47,7 @@ export async function queueEventReminders(db, now = Date.now(), log = console) {
 export async function queueCheckinOpens(db, now = Date.now(), log = console) {
   if (!botNoticesEnabled()) return 0;
   const events = (await db.query(`
-    SELECT id, name, status, scheduled_time, checkin_enabled, checkin_opened_at FROM axsuck.tournaments
+    SELECT * FROM axsuck.tournaments
     WHERE status = 'registration' AND checkin_enabled AND scheduled_time <> ''
   `)).rows;
   let queued = 0;

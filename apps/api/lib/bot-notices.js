@@ -36,6 +36,16 @@ export function botNoticesEnabled() {
   return isBotConfigured();
 }
 
+/** What the bot's cards show as an event's tags (as the site's event list: tier and kind, mode, vehicle pool, format). */
+export const eventTags = (t) => ({
+  game_mode: t.game_mode || null,
+  format: t.format || null,
+  two_stage: Boolean(t.playoff_format),
+  vehicle_pool: t.vehicle_pool || null,
+  tier: t.tier || null,
+  event_kind: t.event_kind || null,
+});
+
 const tag = (event) => `【${event || 'Potato Cup'}】`;
 
 // Messages the official bot relays to a player in QQ (routes/bot.js errors).
@@ -175,16 +185,17 @@ export async function claimCheckinNotice(db, tournamentId) {
 /** "Check-in is open", with an @ for the registered players who have not checked in; false when there are none (or no bot). */
 export async function queueCheckinOpen(db, event, log = console) {
   const { rows } = await db.query(
-    'SELECT player_id FROM axsuck.tournament_players WHERE tournament_id = $1 AND checked_in_at IS NULL ORDER BY player_id', [event.id],
+    'SELECT player_id, checked_in_at FROM axsuck.tournament_players WHERE tournament_id = $1 ORDER BY player_id', [event.id],
   );
-  if (!rows.length) return false;
+  const absent = rows.filter((r) => !r.checked_in_at);
+  if (!absent.length) return false;
   const start = parseScheduledDateTime(event.scheduled_time);
   return Boolean(await queueBotNotice(db, {
     kind: 'checkin',
     tournamentId: event.id,
     text: noticeText.checkin(event.name, start?.hasTime ? clockOf(start) : ''),
-    mention: rows.map((r) => r.player_id),
-    data: { event: event.name, scheduled_time: event.scheduled_time || null },
+    mention: absent.map((r) => r.player_id),
+    data: { event: event.name, scheduled_time: event.scheduled_time || null, player_count: rows.length, checked_in: rows.length - absent.length, ...eventTags(event) },
   }, log));
 }
 
@@ -202,7 +213,7 @@ export function queueRegistrationOpen(db, event, log = console) {
     kind: 'open',
     tournamentId: event.id,
     text: noticeText.open(event.name, dateOf(event.scheduled_time), event.player_capacity, event.checkin_enabled),
-    data: { event: event.name, scheduled_time: event.scheduled_time || null, capacity: event.player_capacity ?? null, checkin: Boolean(event.checkin_enabled) },
+    data: { event: event.name, scheduled_time: event.scheduled_time || null, capacity: event.player_capacity ?? null, checkin: Boolean(event.checkin_enabled), ...eventTags(event) },
   }, log);
 }
 
@@ -224,7 +235,7 @@ export const RESULT_MESSAGES = {
 
 // Which notices go first: someone is waiting on these.
 /** Notices whose data goes to the QQ bot too (it draws them as picture cards). */
-const PICTURED = new Set(['final', 'ladder_challenge', 'ladder_day']);
+const PICTURED = new Set(['final', 'ladder_challenge', 'ladder_day', 'open', 'checkin', 'confirm']);
 
 export const NOTICE_PRIORITY = { admin: 0, confirm: 1, ban: 1, lobby: 1, ready: 2, soon: 2, checkin: 2, result: 3, final: 3, open: 4, top: 4, ladder_day: 4, ladder_challenge: 1, discord_role: 4 };
 // Ready / result notices of one event merged into one message, at most this many.
@@ -261,7 +272,7 @@ export function noticeBatches(rows, platform = 'qq') {
     if (b.rows.length > 1 && b.kind === 'ready') text = noticeText.readyMany(first.data.event, b.rows.map((r) => [r.data.a, r.data.b]));
     if (b.rows.length > 1 && b.kind === 'result') text = noticeText.resultMany(first.data.event, b.rows.map((r) => r.data.line));
     const ids = b.rows.map((r) => Number(r.id));
-    // The final placings and the ladder's challenge / vehicle of the day travel along: the bot draws them as pictures.
+    // The data of these kinds travels along: the bot draws them as pictures.
     const data = PICTURED.has(b.kind) && first.data ? { data: first.data } : {};
     // The official QQ bot's own @s, and the event's name for its buttons' commands.
     const official = platform === 'qq' ? { mention_openids: b.openids, event: first.data?.event || null } : {};
