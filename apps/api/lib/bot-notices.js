@@ -260,9 +260,10 @@ export function noticeBatches(rows, platform = 'qq') {
       batch.rows.push(r);
       for (const qq of r.mentions || []) if (!batch.mentions.includes(qq)) batch.mentions.push(qq);
       for (const id of openids) if (!batch.openids.includes(id)) batch.openids.push(id);
+      Object.assign(batch.groups, r.mention_groups);
       continue;
     }
-    const fresh = { kind: r.kind, tournament_id: r.tournament_id, match_id: r.match_id ?? null, rows: [r], mentions: [...(r.mentions || [])], openids: [...openids] };
+    const fresh = { kind: r.kind, tournament_id: r.tournament_id, match_id: r.match_id ?? null, rows: [r], mentions: [...(r.mentions || [])], openids: [...openids], groups: { ...r.mention_groups } };
     out.push(fresh);
     if (mergeable) open.set(key, fresh);
   }
@@ -274,8 +275,8 @@ export function noticeBatches(rows, platform = 'qq') {
     const ids = b.rows.map((r) => Number(r.id));
     // The data of these kinds travels along: the bot draws them as pictures.
     const data = PICTURED.has(b.kind) && first.data ? { data: first.data } : {};
-    // The official QQ bot's own @s, and the event's name for its buttons' commands.
-    const official = platform === 'qq' ? { mention_openids: b.openids, event: first.data?.event || null } : {};
+    // The official QQ bot's own @s (mention_groups: each one's openid per group it was seen in), and the event's name for its buttons' commands.
+    const official = platform === 'qq' ? { mention_openids: b.openids, mention_groups: b.groups, event: first.data?.event || null } : {};
     // The Discord bot words each notice itself (in English) from these.
     const items = platform === 'discord' ? { items: b.rows.map((r) => (r.data ? { ...r.data, match_id: r.match_id ?? null } : null)) } : {};
     return {
@@ -327,6 +328,22 @@ export async function qqOpenidsOf(db, playerIds) {
     [ids],
   );
   return new Map(rows.map((r) => [r.player_id, r.openid]));
+}
+
+/** The same per group: player id -> { group openid: openid }, for the groups the bot saw them in (each with the openid seen last there). */
+export async function qqGroupOpenidsOf(db, playerIds) {
+  const ids = [...new Set(playerIds.filter(Boolean))];
+  const out = new Map();
+  if (!ids.length) return out;
+  const { rows } = await db.query(
+    `SELECT DISTINCT ON (b.player_id, s.group_openid) b.player_id, s.group_openid, s.openid
+     FROM axsuck.qq_group_seen s JOIN axsuck.qq_bindings b ON b.openid = s.openid
+     WHERE b.player_id = ANY($1::text[])
+     ORDER BY b.player_id, s.group_openid, s.seen_at DESC`,
+    [ids],
+  );
+  for (const r of rows) out.set(r.player_id, { ...out.get(r.player_id), [r.group_openid]: r.openid });
+  return out;
 }
 
 export async function pendingNotices(db, limit = 20, platform = 'qq') {
@@ -384,8 +401,16 @@ export async function pendingNotices(db, limit = 20, platform = 'qq') {
     }));
   }
   if (platform === 'qq') {
-    const openids = await qqOpenidsOf(db, list.flatMap((r) => r.mention_players || []));
-    list = list.map((r) => ({ ...r, mention_openids: (r.mention_players || []).map((id) => openids.get(id)).filter(Boolean) }));
+    const players = list.flatMap((r) => r.mention_players || []);
+    const [openids, inGroups] = [await qqOpenidsOf(db, players), await qqGroupOpenidsOf(db, players)];
+    list = list.map((r) => {
+      const bound = (r.mention_players || []).filter((id) => openids.has(id));
+      return {
+        ...r,
+        mention_openids: bound.map((id) => openids.get(id)),
+        mention_groups: Object.fromEntries(bound.filter((id) => inGroups.has(id)).map((id) => [openids.get(id), inGroups.get(id)])),
+      };
+    });
   }
   return noticeBatches(list.map(({ mention_players: _, ...r }) => r), platform).slice(0, limit);
 }

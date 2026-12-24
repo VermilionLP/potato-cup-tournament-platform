@@ -140,10 +140,11 @@ export default async function botRoutes(fastify) {
   });
 
   // The official bot saw this openid in the QQ group: that is the one it can
-  // @ there (lib/bot-notices.js qqOpenidsOf). { bound }
+  // @ there (lib/bot-notices.js qqOpenidsOf, qqGroupOpenidsOf). { bound }
   fastify.post('/bot/seen', async (req) => {
     requireBot(fastify, req);
-    return { data: { bound: (await repo.seenInGroup(openidOf(fastify, req.body?.openid))) > 0 } };
+    const group = req.body?.group ? openidOf(fastify, req.body.group) : null;
+    return { data: { bound: (await repo.seenInGroup(openidOf(fastify, req.body?.openid), group)) > 0 } };
   });
 
   fastify.delete('/bot/bind/:openid', async (req) => {

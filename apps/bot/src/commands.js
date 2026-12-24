@@ -74,13 +74,14 @@ export function registerCommands(ctx, site, logger = console, pictures = null, b
     return fixed ? session.execute(fixed) : next();
   }, true);
 
-  // Who is bound by which openid in the group: the site needs it to @ them
-  // there. Told once per person (again after a restart), after the command: it may be the one that binds.
+  // Who is bound by which openid in which group: the site needs it to @ them
+  // there. Told once per person and group (again after a restart), after the command: it may be the one that binds.
   const seen = new Set();
   async function noteSeen(session) {
-    if (session.platform !== 'qq' || session.isDirect || !session.userId || seen.has(session.userId)) return;
+    const key = `${session.channelId}:${session.userId}`;
+    if (session.platform !== 'qq' || session.isDirect || !session.userId || seen.has(key)) return;
     try {
-      if ((await site.seenInGroup(session.userId)).bound) seen.add(session.userId);
+      if ((await site.seenInGroup(session.userId, session.channelId)).bound) seen.add(key);
     } catch (err) {
       logger.warn?.(`[commands] noting a group member failed: ${err?.message || err}`);
     }

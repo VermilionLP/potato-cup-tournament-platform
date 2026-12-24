@@ -7,7 +7,7 @@ import {
 import { registerCommands } from '../src/commands.js';
 import { deliverOnce } from '../src/notices.js';
 import { checkinCard, confirmCard, openCard } from '../src/notice-cards.js';
-import { createOfficialPoster, markdownOf } from '../src/official-notices.js';
+import { createGroupsPoster, createOfficialPoster, markdownOf } from '../src/official-notices.js';
 
 const quiet = { warn() {}, info() {} };
 /** The first bytes of a PNG of this size. */
@@ -299,4 +299,23 @@ test('refusals: Markdown refused goes as text, not allowed to speak pauses, a ba
   for (let i = 0; i < 5; i += 1) assert.equal(await badPost({ id: 1, kind: 'x', text: 'bad' }), false);
   assert.equal(sentBy(bad).length, 3);
   assert.equal(await badPost({ id: 2, kind: 'x', text: 'ok' }), true);
+});
+
+test('several groups: each with its own @s, one group\'s refusal leaves the others alone, nothing twice', async () => {
+  const bot = fakeBot();
+  let mainRefuses = true;
+  bot.internal.sendMessage = async (g, data) => {
+    if ((g === 'MAIN' && mainRefuses) || g === 'SHUT') throw Object.assign(new Error('no'), { response: { status: 400, data: { code: g === 'SHUT' ? 40034105 : 1 } } });
+    bot.calls.push(['SEND', g, data]);
+  };
+  const post = createGroupsPoster({ getBot: () => bot, groups: ['MAIN', 'SHUT', 'B'], logger: quiet, fetchImpl });
+  const notice = { id: 1, kind: 'ready', text: 'hi', mention_openids: ['X', 'Y'], mention_groups: { X: { B: 'XB' }, Y: { MAIN: 'YM' } } };
+  const sent = () => bot.calls.filter((c) => c[0] === 'SEND').map((c) => [c[1], (c[2].markdown?.content || c[2].content).match(/id="\w+"/g)]);
+  assert.equal(await post(notice), false, 'the main group still waits');
+  assert.deepEqual(sent(), [['B', ['id="XB"']]]);
+  mainRefuses = false;
+  assert.equal(await post(notice), true);
+  assert.deepEqual(sent().slice(1), [['MAIN', ['id="X"', 'id="YM"']]]);
+  assert.equal(await post({ id: 2, kind: 'admin', text: 'x' }), true);
+  assert.equal(sent().length, 3, 'admin alerts: the main group only');
 });
