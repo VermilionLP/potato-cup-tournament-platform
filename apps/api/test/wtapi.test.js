@@ -357,6 +357,26 @@ test('room rules: manual (like the hand-made room) by default, full or the map o
   assert.deepEqual(Object.keys(socket.sent.at(-1).data.session_settings), ['slotbar']);
 });
 
+test('limited ammunition: only when the event asks for it, on create and on a vehicle change', async () => {
+  const { withRoomRules } = await import('../lib/wtapi/lobby-rules.js');
+  const req = createRequest({ event: { name: 'Cup', game_mode: 'ab' }, p1: { wt_uid: '1' }, p2: { wt_uid: '2' }, mission: { mission_url: 'u' } });
+  assert.equal(withRoomRules(req).session_settings.is_limited_ammo, undefined);
+  assert.equal(withRoomRules(req, 'map', { limitedAmmo: true }).session_settings.is_limited_ammo, true);
+  assert.equal(cleanPreset({}).limited_ammo, false);
+  assert.equal(cleanPreset({ limited_ammo: true }).limited_ammo, true);
+  assert.equal(cleanPreset({ limited_ammo: 'yes' }).limited_ammo, false);
+
+  const repo = memoryRepo();
+  repo.presets.t9 = { limited_ammo: true };
+  const socket = fakeSocket({ create: { lobby_id: '991', invites: [] } });
+  const bot = createLobbyBot({ repo, socket, log: {} });
+  const row = await bot.create({ tournamentId: 't9', matchId: 1, request: req, roster: {} });
+  assert.equal(socket.sent[0].data.session_settings.is_limited_ammo, true);
+  assert.equal(socket.sent[0].data.session_settings.spawn_limit, -2);
+  await bot.setVehicle(row, { name: 'X' }, { country_usa: [] });
+  assert.equal(socket.sent.at(-1).data.session_settings.is_limited_ammo, true);
+});
+
 test('routes: binding by code and opening a lobby', async () => {
   const repo = memoryRepo();
   const sentCodes = [];
@@ -405,7 +425,7 @@ test('routes: binding by code and opening a lobby', async () => {
   const saved = await inject({ method: 'PUT', url: presetUrl, headers: ADMIN, body: preset });
   assert.equal(saved.statusCode, 200, saved.error?.message);
   assert.deepEqual(saved.payload.data, {
-    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false, auto_score: true, auto_start: true, start_minutes: 0, room_rules: 'manual',
+    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false, auto_score: true, auto_start: true, start_minutes: 0, room_rules: 'manual', limited_ammo: false,
     spectators: [{ uid: '11', name: 'Ace', player_id: 'A' }, { uid: '55', name: 'Caster', player_id: null }],
   });
   const listed = await inject({ method: 'GET', url: '/tournaments/t1/lobbies' });
