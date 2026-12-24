@@ -101,7 +101,8 @@ export function createButtonSender({ logger = console, now = () => Date.now(), f
       // Drawn at twice its size.
       const { width, height } = pngSize(png);
       // The adapter counts the replies to a message in session.seq: a second one with the same number is refused.
-      session.seq = (session.seq || 0) + 1;
+      // Without a message to reply to, the bot speaks first (主动消息: 20 a minute, 1000 a day per group).
+      if (session.messageId) session.seq = (session.seq || 0) + 1;
       await bot.internal.sendMessage(session.channelId, {
         msg_type: 2,
         // force_verify_image_resource: an error (and the plain card) rather than a message with a broken picture.
@@ -117,6 +118,8 @@ export function createButtonSender({ logger = console, now = () => Date.now(), f
   }
 
   return {
+    /** No failure in the last RETRY_MS. */
+    ready: () => now() >= offUntil,
     /** Whether to try: the official bot, in a group (the poster is alone in a private chat), no recent failure. */
     usable: (session) => session?.platform === 'qq' && !session.isDirect && Boolean(session.messageId) && now() >= offUntil,
     /** True when the card went out with its buttons; false: send it without. */
@@ -135,6 +138,26 @@ export function createButtonSender({ logger = console, now = () => Date.now(), f
 
 /** Whether the bot is getting button clicks (its connection has the INTERACTION intent). */
 export const hearsClicks = (bot) => Boolean((bot?.config?.intents ?? 0) & QQ_INTERACTION);
+
+/**
+ * Posts a challenge from Discord in the QQ group as the official bot, with
+ * the button (the community bot cannot send any): (notice) => true when it
+ * went out, false when the community bot should post its plain card.
+ * `getBot()`: the online official bot or null; `group`: the group's openid
+ * (QQ_GROUP_OPENID). Its own `buttons`: a bot that may not speak first can
+ * still answer with buttons.
+ */
+export function createChallengePoster({ getBot, group, cards, logger = console, buttons = createButtonSender({ logger }) }) {
+  return async (notice) => {
+    const c = notice.data;
+    if (notice.kind !== 'ladder_challenge' || !c?.id || !buttons.ready()) return false;
+    const bot = getBot();
+    if (!bot) return false;
+    const callback = hearsClicks(bot);
+    const png = await cards.ladderChallenge(c, new Date(), callback ? 'tap' : 'fill');
+    return buttons.sendCard({ bot, channelId: group }, png, acceptKeyboard(c, { callback }), c.kind === 'practice' ? '练习房' : '排位挑战');
+  };
+}
 
 /**
  * Keeps the bot online when QQ does not allow it the INTERACTION intent: a

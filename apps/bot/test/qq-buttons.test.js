@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import {
-  QQ_INTERACTION, RETRY_MS, acceptKeyboard, acceptedId, createButtonSender, guardInteractions, hearsClicks, pngSize, tapFilter,
+  QQ_INTERACTION, RETRY_MS, acceptKeyboard, acceptedId, createButtonSender, createChallengePoster, guardInteractions, hearsClicks, pngSize, tapFilter,
 } from '../src/qq-buttons.js';
 import { registerCommands } from '../src/commands.js';
+import { deliverOnce } from '../src/notices.js';
 
 const quiet = { warn() {}, info() {} };
 /** The first bytes of a PNG of this size. */
@@ -162,4 +163,30 @@ test('QQ refuses the button intent: the bot goes on without it', () => {
   assert.equal(hearsClicks(flaky), true, 'it was ready in between');
   connect(flaky, 4000);
   assert.equal(hearsClicks(flaky), false);
+});
+
+test('a challenge from Discord: the official bot with the button, else the community bot', async () => {
+  const run = async (official, notice = { id: 5, kind: 'ladder_challenge', text: 't', data: { ...challenge, from: 'discord' } }) => {
+    const drawn = [];
+    const cards = { ladderChallenge: async (c, now, button) => { drawn.push(button || 'commands'); return png(2, 2); } };
+    const community = [];
+    const marked = [];
+    const first = createChallengePoster({ getBot: () => official, group: 'GROUP', cards, logger: quiet, buttons: createButtonSender({ logger: quiet, fetchImpl }) });
+    await deliverOnce({
+      site: { notices: async () => [notice], markSent: async (ids) => marked.push(...ids) },
+      getBot: () => ({ sendMessage: async (g, m) => community.push(m) }), groupId: '1',
+      h: { image: () => 'PICTURE' }, logger: quiet, pause: async () => {}, cards, first,
+    });
+    return { community: community.length, marked, drawn };
+  };
+  const good = fakeBot();
+  assert.deepEqual(await run(good), { community: 0, marked: [5], drawn: ['tap'] });
+  const [, group, sent] = good.calls.find((c) => c[0] === 'SEND');
+  assert.equal(group, 'GROUP');
+  assert.deepEqual([sent.msg_id, sent.msg_seq], [undefined, undefined]);
+  assert.deepEqual(await run(fakeBot({ refuse: true })), { community: 1, marked: [5], drawn: ['tap', 'commands'] });
+  assert.deepEqual(await run(null), { community: 1, marked: [5], drawn: ['commands'] });
+  const other = fakeBot();
+  assert.equal((await run(other, { id: 6, kind: 'open', text: 't' })).community, 1);
+  assert.equal(other.calls.length, 0);
 });

@@ -16,7 +16,7 @@ import { createSite, pingSite } from './site.js';
 import { registerCommands } from './commands.js';
 import { createRenderer } from './cards.js';
 import { startNoticeLoop } from './notices.js';
-import { guardInteractions } from './qq-buttons.js';
+import { createChallengePoster, guardInteractions } from './qq-buttons.js';
 import { registerDiscord } from './discord/commands.js';
 import { noticePayload } from './discord/text.js';
 import { sendToChannel } from './discord/rest.js';
@@ -100,7 +100,9 @@ if (config.qq || config.onebot) {
     .action(async ({ session }) => {
       const site = await pingSite(config.siteUrl);
       const who = session.platform === 'qq' ? '官方机器人' : '社区机器人';
-      return `${who}在线。网站 API：${site.ok ? '正常' : `无法连接（${site.error}）`}`;
+      // The id QQ_GROUP_OPENID wants (only the official bot can use it).
+      const group = session.platform === 'qq' && !session.isDirect ? `\n本群 openid：${session.channelId}` : '';
+      return `${who}在线。网站 API：${site.ok ? '正常' : `无法连接（${site.error}）`}${group}`;
     });
 }
 
@@ -130,7 +132,9 @@ if (config.botToken) {
   if (config.onebot) {
     // The online OneBot bot, or null while NapCat is down or logging in.
     const getBot = () => app.bots.find((b) => b.platform === 'onebot' && b.status === Universal.Status.ONLINE) || null;
-    startNoticeLoop({ site, getBot, groupId: config.onebot.noticeGroup, h, cards: pictures?.cards || null });
+    const officialBot = () => app.bots.find((b) => b.platform === 'qq' && b.adapter && b.status === Universal.Status.ONLINE) || null;
+    const first = config.qq?.group && pictures ? createChallengePoster({ getBot: officialBot, group: config.qq.group, cards: pictures.cards }) : null;
+    startNoticeLoop({ site, getBot, groupId: config.onebot.noticeGroup, h, cards: pictures?.cards || null, first });
   }
   if (config.discord?.noticeChannel) {
     const getBot = discordBot;
