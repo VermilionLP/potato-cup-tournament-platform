@@ -28,7 +28,7 @@
     recommendPendingMatches,
     liquipediaPagePath,
   } from "$lib/bracket.js";
-  import { isRestDay } from "$lib/cn-holidays.js";
+  import { beijingNow, buildVoteOptions, rankedOptions } from "$lib/time-votes.js";
   import { bracketPositions, bracketSpecsFor } from "$lib/bracket-layout.js";
   import TierBadge from "$lib/components/TierBadge.svelte";
 import Flag from "$lib/components/Flag.svelte";
@@ -36,6 +36,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
   import { statusStyle } from "$lib/status.js";
   import { raceRowClass } from "$lib/races.js";
   import PlayerDetail from "$lib/components/PlayerDetail.svelte";
+  import TimeVoteBoard from "$lib/components/TimeVoteBoard.svelte";
   import BracketPreview from "$lib/components/BracketPreview.svelte";
   import { isRecentlyActive, activityLabel } from "$lib/players.js";
   import { formatInZone } from "$lib/datetime.js";
@@ -536,200 +537,15 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
     STREAM_CHECKLIST_ITEMS.every((item) => streamChecks[item.key]),
   );
 
-  function nextVoteOccurrence(weekday, hour, minute, now = new Date()) {
-    const d = new Date(now);
-    d.setHours(hour, minute, 0, 0);
-    let delta = (weekday - d.getDay() + 7) % 7;
-    if (delta === 0 && d.getTime() <= now.getTime()) delta = 7;
-    d.setDate(d.getDate() + delta);
-    return d;
-  }
-
-  function voteIso(d) {
-    const pad = (n) => String(n).padStart(2, "0");
-    // Minute precision, the same shape the API stores: seconds here used to key
-    // 'the same slot twice and leave a duplicate chip next to the real one.
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-
-  // Suggested slots are always visible; they double as quick vote buttons.
-  // Everything the app recommends, four weeks out. Computed, never stored: nobody has
-  // voted for these, they only exist to be clicked.
-  let quickVoteOptions = $derived.by(() => {
-    // A day off gets an afternoon and two evening slots; a working day keeps 20:30.
-    // "Day off" means a statutory holiday or a weekend that is not a make-up workday.
-    const REST_TIMES = ["15:00", "20:00", "20:30"];
-    const WORK_TIMES = ["20:30"];
-    const now = new Date();
-    const todayIso = voteIso(now).slice(0, 10);
-    const pad = (value) => String(value).padStart(2, "0");
-    const out = [];
-
-    for (let offset = 0; offset < 28; offset += 1) {
-      const date = new Date(now);
-      date.setDate(date.getDate() + offset);
-      const iso = voteIso(date).slice(0, 10);
-      for (const time of isRestDay(iso) ? REST_TIMES : WORK_TIMES) {
-        const stamp = `${iso}T${time}`;
-        // Earlier slots today are already gone; the calendar drops them anyway.
-        if (iso === todayIso && time <= voteIso(now).slice(11)) continue;
-        out.push({ proposed_time: stamp, suggested: true });
-      }
-    }
-    return out;
+  // Slots are Beijing wall-clock strings; see time-votes.js. The clock ticks so a slot
+  // that starts while the page is open stops being votable.
+  let voteNow = $state(beijingNow());
+  $effect(() => {
+    const timer = setInterval(() => (voteNow = beijingNow()), 30_000);
+    return () => clearInterval(timer);
   });
-
-  // Compute votes sorted chronologically by date; merge suggested zero-vote slots.
-  let voteOptions = $derived.by(() => {
-    const map = {};
-    if (tournament?.votes) {
-      for (const v of tournament.votes) {
-        const t = String(v.proposed_time).slice(0, 16); // 2026-12-17T20:30
-        if (!map[t]) map[t] = { proposed_time: t, count: 0, voters: [] };
-        map[t].count++;
-        map[t].voters.push(v);
-      }
-    }
-    const suggested = new Set(quickVoteOptions.map((q) => q.proposed_time));
-    for (const q of quickVoteOptions) {
-      if (!map[q.proposed_time]) {
-        map[q.proposed_time] = {
-          proposed_time: q.proposed_time,
-          count: 0,
-          voters: [],
-        };
-      }
-    }
-    return Object.values(map)
-      .map((opt) => ({ ...opt, suggested: suggested.has(opt.proposed_time) }))
-      .sort((a, b) => a.proposed_time.localeCompare(b.proposed_time));
-  });
-
-  let pastVotes = $derived(
-    (tournament?.votes || []).filter((vote) => {
-      const time = new Date(vote.proposed_time).getTime();
-      return Number.isFinite(time) && time < Date.now();
-    }),
-  );
-
-  // The voting stage draws a calendar: the current week's Monday onward, 2 or 3 weeks
-  // of it. Dates are handled as Beijing wall-clock strings, never through Date's
-  // local timezone, because proposed_time already carries Beijing time.
-  const votingToday = new Date(Date.now() + 8 * 3600 * 1000);
-  let votingYear = $state(votingToday.getUTCFullYear());
-  let votingMonth = $state(votingToday.getUTCMonth() + 1);
-
-  function shiftVotingMonth(delta) {
-    const next = new Date(Date.UTC(votingYear, votingMonth - 1 + delta, 1));
-    votingYear = next.getUTCFullYear();
-    votingMonth = next.getUTCMonth() + 1;
-  }
-
-  const votingMonthLabel = $derived(`${votingYear} 年 ${votingMonth} 月`);
-
-  const WEEKDAY_LABELS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
-  /** 12-26 → 周六, read off the date string so no timezone can shift it. */
-  function weekdayLabel(iso) {
-    return WEEKDAY_LABELS[new Date(`${iso}T00:00:00Z`).getUTCDay()];
-  }
-
-  // Clicking + opens this instead of a dialog: just the time grid, anchored to the cell.
-  let quickPick = $state(null);
+  let voteOptions = $derived(buildVoteOptions(tournament?.votes, voteNow));
   let proposalDialogOpen = $state(false);
-
-  function openQuickPick(event, iso) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const width = 312; // w-72 plus the panel padding
-    const height = 320;
-    const x = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-    // Below the cell when there is room, above it otherwise, never past the viewport.
-    const below = rect.bottom + 6;
-    const y = below + height <= window.innerHeight - 8
-      ? below
-      : Math.max(8, rect.top - height - 6);
-    quickPick = { iso, x, y };
-  }
-
-  /** Picking a time votes for that slot in one step. */
-  async function voteAt(iso, time) {
-    const proposed = `${iso}T${time}`;
-    const existing = voteOptions.find((opt) => opt.proposed_time === proposed);
-    const mine = existing?.voters.some((voter) => voter.player_id === userState.id);
-    quickPick = null;
-    await toggleVoteOption(proposed, Boolean(mine));
-  }
-
-  /** Clicking a day + fills the proposal form below with that date. */
-  function pickDayForVote(iso) {
-    const [year, month, dayOfMonth] = iso.split("-").map(Number);
-    voteDate = new CalendarDate(year, month, dayOfMonth);
-    document
-      .getElementById("vote-proposal")
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-
-  const votingDays = $derived.by(() => {
-    const optionsByDate = new Map(groupedVoteDates.map((group) => [group.date, group.options]));
-    const firstOfMonth = Date.UTC(votingYear, votingMonth - 1, 1);
-    const leadingBlanks = (new Date(firstOfMonth).getUTCDay() || 7) - 1;
-    const daysInMonth = new Date(Date.UTC(votingYear, votingMonth, 0)).getUTCDate();
-    const todayUtc = Date.UTC(
-      votingToday.getUTCFullYear(),
-      votingToday.getUTCMonth(),
-      votingToday.getUTCDate(),
-    );
-    const cells = Array.from({ length: leadingBlanks }, () => null);
-    for (let dayNumber = 1; dayNumber <= daysInMonth; dayNumber += 1) {
-      const stamp = Date.UTC(votingYear, votingMonth - 1, dayNumber);
-      const iso = `${votingYear}-${String(votingMonth).padStart(2, "0")}-${String(dayNumber).padStart(2, "0")}`;
-      cells.push({
-        iso,
-        day: dayNumber,
-        isToday: stamp === todayUtc,
-        past: stamp < todayUtc,
-        options: optionsByDate.get(iso) || [],
-      });
-    }
-    return cells;
-  });
-
-  // Group vote options by date for "Anime Schedule" layout
-  let groupedVoteDates = $derived.by(() => {
-    const datesMap = {};
-    for (const opt of voteOptions) {
-      const parts = opt.proposed_time.split("T");
-      const dateStr = parts[0];
-      const timeStr = parts[1] ? parts[1].substring(0, 5) : "00:00";
-
-      if (!datesMap[dateStr]) {
-        datesMap[dateStr] = {
-          date: dateStr,
-          formattedDate: formatDateHeader(dateStr),
-          options: []
-        };
-      }
-      datesMap[dateStr].options.push({
-        ...opt,
-        timeOnly: timeStr
-      });
-    }
-    return Object.values(datesMap).sort((a, b) => a.date.localeCompare(b.date));
-  });
-
-  function formatDateHeader(dateStr) {
-    try {
-      const date = new Date(dateStr + "T00:00:00");
-      if (isNaN(date.getTime())) return dateStr;
-      const month = date.getMonth() + 1;
-      const day = date.getDate();
-      const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-      const weekday = weekdays[date.getDay()];
-      return `${month}/${day} ${weekday}`;
-    } catch (e) {
-      return dateStr;
-    }
-  }
 
   function formatVoteTime(timeStr) {
     if (!timeStr) return "";
@@ -2516,6 +2332,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       toast.success("已投票；若该时间最终当选，会自动为你报名");
       voteDate = undefined;
       voteTime = "20:00";
+      proposalDialogOpen = false;
       await load();
     } catch (e) {
       toast.error(e.message);
@@ -4174,15 +3991,8 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
                 document.getElementById("header-profile-button")?.click();
                 return;
               }
-              const futureOptions = voteOptions.filter(
-                (opt) => new Date(opt.proposed_time).getTime() >= Date.now(),
-              );
-              if (futureOptions.length > 0) {
-                const highestVoted = [...futureOptions].sort((a, b) => b.count - a.count)[0];
-                selectedFinalTime = formatVoteTime(highestVoted.proposed_time);
-              } else {
-                selectedFinalTime = "";
-              }
+              const leading = rankedOptions(voteOptions)[0] ?? voteOptions.find((opt) => !opt.past);
+              selectedFinalTime = leading ? formatVoteTime(leading.proposed_time) : "";
               showStatusTimeDialog = true;
             }}
             class="text-xs font-semibold cursor-pointer"
@@ -4445,151 +4255,15 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
       <div class="grid grid-cols-1 items-start gap-6">
         <!-- Voting Slot List -->
         <div class="space-y-6">
-          <Card.Root class="border-border bg-card">
-            <Card.Header class="p-6">
-              <Card.Title class="text-base font-bold flex items-center gap-2">
-                <ClockIcon class="w-5 h-5 text-primary" />
-                时间偏好点选（可多选）
-              </Card.Title>
-              <Card.Description class="text-xs">
-                点击对应的时间框来投出赞成票。我们会根据票数最高的时间来安排赛程。
-                投票后，如果该时间最终当选，会自动为你报名；不想参赛可在报名阶段取消。
-              </Card.Description>
-            </Card.Header>
-            <Card.Content class="p-6 pt-0 space-y-4">
-              <!-- Month navigation -->
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-1">
-                  <button onclick={() => shiftVotingMonth(-1)} title="上个月" class="cursor-pointer rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground">‹</button>
-                  <span class="min-w-28 text-center text-xs font-medium">{votingMonthLabel}</span>
-                  <button onclick={() => shiftVotingMonth(1)} title="下个月" class="cursor-pointer rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground">›</button>
-                </div>
-                <div class="flex items-center gap-1">
-                  <Button size="sm" onclick={() => (proposalDialogOpen = true)} class="h-7 cursor-pointer text-[11px]">自定义提案</Button>
-                </div>
-              </div>
-              <!-- Calendar: a chip per slot inside its day -->
-              <div class="hidden grid-cols-7 gap-px overflow-hidden rounded-xl border border-border bg-border/60 text-center md:grid">
-                {#each ["一", "二", "三", "四", "五", "六", "日"] as label (label)}
-                  <div class="bg-muted/60 py-1.5 text-[11px] font-medium text-muted-foreground">{label}</div>
-                {/each}
-                {#each votingDays as day, cellIndex (day?.iso ?? `blank-${cellIndex}`)}
-                  {#if day}
-                  <div class="relative min-h-24 bg-background p-1 text-left {day.past ? 'opacity-45' : ''}">
-                    <div class="flex h-4 items-center justify-between px-0.5">
-                      <span class="font-mono text-[11px] {day.isToday ? 'font-bold text-primary' : 'text-muted-foreground'}">
-                        {day.day}
-                      </span>
-                      {#if !day.past}
-                        <button
-                          onclick={(event) => openQuickPick(event, day.iso)}
-                          class="absolute right-1 top-1 cursor-pointer rounded px-1 text-[11px] leading-none text-muted-foreground hover:bg-muted/40 hover:text-primary"
-                          title="在这天提一个时段"
-                        >+</button>
-                      {/if}
-                    </div>
-                    <div class="mt-1 space-y-1">
-                      {#each day.options as opt (opt.proposed_time)}
-                        {@const voted = opt.voters.some((v) => v.player_id === userState.id)}
-                        <button
-                          onclick={() => toggleVoteOption(opt.proposed_time, voted)}
-                          title={opt.voters.map((v) => playerName(v.player_id)).join("、") || "还没人投票"}
-                          class="flex w-full cursor-pointer items-center justify-between gap-1 rounded px-1 py-0.5 text-[11px] transition-colors {voted
-                            ? 'bg-primary text-primary-foreground font-bold'
-                            : opt.count > 0
-                              ? 'bg-muted/40 text-foreground'
-                              : 'bg-muted/70 text-muted-foreground hover:bg-muted/40 hover:text-primary'}"
-                        >
-                          <span class="font-mono">{opt.proposed_time.split("T")[1]?.slice(0, 5)}</span>
-                          <span class="flex shrink-0 items-center gap-0.5">
-                            {#each opt.voters.slice(0, 3) as voter (voter.player_id)}
-                              <span
-                                class="grid size-3.5 place-items-center rounded-full bg-background/80 text-[8px] font-bold text-primary"
-                                title={playerName(voter.player_id)}
-                              >{playerName(voter.player_id).slice(0, 1)}</span>
-                            {/each}
-                            {#if opt.count > 0}
-                              <span
-                                class="grid size-4 place-items-center rounded-full text-[9px] font-bold {voted
-                                  ? 'bg-background text-primary'
-                                  : 'bg-primary text-primary-foreground'}"
-                                title="{opt.count} 票"
-                              >{opt.count}</span>
-                            {/if}
-                          </span>
-                        </button>
-                      {/each}
-                    </div>
-                  </div>
-                  {:else}
-                    <div class="min-h-24 bg-muted/20"></div>
-                  {/if}
-                {/each}
-              </div>
-              <!-- Phone: only the days that already have slots -->
-              <div class="space-y-2 md:hidden">
-                {#each votingDays.filter((d) => d && d.options.length) as day (day.iso)}
-                  <div class="rounded-lg border border-border/70 p-2 {day.past ? 'opacity-45' : ''}">
-                    <div class="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
-                      <span class="font-mono {day.isToday ? 'font-bold text-primary' : ''}">
-                        {day.iso.slice(5)} {weekdayLabel(day.iso)}
-                      </span>
-                      {#if !day.past}
-                        <button onclick={(event) => openQuickPick(event, day.iso)} class="cursor-pointer text-[11px] text-primary">+ 添加</button>
-                      {/if}
-                    </div>
-                    <div class="flex flex-wrap gap-1">
-                      {#each day.options as opt (opt.proposed_time)}
-                        {@const voted = opt.voters.some((v) => v.player_id === userState.id)}
-                        <button
-                          onclick={() => toggleVoteOption(opt.proposed_time, voted)}
-                          class="flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] {voted ? 'bg-primary font-bold text-primary-foreground' : opt.count > 0 ? 'bg-muted/40 text-foreground' : 'bg-muted text-muted-foreground'}"
-                        >
-                          <span>{opt.proposed_time.split("T")[1]?.slice(0, 5)}</span>
-                          {#if opt.count > 0}
-                            <span
-                              class="grid size-4 place-items-center rounded-full text-[9px] font-bold {voted ? 'bg-background text-primary' : 'bg-primary text-primary-foreground'}"
-                            >{opt.count}</span>
-                          {/if}
-                        </button>
-                      {/each}
-                    </div>
-                  </div>
-                {/each}
-              </div>
-
-              {#if quickPick}
-                <div class="fixed inset-0 z-30" onclick={() => (quickPick = null)} role="presentation"></div>
-                <div
-                  class="fixed z-40 w-72 rounded-xl border border-border bg-card p-3 shadow-xl"
-                  style="left: {quickPick.x}px; top: {quickPick.y}px"
-                >
-                  <div class="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span class="font-bold text-foreground">{quickPick.iso.slice(5)} {weekdayLabel(quickPick.iso)} 选择时段</span>
-                    <button onclick={() => (quickPick = null)} class="cursor-pointer px-1 hover:text-foreground">×</button>
-                  </div>
-                  <div class="grid max-h-52 grid-cols-3 gap-1.5 overflow-y-auto">
-                    {#each timeSlots as time (time)}
-                      {@const existing = voteOptions.find((opt) => opt.proposed_time === `${quickPick.iso}T${time}`)}
-                      {@const mine = existing?.voters.some((voter) => voter.player_id === userState.id)}
-                      <button
-                        onclick={() => voteAt(quickPick.iso, time)}
-                        class="cursor-pointer rounded border px-1 py-1 text-[11px] transition-colors {mine ? 'border-primary bg-primary font-bold text-primary-foreground' : 'border-border hover:border-primary hover:text-primary'}"
-                      >
-                        {time}
-                      </button>
-                    {/each}
-                  </div>
-                  <p class="mt-2 text-[11px] text-muted-foreground">点一个时段就直接投票；已投的再点一次取消。</p>
-                </div>
-              {/if}
-              {#if groupedVoteDates.length === 0}
-                <p class="text-center text-[11px] text-muted-foreground">
-                  目前还没有时间选项，请在下方「选择具体时段」里发起第一个。
-                </p>
-              {/if}
-            </Card.Content>
-          </Card.Root>
+          <TimeVoteBoard
+            options={voteOptions}
+            now={voteNow}
+            playerId={userState.id}
+            {playerName}
+            {timeSlots}
+            ontoggle={toggleVoteOption}
+            onpropose={() => (proposalDialogOpen = true)}
+          />
 
           <Card.Root class="border-border bg-card">
             <Card.Header class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
@@ -4705,7 +4379,7 @@ import RaceIcon from "$lib/components/RaceIcon.svelte";
         <Dialog.Root bind:open={proposalDialogOpen}>
           <Dialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-lg">
             <Dialog.Header>
-              <Dialog.Title class="text-base">自定义提案</Dialog.Title>
+              <Dialog.Title class="text-base">提议别的时间</Dialog.Title>
               <Dialog.Description class="text-xs text-muted-foreground">不在推荐里的时间，自己挑日期和时段提出来。</Dialog.Description>
             </Dialog.Header>
         <!-- Add Option Sidebar -->
