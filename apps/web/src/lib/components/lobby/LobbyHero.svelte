@@ -65,7 +65,7 @@
 </script>
 
 <section class="rounded-[20px] border border-border bg-card">
-  <div class="grid gap-5 p-5 sm:p-6 md:grid-cols-[1fr_auto] md:items-center">
+  <div class="grid gap-5 p-5 sm:p-6 md:grid-cols-[1fr_auto]">
     <div class="min-w-0 space-y-3">
       <div class="flex flex-wrap items-center gap-2">
         <Tag tone={statusTone(t.status)} dot={t.status === "in_progress"}>{statusLabel(t.status)}</Tag>
@@ -73,9 +73,10 @@
       </div>
       <a {href} class="block font-display text-[2.25rem] font-extrabold uppercase leading-none text-foreground hover:text-brand-ink sm:text-[2.75rem]">{t.name}</a>
       <p class="text-body text-muted-foreground">{eventLine(t)}</p>
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-body font-semibold text-foreground">
+      <!-- One font for the whole row: Barlow and HarmonyOS digits sit at different heights. -->
+      <div class="num flex flex-wrap items-baseline gap-x-5 gap-y-1 text-body font-semibold text-foreground">
         {#if t.scheduled_time}
-          <span class="num" title={beijingTitle(t.scheduled_time)}>{startTimeLabel(t.scheduled_time)}</span>
+          <span title={beijingTitle(t.scheduled_time)}>{startTimeLabel(t.scheduled_time)}</span>
         {/if}
         {#if t.status === "voting"}
           <span>{t.voter_count || 0} 人投票</span>
@@ -88,10 +89,10 @@
       </div>
     </div>
 
-    <!-- Countdown and the one action -->
-    <div class="flex flex-col items-stretch gap-3 md:min-w-56 md:items-end">
+    <!-- Countdown and the one action: level with the first and last line on the left -->
+    <div class="flex flex-col items-stretch gap-3 md:min-w-56 md:items-end md:justify-between">
       {#if clock}
-        <div class="md:text-right">
+        <div class="md:pt-0.5 md:text-right">
           <div class="text-small font-bold text-muted-foreground">{clock.phase === "before" ? "距离开赛" : "比赛中"}</div>
           <div class="font-display text-4xl font-extrabold leading-none tabular-nums {clock.soon ? 'text-red-600 dark:text-red-400' : 'text-foreground'}">
             {clock.phase === "before" ? clock.text : clock.text.replace("已开赛 ", "")}
@@ -127,7 +128,7 @@
         <button
           type="button"
           onclick={() => ondelete?.(t)}
-          class="inline-flex items-center gap-1 self-center rounded px-1.5 py-0.5 text-small text-muted-foreground/70 hover:bg-red-500/10 hover:text-red-500 cursor-pointer md:self-end"
+          class="inline-flex items-center gap-1 self-center rounded px-1.5 py-0.5 text-small text-muted-foreground/70 hover:bg-red-500/10 hover:text-red-500 cursor-pointer md:-mr-1.5 md:self-end"
           aria-label="删除赛事 {t.name}"
         >
           <Trash2Icon class="h-3.5 w-3.5" />删除赛事
