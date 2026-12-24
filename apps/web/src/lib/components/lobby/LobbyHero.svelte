@@ -1,6 +1,6 @@
 <script>
   // Top of the lobby: the event that matters now (featuredEvent in
-  // #lib/event/lobby.js) as one big card, with a live countdown, the sign-up bar,
+  // #lib/event/lobby.js) as one big card, with a live countdown, sign-ups,
   // the prize pool and one button for what to do: sign up (one click once
   // the visitor has an ID; their own ladder limit is checked by the
   // server), vote on the time, or follow the bracket.
@@ -14,14 +14,10 @@
   import { needsProfile } from "#lib/player/profile-prompt.js";
   import { countdown } from "#lib/datetime.js";
   import { beijingTitle, scheduledDateTime, startTimeLabel, statusLabel, statusTone } from "#lib/event/lobby.js";
+  import { eventLine } from "#lib/event/tournament.js";
   import { prizeTotal } from "#lib/ranking/points.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import EventTags from "./EventTags.svelte";
-  import ClockIcon from "@lucide/svelte/icons/clock";
-  import UsersIcon from "@lucide/svelte/icons/users";
   import CheckIcon from "@lucide/svelte/icons/check";
-  import CoinsIcon from "@lucide/svelte/icons/coins";
-  import RadioIcon from "@lucide/svelte/icons/radio";
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
 
@@ -49,7 +45,6 @@
   let start = $derived(scheduledDateTime(t));
   let clock = $derived(start ? countdown(start, now) : null);
   let capacity = $derived(Number(t.player_capacity) || 128);
-  let filled = $derived(Math.min(100, ((t.player_count || 0) / (capacity || 1)) * 100));
   let prize = $derived(prizeTotal(t.points_table || []));
 
   let busy = $state(false);
@@ -69,45 +64,28 @@
   }
 </script>
 
-<section class="relative overflow-hidden rounded-[20px] border border-border bg-card">
-
-  <div class="relative grid gap-5 p-5 sm:p-6 md:grid-cols-[1fr_auto] md:items-center">
+<section class="rounded-[20px] border border-border bg-card">
+  <div class="grid gap-5 p-5 sm:p-6 md:grid-cols-[1fr_auto] md:items-center">
     <div class="min-w-0 space-y-3">
       <div class="flex flex-wrap items-center gap-2">
-        {#if t.status === "in_progress"}
-          <Tag tone="live" dot>正在进行</Tag>
-        {:else}
-          <Tag tone={statusTone(t.status)}>{statusLabel(t.status)}</Tag>
-        {/if}
-        <span class="text-small font-bold {mine ? 'text-brand-ink' : 'text-muted-foreground'}">{mine ? "我报名的赛事" : "下一场比赛"}</span>
+        <Tag tone={statusTone(t.status)} dot={t.status === "in_progress"}>{statusLabel(t.status)}</Tag>
+        {#if mine}<span class="text-small font-bold text-brand-ink">我报名的赛事</span>{/if}
       </div>
       <a {href} class="block font-display text-[2.25rem] font-extrabold uppercase leading-none text-foreground hover:text-brand-ink sm:text-[2.75rem]">{t.name}</a>
-      <EventTags {t} />
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+      <p class="text-body text-muted-foreground">{eventLine(t)}</p>
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-body font-semibold text-foreground">
         {#if t.scheduled_time}
-          <span class="inline-flex items-center gap-1.5" title={beijingTitle(t.scheduled_time)}>
-            <ClockIcon class="h-3.5 w-3.5" />{startTimeLabel(t.scheduled_time)}
-          </span>
+          <span class="num" title={beijingTitle(t.scheduled_time)}>{startTimeLabel(t.scheduled_time)}</span>
+        {/if}
+        {#if t.status === "voting"}
+          <span>{t.voter_count || 0} 人投票</span>
+        {:else}
+          <span>已报名 {t.player_count || 0} / {capacity} 人</span>
         {/if}
         {#if prize > 0}
-          <span class="inline-flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
-            <CoinsIcon class="h-3.5 w-3.5" />奖池 {prize.toLocaleString()} 金鹰币
-          </span>
+          <span>奖池 {prize.toLocaleString()} 金鹰币</span>
         {/if}
       </div>
-      {#if t.status !== "voting"}
-        <div class="max-w-md space-y-1">
-          <div class="flex items-center justify-between text-small font-semibold">
-            <span class="inline-flex items-center gap-1 text-muted-foreground"><UsersIcon class="h-3.5 w-3.5" />已报名</span>
-            <span class="num text-foreground">{t.player_count || 0} / {capacity}</span>
-          </div>
-          <div class="h-1.5 overflow-hidden rounded-full bg-border">
-            <div class="h-full rounded-full bg-primary transition-[width] duration-700" style="width: {filled}%"></div>
-          </div>
-        </div>
-      {:else}
-        <p class="text-xs text-muted-foreground">{t.voter_count || 0} 人已投票，比赛时间由投票决定</p>
-      {/if}
     </div>
 
     <!-- Countdown and the one action -->
@@ -115,7 +93,7 @@
       {#if clock}
         <div class="md:text-right">
           <div class="text-small font-bold text-muted-foreground">{clock.phase === "before" ? "距离开赛" : "比赛中"}</div>
-          <div class="font-display text-5xl font-extrabold leading-none tabular-nums {clock.soon ? 'text-red-600 dark:text-red-400' : 'text-foreground'}">
+          <div class="font-display text-4xl font-extrabold leading-none tabular-nums {clock.soon ? 'text-red-600 dark:text-red-400' : 'text-foreground'}">
             {clock.phase === "before" ? clock.text : clock.text.replace("已开赛 ", "")}
           </div>
         </div>
@@ -140,7 +118,7 @@
         <Button onclick={() => goto(href)}>去投票 <ArrowRightIcon class="h-4 w-4" /></Button>
       {:else}
         <Button onclick={() => goto(`${href}#bracket`)}>
-          <RadioIcon class="h-4 w-4" />看对阵
+          看对阵
           {#if liveCount}<span class="font-normal opacity-80">· {liveCount} 场可开打</span>{/if}
         </Button>
       {/if}
