@@ -122,8 +122,11 @@ export function ladderChallengeCard(c, pics = {}, now = new Date(), assets = NO_
         icon(c.lobby_error ? 'message-circle-warning' : 'circle-check', 20, c.lobby_error ? C.orangeInk : C.win),
         text({ fontSize: 15, fontWeight: 700, color: C.ink }, room),
       ]),
-      ranked
+      ranked && c.lobby_error
         ? commands([['报分 3:1', '打完报分（自己的比分在前）', true], ['确认', '对手确认']], c.match_id ? `比赛编号 #${c.match_id}` : `在群里 ${BOT} 后发送`)
+        : null,
+      ranked && !c.lobby_error
+        ? text({ fontSize: 14, color: C.muted }, `打完后机器人按对局结果自动记分，不用报分${c.match_id ? `（比赛编号 #${c.match_id}）` : ''}`)
         : null,
     ].filter(Boolean));
   } else {

@@ -214,7 +214,7 @@ export function noticePayload(notice, site = DEFAULT_SITE) {
         author,
         title: d.ladder ? 'Ranked match: lobby ready' : 'Lobby ready',
         description: d.ladder
-          ? `**${d.a}** vs **${d.b}** · **BO${d.best_of || 5}**\nThe room **${d.room}** is open in War Thunder and both of you have been invited: accept the invite in game to join.${d.vehicle ? `\nVehicle of the day: **${d.vehicle}** (given to you in the room).` : ''}\nWhen the battle ends the lobby bot reports the score for you to \`/confirm\`; or report it yourself with \`/report 3:1\` (your score first).`
+          ? `**${d.a}** vs **${d.b}** · **BO${d.best_of || 5}**\nThe room **${d.room}** is open in War Thunder and both of you have been invited: accept the invite in game to join.${d.vehicle ? `\nVehicle of the day: **${d.vehicle}** (given to you in the room).` : ''}\nWhen the battle ends the lobby bot reads the result and it counts at once: no need to report. Something wrong? Ask an admin.`
           : `**${d.a}** vs **${d.b}**\nThe room **${d.room}** is open in War Thunder and both of you have been invited: accept the invite in game to join.${d.vehicle ? `\nVehicle: **${d.vehicle}** (given to you in the room).` : ''}\nNo invite? Ask the referee.`,
       };
       break;

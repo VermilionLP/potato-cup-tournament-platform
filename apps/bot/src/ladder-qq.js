@@ -49,7 +49,9 @@ export function formatAccepted(c) {
   return [
     `已接受排位挑战 #${c.id}：${vs}（BO${c.best_of || 5}，载具 ${vehicleZh(c.vehicle)}）`,
     room,
-    `打完后 @我 发送「报分 3:1」（自己的比分在前），对手发送「确认」。${c.match_id ? `比赛编号 #${c.match_id}。` : ''}`,
+    c.lobby_error
+      ? `打完后 @我 发送「报分 3:1」（自己的比分在前），对手发送「确认」。${c.match_id ? `比赛编号 #${c.match_id}。` : ''}`
+      : `打完后机器人按对局结果自动记分，不用报分。${c.match_id ? `比赛编号 #${c.match_id}。` : ''}`,
   ].join('\n');
 }
 
