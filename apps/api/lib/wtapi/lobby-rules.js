@@ -95,7 +95,7 @@ export function lobbyProblem({ match, p1, p2, open }) {
   if (!match || match.status !== 'pending' || !match.player1_id || !match.player2_id) return '这场比赛现在不能开房';
   if (open) return '这场比赛已经有一个房间，先关掉它再开新的';
   const unbound = [!uidOf(p1) && match.player1_id, !uidOf(p2) && match.player2_id].filter(Boolean);
-  if (unbound.length) return `${unbound.join('、')} 还没有绑定游戏账号`;
+  if (unbound.length) return `${unbound.join('、')} 还没有填写 Statshark ID（游戏 UID）`;
   if (uidOf(p1) === uidOf(p2)) return '两位选手绑定的是同一个游戏账号';
   return null;
 }

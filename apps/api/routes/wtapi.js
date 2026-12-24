@@ -287,7 +287,7 @@ export default async function wtapiRoutes(fastify, opts = {}) {
     if (body.me) {
       const me = getRequesterId(req);
       const mine = me ? await repo.account(me) : null;
-      if (!uidOf(mine)) throw fastify.httpErrors.badRequest('你还没有绑定游戏账号（个人资料 → 关联账号），或者填写昵称 / UID 邀请');
+      if (!uidOf(mine)) throw fastify.httpErrors.badRequest('你还没有填写 Statshark ID（个人资料 → 关联账号），或者填写昵称 / UID 邀请');
       account = { uid: uidOf(mine), nick: mine.wt_nick || null, playerId: mine.id };
     } else if (String(body.uid ?? '').trim()) {
       const uid = String(body.uid).trim();

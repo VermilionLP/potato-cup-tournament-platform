@@ -131,7 +131,7 @@
         </span>
       {/each}
       {#if missing.length}
-        <span class="text-muted-foreground">{missing.map((id) => playerName(id)).join("、")} 还没绑定游戏账号，开不了房</span>
+        <span class="text-muted-foreground">{missing.map((id) => playerName(id)).join("、")} 还没填写 Statshark ID（游戏 UID），开不了房</span>
       {:else}
         <Button size="sm" variant="outline" class="h-7 text-xs" disabled={busy || !connected} title={connected ? "" : "开房机器人没有连上"} onclick={openLobby}>
           {lobby ? "重新开房" : "游戏里开房"}

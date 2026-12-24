@@ -225,7 +225,7 @@ test('a practice in a jet opens on the period\'s jet practice map', async () => 
 
 test('QQ: Chinese messages, a challenge announced on Discord only, cancel without an id', async () => {
   const h = harness({ uids: { alice: null } });
-  await assert.rejects(postChallenge(h.fastify, { playerId: 'alice', kind: 'ranked', from: 'qq' }, { ...h.opts, lang: 'zh' }), (e) => e.code === 'NO_UID' && /绑定游戏账号/.test(e.message));
+  await assert.rejects(postChallenge(h.fastify, { playerId: 'alice', kind: 'ranked', from: 'qq' }, { ...h.opts, lang: 'zh' }), (e) => e.code === 'NO_UID' && /Statshark ID/.test(e.message));
   const g = harness();
   const c = await postChallenge(g.fastify, { playerId: 'alice', kind: 'ranked', from: 'qq' }, { ...g.opts, lang: 'zh' });
   // Announced for the other platform: the QQ copy is marked sent, the text tells QQ how to accept.
