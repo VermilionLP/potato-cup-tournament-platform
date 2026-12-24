@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  beijingDate, challengeOpen, cleanPeriod, currentPeriod, dayNumber, nextRotation, periodProblem, rotationFrom, vehicleOfDay,
+  beijingDate, challengeOpen, cleanPeriod, currentPeriod, dayNumber, ladderMission, nextRotation, periodProblem, rotationFrom, vehicleOfDay,
 } from '@potato-cup/shared/ladder-season.js';
 import { acceptChallenge, cancelChallenge, postChallenge } from '../lib/ladder-queue.js';
 import { drawnVehicle } from '../lib/wtapi/match-vehicle.js';
@@ -11,10 +11,11 @@ import { noticeText } from '../lib/bot-notices.js';
 process.env.BOT_TOKEN = process.env.BOT_TOKEN || 'test-bot-token';
 
 const V = (name) => ({ name, nation: 'USA', br: 4, unit: name.toLowerCase(), premium: false });
-const period = {
+const PERIOD = {
   id: 1, name: 'S1', tournament_id: 'ladder-1', game_mode: 'rb', vehicle_pool: 'prop',
   starts_on: '2026-12-20', ends_on: '2026-12-31', vehicles: [V('A'), V('B'), V('C')], mission_id: 'm1', practice_mission_id: null,
 };
+const period = PERIOD;
 
 test('the day in Beijing turns at 16:00 UTC', () => {
   assert.equal(beijingDate(new Date('2026-12-19T15:59:59Z')), '2026-12-19');
@@ -60,7 +61,7 @@ test('a match fixed vehicle is the lobby vehicle', () => {
 
 // ---- The flow, with an in-memory repository ----
 
-function harness({ uids = { alice: '111', bob: '222', carol: '333' }, lobbyOk = true } = {}) {
+function harness({ uids = { alice: '111', bob: '222', carol: '333' }, lobbyOk = true, period = PERIOD } = {}) {
   const challenges = [];
   const matches = [];
   const queries = [];
@@ -198,6 +199,28 @@ test('practice in a plane chosen by name: the lobby hands it out whatever the da
   await acceptChallenge(h.fastify, { playerId: 'bob', challengeId: c.id }, h.opts);
   assert.equal(h.created[0].vehicle.unit, 're_2005_serie0');
   assert.equal(h.created[0].request.session_settings.slotbar.country_italy[0].unit, 're_2005_serie0');
+});
+
+test('ladder maps: jets get the jet map, props the prop map, each falling back to the other', () => {
+  const p = { mission_id: 'prop', jet_mission_id: 'jet', practice_mission_id: 'prop-p', practice_jet_mission_id: 'jet-p' };
+  assert.equal(ladderMission(p, 'ranked'), 'prop');
+  assert.equal(ladderMission(p, 'ranked', true), 'jet');
+  assert.equal(ladderMission(p, 'practice'), 'prop-p');
+  assert.equal(ladderMission(p, 'practice', true), 'jet-p');
+  assert.equal(ladderMission({ mission_id: 'prop', jet_mission_id: 'jet' }, 'practice', true), 'jet', 'no jet practice map: the jet ranked map');
+  assert.equal(ladderMission({ mission_id: 'prop' }, 'ranked', true), 'prop', 'no jet map: the prop one');
+  assert.equal(ladderMission({ jet_mission_id: 'jet' }, 'practice'), 'jet');
+  assert.equal(ladderMission({}, 'ranked'), null);
+});
+
+test('a practice in a jet opens on the period\'s jet practice map', async () => {
+  const h = harness({ period: { ...PERIOD, jet_mission_id: 'jm', practice_jet_mission_id: 'jpm', practice_mission_id: 'pm' } });
+  const c = await postChallenge(h.fastify, { playerId: 'alice', kind: 'practice', vehicleName: 'F-86A-5' }, h.opts);
+  await acceptChallenge(h.fastify, { playerId: 'bob', challengeId: c.id }, h.opts);
+  assert.equal(h.created[0].missionId, 'jpm');
+  const d = await postChallenge(h.fastify, { playerId: 'carol', kind: 'practice', vehicleName: 'Bf 109 F-4' }, h.opts);
+  await acceptChallenge(h.fastify, { playerId: 'alice', challengeId: d.id }, h.opts);
+  assert.equal(h.created[1].missionId, 'pm');
 });
 
 test('QQ: Chinese messages, a challenge announced on Discord only, cancel without an id', async () => {

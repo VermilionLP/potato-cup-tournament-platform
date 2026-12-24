@@ -4,7 +4,7 @@
 import { LADDER_BEST_OF, LADDER_BRACKET, LADDER_KIND } from '@potato-cup/shared/ladder-season.js';
 
 const PERIOD_COLUMNS = `id, name, tournament_id, game_mode, vehicle_pool, vehicles, mission_id, practice_mission_id,
-  to_char(starts_on, 'YYYY-MM-DD') AS starts_on, to_char(ends_on, 'YYYY-MM-DD') AS ends_on,
+  jet_mission_id, practice_jet_mission_id, to_char(starts_on, 'YYYY-MM-DD') AS starts_on, to_char(ends_on, 'YYYY-MM-DD') AS ends_on,
   rewards, to_char(announced_on, 'YYYY-MM-DD') AS announced_on, created_at, updated_at`;
 const CHALLENGE_COLUMNS = 'id, period_id, kind, challenger_id, opponent_id, status, vehicle, match_id, lobby_id, lobby_error, created_at, expires_at, accepted_at';
 
@@ -29,18 +29,22 @@ export function LadderSeasonRepo(db) {
 
     async insertPeriod(p) {
       return one(
-        `INSERT INTO axsuck.ladder_periods (name, game_mode, vehicle_pool, vehicles, mission_id, practice_mission_id, starts_on, ends_on, rewards)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${PERIOD_COLUMNS}`,
-        [p.name, p.game_mode, p.vehicle_pool, JSON.stringify(p.vehicles), p.mission_id, p.practice_mission_id, p.starts_on, p.ends_on, p.rewards],
+        `INSERT INTO axsuck.ladder_periods (name, game_mode, vehicle_pool, vehicles, mission_id, practice_mission_id, starts_on, ends_on, rewards,
+           jet_mission_id, practice_jet_mission_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING ${PERIOD_COLUMNS}`,
+        [p.name, p.game_mode, p.vehicle_pool, JSON.stringify(p.vehicles), p.mission_id, p.practice_mission_id, p.starts_on, p.ends_on, p.rewards,
+          p.jet_mission_id ?? null, p.practice_jet_mission_id ?? null],
       );
     },
 
     async updatePeriod(id, p) {
       return one(
         `UPDATE axsuck.ladder_periods SET name = $2, game_mode = $3, vehicle_pool = $4, vehicles = $5, mission_id = $6,
-           practice_mission_id = $7, starts_on = $8, ends_on = $9, rewards = $10, updated_at = NOW()
+           practice_mission_id = $7, starts_on = $8, ends_on = $9, rewards = $10, jet_mission_id = $11, practice_jet_mission_id = $12,
+           updated_at = NOW()
          WHERE id = $1 RETURNING ${PERIOD_COLUMNS}`,
-        [id, p.name, p.game_mode, p.vehicle_pool, JSON.stringify(p.vehicles), p.mission_id, p.practice_mission_id, p.starts_on, p.ends_on, p.rewards],
+        [id, p.name, p.game_mode, p.vehicle_pool, JSON.stringify(p.vehicles), p.mission_id, p.practice_mission_id, p.starts_on, p.ends_on, p.rewards,
+          p.jet_mission_id ?? null, p.practice_jet_mission_id ?? null],
       );
     },
 

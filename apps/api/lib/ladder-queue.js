@@ -18,14 +18,14 @@
 // Messages are English (shown on Discord as they are), Chinese with
 // `lang: 'zh'` (the QQ bot).
 
-import { CHALLENGE_TTL_MINUTES, LADDER_BEST_OF, beijingDate, currentPeriod, nextRotation, rotationFrom, vehicleOfDay } from '@potato-cup/shared/ladder-season.js';
+import { CHALLENGE_TTL_MINUTES, LADDER_BEST_OF, beijingDate, currentPeriod, ladderMission, nextRotation, rotationFrom, vehicleOfDay } from '@potato-cup/shared/ladder-season.js';
 import { LadderSeasonRepo, ladderEventName } from '../repositories/ladder-season-repo.js';
 import { LadderRepo } from '../repositories/ladder-repo.js';
 import { WtApiRepo } from '../repositories/wtapi-repo.js';
 import { getPlayerDisplayName } from '../repositories/player-repo.js';
 import { isOpen, uidOf } from './wtapi/lobby-rules.js';
 import { openLobby } from './wtapi/open-lobby.js';
-import { findAircraft } from './wt-unit-index.js';
+import { findAircraft, isJetUnit } from './wt-unit-index.js';
 import { claimNotice } from './push-sender.js';
 import { NOTICE_PLATFORMS, noticeText, queueBotNotice } from './bot-notices.js';
 
@@ -127,7 +127,7 @@ export async function postChallenge(fastify, { playerId, kind, from = 'discord',
   const period = await runningPeriod(repo, now);
   if (!period) throw fail(409, say(lang, NO_PERIOD, '现在没有进行中的天梯赛期。'), 'NO_PERIOD');
   const vehicle = chosen || vehicleOfDay(period, beijingDate(now));
-  if (kind === 'practice' && !period.practice_mission_id && !period.mission_id) {
+  if (kind === 'practice' && !ladderMission(period, 'practice')) {
     throw fail(409, say(lang, 'No practice map is set for this ladder period yet. Ask an admin.', '这期天梯还没有设置练习图，请联系管理员。'));
   }
   const mine = await repo.openChallengeOf(playerId);
@@ -252,7 +252,8 @@ export async function acceptChallenge(fastify, { playerId, challengeId }, { repo
   }
 
   const event = { id: eventId, name: ladderEventName(period), game_mode: period.game_mode };
-  const missionId = c.kind === 'practice' ? period.practice_mission_id || period.mission_id : period.mission_id;
+  // The period's jet map for a jet, its prop map for the rest (ladderMission's fallbacks when one isn't set).
+  const missionId = ladderMission(period, c.kind, isJetUnit(vehicle?.unit));
   let lobby = null;
   let lobbyError = null;
   if (!bot?.enabled) lobbyError = 'The lobby bot is off on the site: open a custom battle room yourselves.';
@@ -348,7 +349,7 @@ export async function periodRecord(db, periodId, { repo = LadderSeasonRepo(db) }
   const period = await repo.period(periodId);
   if (!period) return null;
   const matches = await repo.periodMatches(period.tournament_id);
-  const { vehicles, mission_id, practice_mission_id, announced_on, ...shown } = period;
+  const { vehicles, mission_id, practice_mission_id, jet_mission_id, practice_jet_mission_id, announced_on, ...shown } = period;
   return { period: shown, matches, standings: periodStandings(matches) };
 }
 

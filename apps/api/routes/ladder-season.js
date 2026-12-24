@@ -6,7 +6,7 @@
 //   GET    /ladder/season                       the running period, today's vehicle, the next days, open challenges,
 //                                               recent matches; admins also get every period (`periods`)
 //   POST   /ladder/seasons                      admins: a new period {name, game_mode, vehicle_pool, starts_on, ends_on,
-//                                               vehicles: [{name, nation, br}], mission_id, practice_mission_id, rewards}
+//                                               vehicles: [{name, nation, br}], mission_id, practice_mission_id, jet_mission_id, practice_jet_mission_id, rewards}
 //   PUT    /ladder/seasons/:id                  admins: change it (mode / type only while no match was played)
 //   DELETE /ladder/seasons/:id                  admins: delete it (played matches stay and keep counting)
 //
@@ -88,7 +88,7 @@ export default async function ladderSeasonRoutes(fastify, opts = {}) {
       const unit = v.unit || unitIdOf({ name: v.name, nation: v.nation }, index) || null;
       return { ...v, unit, premium: Boolean(unit && isPremiumUnit(unit, index)) };
     });
-    const ids = [p.mission_id, p.practice_mission_id].filter(Boolean);
+    const ids = [p.mission_id, p.practice_mission_id, p.jet_mission_id, p.practice_jet_mission_id].filter(Boolean);
     if (ids.length) {
       const found = new Set((await missions.byIds(ids, { withHidden: true })).map((m) => String(m.id)));
       if (ids.some((id) => !found.has(String(id)))) throw fastify.httpErrors.badRequest('没有这个地图');

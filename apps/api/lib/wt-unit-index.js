@@ -46,6 +46,13 @@ export function withUnits(template, idx = unitIndex()) {
   };
 }
 
+const jetSets = new WeakMap();
+/** Whether a unit id is a jet (or rocket) aircraft (the index's `jets`, tools/wt-units/jets.mjs). */
+export function isJetUnit(unit, idx = unitIndex()) {
+  if (!jetSets.has(idx)) jetSets.set(idx, new Set(idx.jets || []));
+  return Boolean(unit) && jetSets.get(idx).has(unit);
+}
+
 /** A plane or helicopter by unit id, as a lobby hands it out: { name, unit, nation, premium }, or null. */
 export function aircraftOf(unit, idx = unitIndex()) {
   const nation = idx.aircraft?.[unit];

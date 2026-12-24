@@ -179,6 +179,8 @@ WTApi（wtapi.dev，Spectra 的第三方接口，`apps/api/lib/wtapi/`，迁移 
 
 练习可以指定飞机：Discord `/practice [vehicle]`、QQ「练习 [飞机名]」（`POST /bot/ladder/challenges` 的 `vehicle`，只限练习，排位用今日载具）。按名字找飞机用 `lib/wt-unit-index.js` 的 `findAircraft`（`wt-units.json` 的 `names`，只认 `aircraft` 里的飞机和直升机；`aircraft` 是单位 ID → 国家，由 `tools/wt-units/premium.mjs` 从 wpcost 生成，开房的 slotbar 要国家），找不到时提示最接近的几个名字，高级载具拒绝（机器人发不了）。选中的载具带 `chosen: true` 存在挑战的 `vehicle`，接受时优先于今日载具。练习仍然需要有进行中的赛期和地图。
 
+赛期的地图分螺旋桨和喷气机（迁移 076：`ladder_periods.jet_mission_id`、`practice_jet_mission_id`；`mission_id` / `practice_mission_id` 是螺旋桨的）。开房时按载具选：`wt-units.json` 的 `jets`（`tools/wt-units/jets.mjs` 从数据挖掘的飞行模型生成，发动机类型 Jet / Rocket）里的用喷气机地图，其余用螺旋桨地图；`@potato-cup/shared/ladder-season.js` 的 `ladderMission` 定回退顺序（同类练习图 → 同类排位图 → 另一类）。
+
 ## Hall of fame and sharing
 
 `GET /hall-of-fame`（`lib/hall-of-fame.js`）：每场结束赛事的领奖台（`eventPlacements`，预选赛列出但不计冠军）和全部纪录（冠军、登台、参赛、胜场、最长连胜、最高 MMR，后三项来自天梯历史），在排行的「名人堂」标签（`/hall`：上面是全部赛事的生涯榜单（冠军、亚军、胜率、场数、弃权，`RankingBoards`），下面是纪录：登台、最长连胜、历史最高 MMR，另列每个赛季各类型的积分榜第一（链接到赛季总览）；旧链接 `/stats#hall` 会跳转过去）。赛季总览 `/season/<season>`（`GET /season-summary?season=`，`lib/season-summary.js`）：赛事数、选手数、比赛场次、年度 Top20 进度、各积分榜前三、赛季之最（冠军、胜场、胜率至少 10 场）和本赛季每场冠军与亚军（预选赛不算）。统计页的「载具」标签（`/stats#vehicles`，`BanPickStats`）列出每个大组的禁用 / 禁用率 / 抽中 / 出场、每辆出场载具和占比、选手禁用偏好（`banners`：每位禁用过的选手，含场次和最常禁的 5 个大组）。赛事结束后「分享到 Discord」可以生成 1080×1350 的结果图（`#lib/images/result-image.js`，浏览器 canvas 绘制，保存或复制），Discord 机器人发最终排名时发的也是这张图（`apps/bot/src/discord/result-image.js`）；赛事链接的预览图是 `static/og-image.png`（`summary_large_image`）。
