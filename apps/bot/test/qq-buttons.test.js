@@ -166,7 +166,8 @@ test('QQ refuses the button intent: the bot goes on without it', () => {
 });
 
 test('a challenge from Discord: the official bot with the button, else the community bot', async () => {
-  const run = async (official, notice = { id: 5, kind: 'ladder_challenge', text: 't', data: { ...challenge, from: 'discord' } }) => {
+  const run = async (official, notice, online = true) => {
+    notice ||= { id: 5, kind: 'ladder_challenge', text: 't', data: { ...challenge, from: 'discord' } };
     const drawn = [];
     const cards = { ladderChallenge: async (c, now, button) => { drawn.push(button || 'commands'); return png(2, 2); } };
     const community = [];
@@ -174,7 +175,7 @@ test('a challenge from Discord: the official bot with the button, else the commu
     const first = createChallengePoster({ getBot: () => official, group: 'GROUP', cards, logger: quiet, buttons: createButtonSender({ logger: quiet, fetchImpl }) });
     await deliverOnce({
       site: { notices: async () => [notice], markSent: async (ids) => marked.push(...ids) },
-      getBot: () => ({ sendMessage: async (g, m) => community.push(m) }), groupId: '1',
+      getBot: () => (online ? { sendMessage: async (g, m) => community.push(m) } : null), groupId: '1',
       h: { image: () => 'PICTURE' }, logger: quiet, pause: async () => {}, cards, first,
     });
     return { community: community.length, marked, drawn };
@@ -186,6 +187,10 @@ test('a challenge from Discord: the official bot with the button, else the commu
   assert.deepEqual([sent.msg_id, sent.msg_seq], [undefined, undefined]);
   assert.deepEqual(await run(fakeBot({ refuse: true })), { community: 1, marked: [5], drawn: ['tap', 'commands'] });
   assert.deepEqual(await run(null), { community: 1, marked: [5], drawn: ['commands'] });
+  // NapCat down: the official bot still posts it; what it cannot send stays queued.
+  assert.deepEqual(await run(fakeBot(), null, false), { community: 0, marked: [5], drawn: ['tap'] });
+  assert.deepEqual((await run(fakeBot({ refuse: true }), null, false)).marked, []);
+  assert.deepEqual((await run(fakeBot(), { id: 6, kind: 'open', text: 't' }, false)).marked, []);
   const other = fakeBot();
   assert.equal((await run(other, { id: 6, kind: 'open', text: 't' })).community, 1);
   assert.equal(other.calls.length, 0);
