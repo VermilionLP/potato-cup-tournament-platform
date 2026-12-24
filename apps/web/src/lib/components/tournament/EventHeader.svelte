@@ -152,20 +152,20 @@
           <button
             type="button"
             onclick={onedittime}
-            class="inline-flex items-center gap-1 text-small font-semibold text-muted-foreground hover:text-brand-ink cursor-pointer"
+            class="whitespace-nowrap text-small font-semibold text-muted-foreground hover:text-brand-ink cursor-pointer"
             title="调整比赛时间"
           >
-            <PencilIcon class="w-3 h-3" />
+            <PencilIcon class="mr-1 inline size-3 align-[-0.125em]" />
             调整
           </button>
         {/if}
         <a
           href={`/api/tournaments/${encodeURIComponent(tournament.id)}/calendar.ics`}
           download={`${tournament.id}.ics`}
-          class="inline-flex items-center gap-1 text-small font-semibold text-muted-foreground hover:text-brand-ink"
+          class="whitespace-nowrap text-small font-semibold text-muted-foreground hover:text-brand-ink"
           title="下载 .ics 日历文件，一键导入日历（会按你的时区显示）"
         >
-          <CalendarIcon class="w-3 h-3" />
+          <CalendarIcon class="mr-1 inline size-3 align-[-0.125em]" />
           添加到日历
         </a>
       {/snippet}
