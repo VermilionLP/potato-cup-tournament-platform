@@ -1,8 +1,11 @@
 <script>
-  // The 概览 tab: the stage's main panel. Registration (sign-up, 管理选手 /
-  // 管理小组 for admins, prizes, roster, and the bracket preview for admins), voting (the
-  // vote board), the results, or what is being played now. The vote board loads
-  // on first use. `bracket`, `roster` and `participants` are the page's snippets.
+  // The 概览 tab: the stage's main panel. Registration (sign-up, prizes, and
+  // who has signed up: 管理选手 / 管理小组 for admins, the roster for everyone
+  // else), voting (the vote board), the results, or what is being played now.
+  // Admins see the roster next to it only while check-in is open (that is
+  // where they check players in); the bracket preview has its own tab. The
+  // vote board loads on first use. `roster` and `participants` are the
+  // page's snippets.
   import { lazy } from "#lib/lazy.js";
   import RegistrationCard from "./RegistrationCard.svelte";
   import ResultsPanel from "./ResultsPanel.svelte";
@@ -24,11 +27,9 @@
     standings = [],
     isSwiss = false,
     isTwoStage = false,
-    isDoubleElim = false,
     matchOrder,
     roundLabel,
     playerName,
-    bracket, // snippet: the bracket card
     roster, // snippet: the roster card
     participants = null, // snippet: 管理选手 / 管理小组 (admins; null when shown above the tabs)
     onregister,
@@ -56,13 +57,9 @@
     </div>
     <div class="space-y-6">
       <PrizeCard {tournament} />
-      {#if isAdmin && playerCount >= 1 && participants}{@render roster(false)}{/if}
+      {#if isAdmin && playerCount >= 1 && participants && tournament.checkin?.open}{@render roster(false)}{/if}
     </div>
   </div>
-  <!-- Admins seeding: the preview follows the seeds, so it stays here too. -->
-  {#if isAdmin && playerCount >= (isDoubleElim ? 4 : 2)}
-    {@render bracket()}
-  {/if}
 {:else if tournament.status === "voting"}
   <div class="space-y-6">
     {#await loadVoteBoard() then m}
