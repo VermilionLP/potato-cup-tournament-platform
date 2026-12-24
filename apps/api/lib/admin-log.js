@@ -33,6 +33,7 @@ export const ACTIONS = {
   'DELETE /tournaments/:id/register': 'player.unregister',
   'POST /tournaments/:id/checkin': 'player.checkin',
   'DELETE /tournaments/:id/checkin': 'player.checkin_undo',
+  'POST /tournaments/:id/checkin/open': 'event.checkin_open',
   'DELETE /tournaments/:id/matches': 'matches.clear',
   'POST /tournaments/:id/matches/manual': 'match.manual',
   'POST /tournaments/:id/matches/:matchId/result': 'match.result',

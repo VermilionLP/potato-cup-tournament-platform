@@ -224,7 +224,7 @@
   });
 
   // Status, playoffs, Swiss rounds, live match, JSON (#lib/event/event-stage.js).
-  const { changeStatus, setCheckin, checkInFor, toggleActiveMatch, startPlayoffs, withdrawPlayoffs, editSwissRounds, downloadJson } = stageActions({
+  const { changeStatus, setCheckin, openCheckin, checkInFor, toggleActiveMatch, startPlayoffs, withdrawPlayoffs, editSwissRounds, downloadJson } = stageActions({
     tid: () => tid,
     tournament: () => data.tournament,
     setTournament: (t) => (data.tournament = t),
@@ -401,6 +401,8 @@
           {startBlocked}
           canStart={!startBlocked}
           consoleHref="/tournament/{encodeURIComponent(tid)}/console"
+          checkin={tournament.checkin}
+          oncheckin={openCheckin}
           onendvoting={() => finalTimeDialog?.start()}
           onstatus={onStatus}
         />

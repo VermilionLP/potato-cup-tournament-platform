@@ -26,7 +26,7 @@
 
 import { randomInt } from 'crypto';
 import { requireBot } from '../lib/bot-auth.js';
-import { BIND_MESSAGES, NOTICE_PLATFORMS, REGISTER_MESSAGES, RESULT_MESSAGES, pendingNotices } from '../lib/bot-notices.js';
+import { BIND_MESSAGES, NOTICE_PLATFORMS, REGISTER_MESSAGES, RESULT_MESSAGES, eventTags, pendingNotices } from '../lib/bot-notices.js';
 import { checkinState } from '../lib/checkin.js';
 import { registerPlayer, setCheckin, unregisterPlayer } from '../lib/registration.js';
 import { confirmReport, disputeReport, rejectGroupEditDuringPlayoffs, requireOpenMatch, submitReport } from '../lib/player-reports.js';
@@ -45,16 +45,6 @@ export const BIND_CODE_TTL_MINUTES = 10;
 // One code binds a QQ group, a QQ private chat (different openids) and Discord.
 export const BIND_CODE_USES = 3;
 
-// What the bot's cards show as an event's tags (as the site's event list:
-// tier and kind, mode, vehicle pool, format).
-const eventTags = (t) => ({
-  game_mode: t.game_mode || null,
-  format: t.format || null,
-  two_stage: Boolean(t.playoff_format),
-  vehicle_pool: t.vehicle_pool || null,
-  tier: t.tier || null,
-  event_kind: t.event_kind || null,
-});
 const OPENID = /^[A-Za-z0-9_-]{8,128}$/;
 
 function openidOf(fastify, value) {
@@ -149,6 +139,13 @@ export default async function botRoutes(fastify) {
     return { data: { player_id: playerId } };
   });
 
+  // The official bot saw this openid in the QQ group: that is the one it can
+  // @ there (lib/bot-notices.js qqOpenidsOf). { bound }
+  fastify.post('/bot/seen', async (req) => {
+    requireBot(fastify, req);
+    return { data: { bound: (await repo.seenInGroup(openidOf(fastify, req.body?.openid))) > 0 } };
+  });
+
   fastify.delete('/bot/bind/:openid', async (req) => {
     requireBot(fastify, req);
     const openid = openidOf(fastify, req.params.openid);
@@ -222,7 +219,7 @@ export default async function botRoutes(fastify) {
     const playerId = await boundPlayer(openidOf(fastify, req.body?.openid));
     const tournamentId = eventId(req.body?.tournament_id);
     const t = await registerPlayer(fastify, { tournamentId, playerId });
-    return { data: { player_id: playerId, tournament_id: tournamentId, name: t.name, checkin_enabled: Boolean(t.checkin_enabled) } };
+    return { data: { player_id: playerId, tournament_id: tournamentId, name: t.name, scheduled_time: t.scheduled_time || '', checkin_enabled: Boolean(t.checkin_enabled) } };
   });
 
   fastify.post('/bot/unregister', async (req) => {

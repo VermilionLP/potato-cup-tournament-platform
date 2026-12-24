@@ -13,6 +13,10 @@
 //             box and the player sends it (QQ sends by itself only in private
 //             chats).
 //
+// The buttons do what the commands 接受 / 报名 / 签到 / 确认 / 有异议 do
+// (commands.js). They are under the bot's replies (sendCard below) and under
+// the notices it posts in the group (official-notices.js).
+//
 // Whatever goes wrong, sendCard returns false and the caller sends the plain
 // picture card, as before; after a failure buttons are not tried again for
 // RETRY_MS, so a bot that may not send them does not slow every reply down.
@@ -27,13 +31,15 @@ const CALL_TIMEOUT_MS = 10_000;
 const SEND_TIMEOUT_MS = 25_000;
 /** Taps on the same button by the same person within this time count once. */
 const REPEAT_MS = 10_000;
+/** QQ shows at most this many rows of buttons. */
+const MAX_ROWS = 5;
 /** Gateway close codes: invalid intents, intents not allowed. */
 const BAD_INTENTS = new Set([4013, 4014]);
 
 const hash = (name, data) => createHash(name).update(data).digest('hex');
 
 /** QQ's own words for a refused request. */
-const why = (err) => {
+export const why = (err) => {
   const data = err?.response?.data;
   return data?.message ? `${data.message} (${data.code ?? data.err_code ?? err.response.status})` : String(err?.message || err).slice(0, 200);
 };
@@ -44,33 +50,69 @@ export function pngSize(png) {
   return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
 }
 
-const ACCEPT = /^ladder:accept:(\d{1,9})$/;
+/** What the cards' buttons do, and how their data looks: "event:checkin:<event id>". */
+const TAP = /^(ladder:accept|match:confirm|match:dispute):(\d{1,9})$|^(event:register|event:checkin):(\S{1,100})$/;
 
-/** The challenge a click on 接受挑战 is about, or null for any other button. */
-export function acceptedId(data) {
-  return ACCEPT.exec(String(data || ''))?.[1] || null;
+/** { action, id } of a clicked button, or null for one that is not ours. */
+export function tapOf(data) {
+  const m = TAP.exec(String(data || ''));
+  return m ? { action: m[1] || m[3], id: m[2] || m[4] } : null;
 }
 
-/** The keyboard under an open challenge: 接受挑战 (a practice lobby: 加入练习). */
-export function acceptKeyboard(challenge, { callback = true } = {}) {
-  const command = `接受 ${challenge.id}`;
-  const label = challenge.kind === 'practice' ? '加入练习' : '接受挑战';
+/**
+ * A keyboard: `rows` of buttons { label, tap, command, quiet?, ask? }. `tap` is the data of a
+ * callback; without the intent (`callback` false) the button puts `command`
+ * in the input box. `ask`: a question QQ asks before the tap counts.
+ */
+export function keyboardOf(rows, { callback = true } = {}) {
   return {
     content: {
-      rows: [{
-        buttons: [{
-          id: 'accept',
-          render_data: { label, visited_label: label, style: 1 },
+      rows: rows.map((row, r) => ({
+        buttons: row.map(({ label, tap, command, quiet = false, ask = '' }, b) => ({
+          id: `b${r}${b}`,
+          render_data: { label, visited_label: label, style: quiet ? 0 : 1 },
           action: {
             type: callback ? 1 : 2,
             permission: { type: 2 },
-            data: callback ? `ladder:accept:${challenge.id}` : command,
+            data: callback ? tap : command,
             unsupport_tips: `请 @我 发送「${command}」`,
+            ...(ask && callback ? { modal: { content: ask, confirm_text: '确定', cancel_text: '取消' } } : {}),
           },
-        }],
-      }],
+        })),
+      })),
     },
   };
+}
+
+/** The keyboard under an open challenge: 接受挑战 (a practice lobby: 加入练习). */
+export function acceptKeyboard(challenge, options) {
+  return keyboardOf([[{
+    label: challenge.kind === 'practice' ? '加入练习' : '接受挑战', tap: `ladder:accept:${challenge.id}`, command: `接受 ${challenge.id}`,
+  }]], options);
+}
+
+/** Under the 报名 list: 报名 N for each event with a place left, 签到 N while its check-in is open; null when there is nothing to tap. */
+export function eventsKeyboard(events, options) {
+  const rows = events.map((e, i) => [
+    ...(e.player_count < e.player_capacity ? [{ label: `报名 ${i + 1}`, tap: `event:register:${e.id}`, command: `报名 ${i + 1}` }] : []),
+    ...(e.checkin_open ? [{ label: `签到 ${i + 1}`, tap: `event:checkin:${e.id}`, command: `签到 ${i + 1}` }] : []),
+  ]).filter((row) => row.length).slice(0, MAX_ROWS);
+  return rows.length ? keyboardOf(rows, options) : null;
+}
+
+/** The buttons under a notice of the site (apps/api lib/bot-notices.js), or null. */
+export function noticeKeyboard(notice, options) {
+  const { kind, tournament_id: event, match_id: match } = notice;
+  if (kind === 'ladder_challenge' && notice.data?.id) return acceptKeyboard(notice.data, options);
+  if (kind === 'open' && event) return keyboardOf([[{ label: '报名', tap: `event:register:${event}`, command: `报名 ${notice.event || ''}`.trim() }]], options);
+  if (kind === 'checkin' && event) return keyboardOf([[{ label: '签到', tap: `event:checkin:${event}`, command: `签到 ${notice.event || ''}`.trim() }]], options);
+  if (kind === 'confirm' && match) {
+    return keyboardOf([[
+      { label: '确认比分', tap: `match:confirm:${match}`, command: '确认' },
+      { label: '有异议', tap: `match:dispute:${match}`, command: '有异议', quiet: true, ask: '对这个比分有异议？会交给管理员处理。' },
+    ]], options);
+  }
+  return null;
 }
 
 /** Uploads a PNG to the bot's image store: { id, url } (url: qqbot-media://…, for Markdown). */
@@ -90,36 +132,42 @@ export async function uploadImage(http, png, { name = 'card.png', fetchImpl = fe
   return { id: done.image_id, url: done.url };
 }
 
+/**
+ * Puts a card in the image store while `send(markdown)` runs; `markdown`
+ * shows it (drawn at twice its size) in a message.
+ */
+export async function withImage(bot, png, alt, send, { logger = console, fetchImpl = fetch } = {}) {
+  const image = await uploadImage(bot.http, png, { fetchImpl });
+  try {
+    const { width, height } = pngSize(png);
+    return await send(`![${alt} #${Math.round(width / 2)}px #${Math.round(height / 2)}px](${image.url})`);
+  } finally {
+    bot.http(`/v2/media-images/${encodeURIComponent(image.id)}/delete`, { method: 'DELETE', timeout: CALL_TIMEOUT_MS })
+      .catch((err) => logger.warn?.(`[buttons] deleting image ${image.id} failed: ${why(err)}`));
+  }
+}
+
 /** Sends cards with buttons; one per process (it remembers a failure for RETRY_MS). */
 export function createButtonSender({ logger = console, now = () => Date.now(), fetchImpl = fetch, timeoutMs = SEND_TIMEOUT_MS } = {}) {
   let offUntil = 0;
 
   async function send(session, png, keyboard, alt) {
     const { bot } = session;
-    const image = await uploadImage(bot.http, png, { fetchImpl });
-    try {
-      // Drawn at twice its size.
-      const { width, height } = pngSize(png);
+    await withImage(bot, png, alt, (content) => {
       // The adapter counts the replies to a message in session.seq: a second one with the same number is refused.
-      // Without a message to reply to, the bot speaks first (主动消息: 20 a minute, 1000 a day per group).
-      if (session.messageId) session.seq = (session.seq || 0) + 1;
-      await bot.internal.sendMessage(session.channelId, {
+      session.seq = (session.seq || 0) + 1;
+      return bot.internal.sendMessage(session.channelId, {
         msg_type: 2,
         // force_verify_image_resource: an error (and the plain card) rather than a message with a broken picture.
-        markdown: { content: `![${alt} #${Math.round(width / 2)}px #${Math.round(height / 2)}px](${image.url})`, force_verify_image_resource: true },
+        markdown: { content, force_verify_image_resource: true },
         keyboard,
         msg_id: session.messageId,
         msg_seq: session.seq,
       });
-    } finally {
-      bot.http(`/v2/media-images/${encodeURIComponent(image.id)}/delete`, { method: 'DELETE', timeout: CALL_TIMEOUT_MS })
-        .catch((err) => logger.warn?.(`[buttons] deleting image ${image.id} failed: ${why(err)}`));
-    }
+    }, { logger, fetchImpl });
   }
 
   return {
-    /** No failure in the last RETRY_MS. */
-    ready: () => now() >= offUntil,
     /** Whether to try: the official bot, in a group (the poster is alone in a private chat), no recent failure. */
     usable: (session) => session?.platform === 'qq' && !session.isDirect && Boolean(session.messageId) && now() >= offUntil,
     /** True when the card went out with its buttons; false: send it without. */
@@ -138,26 +186,6 @@ export function createButtonSender({ logger = console, now = () => Date.now(), f
 
 /** Whether the bot is getting button clicks (its connection has the INTERACTION intent). */
 export const hearsClicks = (bot) => Boolean((bot?.config?.intents ?? 0) & QQ_INTERACTION);
-
-/**
- * Posts a challenge from Discord in the QQ group as the official bot, with
- * the button (the community bot cannot send any): (notice) => true when it
- * went out, false when the community bot should post its plain card.
- * `getBot()`: the online official bot or null; `group`: the group's openid
- * (QQ_GROUP_OPENID). Its own `buttons`: a bot that may not speak first can
- * still answer with buttons.
- */
-export function createChallengePoster({ getBot, group, cards, logger = console, buttons = createButtonSender({ logger }) }) {
-  return async (notice) => {
-    const c = notice.data;
-    if (notice.kind !== 'ladder_challenge' || !c?.id || !buttons.ready()) return false;
-    const bot = getBot();
-    if (!bot) return false;
-    const callback = hearsClicks(bot);
-    const png = await cards.ladderChallenge(c, new Date(), callback ? 'tap' : 'fill');
-    return buttons.sendCard({ bot, channelId: group }, png, acceptKeyboard(c, { callback }), c.kind === 'practice' ? '练习房' : '排位挑战');
-  };
-}
 
 /**
  * Keeps the bot online when QQ does not allow it the INTERACTION intent: a

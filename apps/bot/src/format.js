@@ -117,6 +117,9 @@ export function formatRegistered(e) {
   return `报名成功：${e.name}（${when}）。${e.checkin_enabled ? '这场需要签到：开赛前 30 分钟 @我 发送「签到」。' : ''}`;
 }
 
+/** Reply after a tap on 签到. */
+export const formatTappedIn = (playerId) => `${playerId} 签到成功。`;
+
 /** Reply after 签到: the events checked in to, by name. */
 export function formatCheckedIn(names) {
   return names.length

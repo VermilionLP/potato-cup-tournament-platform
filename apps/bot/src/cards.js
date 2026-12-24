@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { iconUri } from './icons.js';
 import { achievementsCard, finalCard, headToHeadCard, ladderCard, pointsCard, recapCard, topCard } from './cards-more.js';
 import { ladderChallengeCard, ladderDayCard, ladderPictures, ladderSeasonCard } from './ladder-cards.js';
+import { checkinCard, confirmCard, openCard } from './notice-cards.js';
 
 const WIDTH = 720;
 // The site's light theme (apps/web/src/app.css) and tag tones (lib/tags.js).
@@ -206,6 +207,10 @@ export function createRenderer({
     headToHead: (h, now) => render(headToHeadCard(h, now, assets)),
     recap: (r, now) => render(recapCard(r, now, assets)),
     final: (data, now) => render(finalCard(data, now, assets)),
+    // src/notice-cards.js (`button`: what a tap does, when there are buttons under the card)
+    noticeOpen: (d, now, button) => render(openCard(d, now, assets, button)),
+    noticeCheckin: (d, now, button) => render(checkinCard(d, now, assets, button)),
+    noticeConfirm: (d, now, button) => render(confirmCard(d, now, assets, button)),
     // src/ladder-cards.js (with vehicle pictures)
     ladderSeason: async (s, now) => render(ladderSeasonCard(s, await ladderPictures('season', s, siteUrl, fetcher), now, assets)),
     ladderChallenge: async (c, now, button) => render(ladderChallengeCard(c, await ladderPictures('challenge', c, siteUrl, fetcher), now, assets, button)),

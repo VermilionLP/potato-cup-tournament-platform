@@ -29,6 +29,11 @@ export function BotRepo(db) {
       `, [openid, playerId]);
     },
 
+    /** The official QQ bot saw this openid in a group: the one it can @ there. How many rows (0: not bound). */
+    async seenInGroup(openid) {
+      return (await db.query('UPDATE axsuck.qq_bindings SET group_seen_at = NOW() WHERE openid = $1', [openid])).rowCount;
+    },
+
     /** Removes one openid's binding; how many rows went. */
     async unbind(openid) {
       return (await db.query('DELETE FROM axsuck.qq_bindings WHERE openid = $1', [openid])).rowCount;
@@ -81,7 +86,7 @@ export function BotRepo(db) {
     /** The player's unfinished events, with their check-in state. */
     async unfinishedEvents(playerId) {
       return (await db.query(`
-        SELECT t.id, t.name, t.status, t.scheduled_time, t.checkin_enabled, tp.checked_in_at, tp.forfeited,
+        SELECT t.id, t.name, t.status, t.scheduled_time, t.checkin_enabled, t.checkin_opened_at, tp.checked_in_at, tp.forfeited,
                t.game_mode, t.format, t.playoff_format, t.vehicle_pool, t.tier, t.event_kind
         FROM axsuck.tournament_players tp
         JOIN axsuck.tournaments t ON t.id = tp.tournament_id
@@ -129,7 +134,7 @@ export function BotRepo(db) {
     /** Events taking sign-ups, in the order the bot numbers them; whether `playerId` is in each. */
     async openEvents(playerId) {
       return (await db.query(`
-        SELECT t.id, t.name, t.scheduled_time, t.player_capacity, t.checkin_enabled, t.status,
+        SELECT t.id, t.name, t.scheduled_time, t.player_capacity, t.checkin_enabled, t.checkin_opened_at, t.status,
                t.game_mode, t.format, t.playoff_format, t.vehicle_pool, t.tier, t.event_kind,
                (SELECT COUNT(*)::int FROM axsuck.tournament_players p WHERE p.tournament_id = t.id) AS player_count,
                me.player_id IS NOT NULL AS registered, me.checked_in_at
@@ -143,7 +148,7 @@ export function BotRepo(db) {
     /** The player's events in registration with check-in on. */
     async checkinEvents(playerId) {
       return (await db.query(`
-        SELECT t.id, t.status, t.scheduled_time, t.checkin_enabled FROM axsuck.tournament_players tp
+        SELECT t.id, t.status, t.scheduled_time, t.checkin_enabled, t.checkin_opened_at FROM axsuck.tournament_players tp
         JOIN axsuck.tournaments t ON t.id = tp.tournament_id
         WHERE tp.player_id = $1 AND t.status = 'registration' AND t.checkin_enabled
       `, [playerId])).rows;

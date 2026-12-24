@@ -265,6 +265,8 @@ export const API = {
     request(`/tournaments/${enc(tournamentId)}/groups`, { method: 'PUT', body: JSON.stringify(body) }),
   checkIn: (tournamentId, player_id) =>
     request(`/tournaments/${enc(tournamentId)}/checkin`, { method: 'POST', body: JSON.stringify({ player_id }) }),
+  // 开始签到 (admins) → { already_open, notified }
+  openCheckin: (tournamentId) => request(`/tournaments/${enc(tournamentId)}/checkin/open`, { method: 'POST', body: JSON.stringify({}) }),
   undoCheckIn: (tournamentId, player_id) =>
     request(`/tournaments/${enc(tournamentId)}/checkin`, { method: 'DELETE', body: JSON.stringify({ player_id }) }),
   // Start with check-in: players in `remove` leave, those in `forfeit` lose by walkover.

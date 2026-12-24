@@ -9,7 +9,7 @@ export default async function reminderRoutes(fastify) {
   fastify.get('/reminders/:playerId', async (req, reply) => {
     const playerId = String(req.params.playerId || '').slice(0, 100);
     const events = (await fastify.db.query(`
-      SELECT t.id, t.name, t.status, t.scheduled_time, t.checkin_enabled, tp.checked_in_at, tp.forfeited
+      SELECT t.id, t.name, t.status, t.scheduled_time, t.checkin_enabled, t.checkin_opened_at, tp.checked_in_at, tp.forfeited
       FROM axsuck.tournament_players tp
       JOIN axsuck.tournaments t ON t.id = tp.tournament_id
       WHERE tp.player_id = $1 AND t.status <> 'completed'

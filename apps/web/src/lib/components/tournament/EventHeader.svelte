@@ -194,7 +194,7 @@
     <MatchTime
       value={tournament.scheduled_time}
       status={tournament.status}
-      checkinAt={tournament.status === "registration" && tournament.checkin?.enabled ? tournament.checkin.opens_at : ""}
+      checkinAt={tournament.status === "registration" && tournament.checkin?.enabled && !tournament.checkin.opened ? tournament.checkin.opens_at : ""}
     >
       {#snippet actions()}
         {#if isAdmin && ["registration", "in_progress"].includes(tournament.status)}

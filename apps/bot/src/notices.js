@@ -1,4 +1,5 @@
-// The community bot posts the site's notices in the QQ group: it asks the
+// The bots post the site's notices in the QQ group (the official bot, see `first`
+// below; the community bot when that one cannot): the loop asks the
 // site for unsent messages (the site puts urgent ones first, drops ones
 // overtaken by events and merges ready / result notices of one event:
 // apps/api/lib/bot-notices.js), sends each with an @ for every QQ number in
@@ -22,11 +23,13 @@
 //
 // An event's final placings (kind 'final') also carry a results picture,
 // drawn here from the notice's data (cards.final); the ladder's challenges
-// from Discord and vehicle of the day (ladder_challenge / ladder_day) go out
-// as their Chinese picture card alone (ladder-cards.js). Text only if
-// drawing fails or there is no renderer. `first(notice)` may send a notice
-// another way: challenges go out through the official bot, with a button
-// (qq-buttons.js createChallengePoster), when QQ_GROUP_OPENID is set.
+// from Discord and vehicle of the day (ladder_challenge / ladder_day), open
+// sign-ups, check-in and scores to confirm go out as their Chinese picture
+// card alone, under the @s (ladder-cards.js, notice-cards.js). Text only if
+// drawing fails or there is no renderer. `first(notice)` sends a notice
+// another way: through the official bot, with its buttons
+// (official-notices.js), when QQ_GROUP_OPENID is set. What it could not send
+// goes out here through the community bot, or stays queued without one.
 
 export const POLL_MS = 5_000;
 export const MAX_TRIES = 3;
@@ -72,11 +75,14 @@ export function noticeMessage(h, notice, members = null, image = null) {
   return parts;
 }
 
-// Notices drawn as pictures (cards.js / ladder-cards.js) when their data came along.
-const PICTURES = {
+// Notices drawn as pictures (cards.js, ladder-cards.js, notice-cards.js) when their data came along.
+export const PICTURES = {
   final: { card: 'final', when: (d) => d.rows?.length },
   ladder_challenge: { card: 'ladderChallenge', when: (d) => d.id, alone: true },
   ladder_day: { card: 'ladderDay', when: (d) => d.vehicle, alone: true },
+  open: { card: 'noticeOpen', when: (d) => d.event, alone: true },
+  checkin: { card: 'noticeCheckin', when: (d) => d.event, alone: true },
+  confirm: { card: 'noticeConfirm', when: (d) => d.a && d.s1 != null, alone: true },
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -121,9 +127,7 @@ export async function deliverOnce({
   for (let notice of notices) {
     const ids = idsOf(notice);
     const key = ids.join(',');
-    const outside = members ? (notice.mentions || []).filter((qq) => !members.has(String(qq))) : [];
-    if (outside.length) logger.warn?.(`[notices] #${key}: not @-ing ${outside.join(', ')} (not in the group)`);
-    // Sent another way (a challenge with its button, by the official bot): nothing left to post here.
+    // Sent another way (by the official bot): nothing left to post here.
     if (first && (await first(notice).catch((err) => logger.warn?.(`[notices] #${key}: ${short(err)}, posting it here`)))) {
       failures.delete(key);
       posted += 1;
@@ -137,6 +141,8 @@ export async function deliverOnce({
       continue;
     }
     if (!bot) continue;
+    const outside = members ? (notice.mentions || []).filter((qq) => !members.has(String(qq))) : [];
+    if (outside.length) logger.warn?.(`[notices] #${key}: not @-ing ${outside.join(', ')} (not in the group)`);
     let image = null;
     let text = notice.text;
     const draw = cards && notice.data && !post ? PICTURES[notice.kind] : null;
