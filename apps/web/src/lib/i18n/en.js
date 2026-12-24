@@ -3762,6 +3762,7 @@ export default {
   "连不上 WTApi，请稍后再试": "Can't reach WTApi; try again later",
   "WTApi 不认服务器的 Key（无效或已过期）": "WTApi doesn't accept the server's key (wrong or expired)",
   "服务器的 WTApi Key 没有 {0} 的权限，或服务器 IP 不在 Key 的白名单里": "The server's WTApi key may not use {0}, or the server's IP isn't on the key's whitelist",
+  "WTApi 拒绝了这个请求": "WTApi refused this request",
   "请求太频繁，请稍后再试": "Too many requests; try again later",
   "游戏服务器暂时不可用，请稍后再试": "The game servers are unavailable for a moment; try again later",
   "WTApi 返回了无法识别的结果": "WTApi sent an answer we can't read",
