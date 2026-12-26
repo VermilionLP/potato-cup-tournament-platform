@@ -66,22 +66,23 @@ export function roomSettings(rules = 'manual') {
   return { ...MANUAL };
 }
 
-// Limited ammunition (lobby_preset.limited_ammo, off by default): no ammo
-// refill in the air (arcade battles restock a plane that runs dry). Off
-// unless the admins tick it: Lux_ (WTApi) warned that some settings can
-// block the given vehicle's slot, so the bot sends as few as it can.
-const LIMITED_AMMO = { is_limited_ammo: true };
+// Limited ammunition and fuel (lobby_preset.limited_ammo / limited_fuel, on
+// by default since 2026-12-26, the admins asked for it): no ammo refill in
+// the air and fuel runs out. Sent as false when the console unticks them.
+// Lux_ (WTApi) warned that some settings can block the given vehicle's slot:
+// if that comes back, untick these first.
+const SUPPLY_KEYS = ['is_limited_ammo', 'is_limited_fuel'];
 
 /**
  * A create / settings request with only the rules `rules` allows (slotbar,
- * mission and difficulty stay), plus limited ammunition when `limitedAmmo`.
+ * mission and difficulty stay), plus limited ammunition / fuel.
  */
-export function withRoomRules(request, rules = 'manual', { limitedAmmo = false } = {}) {
+export function withRoomRules(request, rules = 'manual', { limitedAmmo = true, limitedFuel = true } = {}) {
   if (!request?.session_settings) return request;
-  const session = Object.fromEntries(Object.entries(request.session_settings).filter(([k]) => !ADDED.includes(k) && !(k in LIMITED_AMMO)));
+  const session = Object.fromEntries(Object.entries(request.session_settings).filter(([k]) => !ADDED.includes(k) && !SUPPLY_KEYS.includes(k)));
   const lobby = request.lobby_settings ? { ...request.lobby_settings } : null;
   if (lobby && rules === 'map') delete lobby.allow_jip;
-  return { ...request, ...(lobby ? { lobby_settings: lobby } : {}), session_settings: { ...session, ...roomSettings(rules), ...(limitedAmmo ? LIMITED_AMMO : {}) } };
+  return { ...request, ...(lobby ? { lobby_settings: lobby } : {}), session_settings: { ...session, ...roomSettings(rules), is_limited_ammo: limitedAmmo !== false, is_limited_fuel: limitedFuel !== false } };
 }
 
 /** The respawn rules plus, with one, the slotbar. */
@@ -268,7 +269,7 @@ const CUSTOM_MAX = 500;
 
 /**
  * An event's lobby defaults (tournaments.lobby_preset), cleaned: { mission_id,
- * mission_custom, spectate, give_vehicle, auto_score, auto_start, start_minutes, room_rules, limited_ammo, spectators: [{ uid, name, player_id }] }.
+ * mission_custom, spectate, give_vehicle, auto_score, auto_start, start_minutes, room_rules, limited_ammo, limited_fuel, spectators: [{ uid, name, player_id }] }.
  * Spectators must already be resolved to UIDs (unknown entries are dropped).
  */
 export function cleanPreset(raw) {
@@ -290,7 +291,8 @@ export function cleanPreset(raw) {
     auto_score: p.auto_score !== false,
     auto_start: p.auto_start !== false,
     room_rules: ROOM_RULES.includes(p.room_rules) ? p.room_rules : 'manual',
-    limited_ammo: p.limited_ammo === true,
+    limited_ammo: p.limited_ammo !== false,
+    limited_fuel: p.limited_fuel !== false,
     start_minutes: Math.min(START_MINUTES_MAX, Math.max(0, Math.round(Number(p.start_minutes) || 0))),
     spectators,
   };
