@@ -1,5 +1,4 @@
 <script>
-  import ClockIcon from "@lucide/svelte/icons/clock";
   import {
     countdown,
     formatInZone,
@@ -36,47 +35,29 @@
   let checkinInstant = $derived(checkinAt ? new Date(checkinAt) : null);
 </script>
 
-<div
-  class="mt-2.5 inline-flex max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs shadow-md shadow-primary/5"
->
-  <ClockIcon class="h-4 w-4 shrink-0 text-brand-ink" />
+<div class="flex max-w-full flex-wrap items-baseline gap-x-4 gap-y-1 text-body">
   {#if instant}
-    <div class="min-w-0">
-      <div class="flex flex-wrap items-baseline gap-x-2 font-bold text-brand-ink">
-        <span class="tabular-nums">{formatInZone(instant, zone)}</span>
-        <span class="text-small font-semibold text-brand-ink/70">
-          {differs ? `你的时间 · ${offsetLabel(viewerOffset)}` : SOURCE_LABEL}
-        </span>
-      </div>
-      {#if differs}
-        <div class="text-small text-muted-foreground tabular-nums" title="赛事以北京时间（{SOURCE_TIME_ZONE}）安排">
-          {SOURCE_LABEL} {formatInZone(instant, SOURCE_TIME_ZONE)}
-        </div>
-      {/if}
-      {#if checkinInstant && !Number.isNaN(checkinInstant.getTime())}
-        <div class="text-small font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
-          签到 {formatInZone(checkinInstant, zone).split(" ").pop()} 开放（开赛前 30 分钟）
-        </div>
-      {/if}
-    </div>
+    <span class="font-bold text-foreground">
+      <span class="num">{formatInZone(instant, zone)}</span>
+      {#if differs}<span class="ml-1 text-small font-normal text-muted-foreground">你的时间 · {offsetLabel(viewerOffset)}</span>{:else}<span class="ml-1 text-small font-normal text-muted-foreground">{SOURCE_LABEL}</span>{/if}
+    </span>
+    {#if differs}
+      <span class="text-small text-muted-foreground tabular-nums" title="赛事以北京时间（{SOURCE_TIME_ZONE}）安排">{SOURCE_LABEL} {formatInZone(instant, SOURCE_TIME_ZONE)}</span>
+    {/if}
     {#if showCountdown && clock}
       {#if clock.phase === "before"}
-        <div class="flex items-baseline gap-1 rounded-lg bg-background/60 px-2 py-1">
-          <span class="text-small text-muted-foreground">距开赛</span>
-          <span class="{soon ? 'num' : ''} text-sm font-black tabular-nums text-foreground">{clock.text}</span>
-        </div>
+        <span class="font-bold tabular-nums {soon ? 'text-live' : 'text-brand-ink'}"><span class="font-normal">距开赛</span> <span>{clock.text}</span></span>
       {:else if status === "in_progress"}
-        <span class="rounded-lg bg-emerald-500/15 px-2 py-1 text-small font-bold text-emerald-600 dark:text-emerald-400">
-          {clock.text}
-        </span>
+        <span class="font-semibold text-muted-foreground tabular-nums">{clock.text}</span>
       {:else}
         <span class="text-small text-muted-foreground">已过开赛时间</span>
       {/if}
     {/if}
+    {#if checkinInstant && !Number.isNaN(checkinInstant.getTime())}
+      <span class="text-small text-muted-foreground tabular-nums">签到 {formatInZone(checkinInstant, zone).split(" ").pop()} 开放</span>
+    {/if}
   {:else}
-    <span class="font-bold text-brand-ink">比赛时间: {value}</span>
+    <span class="font-bold text-foreground">比赛时间: {value}</span>
   {/if}
-  {#if actions}
-    <div class="flex items-center gap-1.5">{@render actions()}</div>
-  {/if}
+  {@render actions?.()}
 </div>

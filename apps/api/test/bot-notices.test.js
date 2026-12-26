@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { checkinState } from '../lib/checkin.js';
 import { noticeText, queueBotNotice, qqNumbersOf } from '../lib/bot-notices.js';
-import { queueEventReminders, queueTopReveals } from '../lib/bot-scheduler.js';
+import { queueCheckinOpens, queueEventReminders, queueTopReveals } from '../lib/bot-scheduler.js';
 
 // A database that answers the few queries these helpers make.
 function db({ players = [], events = [], registered = [], claimed = new Set() } = {}) {
@@ -104,6 +105,26 @@ test('the hour-before reminder goes out once per event, inside the window only',
   });
 });
 
+test('check-in open: one message at 30 minutes before, for those who have not checked in; an admin can open it earlier', async () => {
+  const event = { id: 'w40', name: 'Weekly #40', status: 'registration', scheduled_time: '2026-11-14T20:00', checkin_enabled: true };
+  const start = Date.UTC(2026, 10, 14, 12);
+  await withToken(async () => {
+    const claimed = new Set();
+    const make = (e = event, registered = ['Alpha', 'Charlie']) => db({ players, events: [e], registered, claimed });
+    assert.equal(await queueCheckinOpens(make(), start - 31 * 60_000), 0, 'too early');
+    const due = make();
+    assert.equal(await queueCheckinOpens(due, start - 30 * 60_000), 1);
+    assert.equal(due.inserted[0].kind, 'checkin');
+    assert.match(due.inserted[0].text, /^【Weekly #40】签到开始了！20:00 开赛/);
+    assert.deepEqual(due.inserted[0].mentions, ['10001']);
+    assert.equal(await queueCheckinOpens(make(), start - 60_000), 0, 'once');
+    claimed.clear();
+    assert.equal(await queueCheckinOpens(make(), start + 60_000), 0, 'not after the start');
+    assert.equal(await queueCheckinOpens(make(event, []), start - 60_000), 0, 'everyone checked in');
+  });
+  assert.equal(checkinState({ ...event, checkin_opened_at: '2026-11-13T00:00:00Z' }, start - 86400_000).open, true);
+});
+
 test('season Top 20: each reveal is announced once, with a mention', async () => {
   const start = Date.UTC(2026, 11, 1, 12);
   const row = { season: '2026', ranking: ['Alpha', 'Bravo', 'Charlie'], start_at: new Date(start).toISOString(), announced: 0 };
@@ -167,12 +188,12 @@ test('noticeBatches: ready and result notices of one event become one message', 
   assert.deepEqual(many.map((b) => b.ids.length), [MERGE_MAX, 2]);
 });
 
-test('noticeBatches: the QQ bot gets the data of the ladder notices it draws as cards', async () => {
+test('noticeBatches: the QQ bot gets the data of the notices it draws as cards', async () => {
   const { noticeBatches } = await import('../lib/bot-notices.js');
   const rows = [
     { id: 1, kind: 'ladder_challenge', tournament_id: 'ladder-1', text: 'c', mentions: [], data: { id: 12, challenger: 'A' } },
     { id: 2, kind: 'ladder_day', tournament_id: 'ladder-1', text: 'd', mentions: [], data: { vehicle: { name: 'Yak-3' } } },
-    { id: 3, kind: 'confirm', tournament_id: 't1', text: 'x', mentions: [], data: { event: 'W' } },
+    { id: 3, kind: 'ban', tournament_id: 't1', text: 'x', mentions: [], data: { event: 'W' } },
   ];
   const out = noticeBatches(rows);
   assert.deepEqual(out.map((b) => b.data), [{ id: 12, challenger: 'A' }, { vehicle: { name: 'Yak-3' } }, undefined]);

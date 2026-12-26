@@ -1,9 +1,8 @@
 <script>
   // Lobby: the event that matters now on top (LobbyHero), the other upcoming
-  // / running events (filtered by status, 8 at a time), then finished ones
-  // filtered by event type and tier (10 at a time). Rows and the create-event wizard live in #lib/components/lobby.
+  // / running events (filtered by status when there are many, 8 at a time), then finished ones
+  // 5 at a time; the type / tier filters open with 筛选. Rows and the create-event wizard live in #lib/components/lobby.
   import { FilterBar, FilterGroup } from "#lib/components/ui/filter-group/index.js";
-  import PageHeader from "#lib/components/common/PageHeader.svelte";
   import PageSkeleton from "#lib/components/common/PageSkeleton.svelte";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
@@ -20,9 +19,8 @@
   import { copyableEvents } from "#lib/event/create-event.js";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import CreateEventDialog from "#lib/components/lobby/CreateEventDialog.svelte";
-  import ClockIcon from "@lucide/svelte/icons/clock";
+  import FilterIcon from "@lucide/svelte/icons/list-filter";
   import PlusIcon from "@lucide/svelte/icons/plus";
-  import TrophyIcon from "@lucide/svelte/icons/trophy";
   import DiscordButton from "#lib/components/discord/DiscordButton.svelte";
 
   let tournaments = $state([]);
@@ -74,12 +72,22 @@
   ]);
   let filteredActive = $derived(activeStatus ? otherActive.filter((t) => t.status === activeStatus) : otherActive);
   const ACTIVE_PAGE = 8;
-  const HISTORY_PAGE = 10;
+  const HISTORY_PAGE = 5;
   let activeLimit = $state(ACTIVE_PAGE);
   let historyLimit = $state(HISTORY_PAGE);
   let shownActive = $derived(filteredActive.slice(0, activeLimit));
 
-  // History filter by event type ("" = all).
+  // The history filters are folded; closing them clears them, so a filter
+  // is never on without being seen.
+  let filtersOpen = $state(false);
+  function toggleFilters() {
+    filtersOpen = !filtersOpen;
+    if (filtersOpen) return;
+    historyPool = "";
+    historyTier = "";
+    historyLimit = HISTORY_PAGE;
+  }
+  // By event type ("" = all).
   let historyPool = $state("");
   let historyChips = $derived([
     { id: "", name: "全部", count: historyTournaments.length },
@@ -166,64 +174,39 @@
 <svelte:head><title>赛事大厅 · Potato Cup</title></svelte:head>
 
 <div class="space-y-6">
-  <!-- Top Headline and Create trigger -->
-  <PageHeader title="赛事大厅" icon={TrophyIcon} description="报名、投票和观看 Potato Cup 水友赛">
-    {#snippet actions()}
-      <DiscordButton variant="outline" />
+  <header class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <h1 class="text-title font-extrabold text-foreground">赛事大厅</h1>
+    <div class="flex flex-wrap items-center gap-2">
+      <DiscordButton variant="quiet" class={isAdmin ? "" : "-mr-3"} />
       {#if isAdmin}
         {#if lastEvent}
           <Button
             variant="outline"
+            size="sm"
             onclick={() => openCreateDialog(lastEvent.id)}
             title="按「{lastEvent.name}」的设置创建下一场：编号 +1，时间顺延一周"
-            class="gap-1.5 text-xs"
           >
             <CopyIcon class="w-4 h-4" />
             复制上一场
           </Button>
         {/if}
-        <Button
-          onclick={openCreateDialog}
-          class="gap-1.5 font-bold hover:scale-[1.02] transition-transform text-xs"
-        >
+        <Button size="sm" onclick={() => openCreateDialog()}>
           <PlusIcon class="w-4 h-4" />
           创建赛事
         </Button>
       {/if}
-    {/snippet}
-  </PageHeader>
+    </div>
+  </header>
 
   {#if loading}
     <PageSkeleton kind="lobby" label="正在加载赛事数据..." />
   {:else}
     <!-- ── Active Tournaments ──────────────────────────────── -->
     {#if activeTournaments.length === 0}
-      <div
-        class="py-5 px-4 border border-dashed border-border rounded-2xl bg-card/20 flex flex-col sm:flex-row items-center justify-center gap-4 text-center sm:text-left"
-      >
-        <div class="w-9 h-9 rounded-full bg-muted/60 border border-border/70 flex items-center justify-center shrink-0">
-          <TrophyIcon class="w-4.5 h-4.5 text-muted-foreground/50" />
-        </div>
-        <div class="min-w-0">
-          <p class="text-sm font-semibold text-foreground">暂无活跃赛事</p>
-          <p class="text-xs text-muted-foreground mt-0.5">
-            可以直接创建一场新的 WarThunder 锦标赛。
-          </p>
-          {#if historyTournaments.length > 0}
-            <div class="mt-2 inline-flex items-center gap-1.5 text-small text-muted-foreground/70">
-              <ClockIcon class="w-3 h-3 shrink-0" />
-              <span>上次比赛：{relativeDay(eventDate(historyTournaments[0]))}</span>
-            </div>
-          {/if}
-        </div>
-        {#if isAdmin}
-          <Button
-            onclick={openCreateDialog}
-            class="gap-1.5 font-bold text-xs shrink-0"
-          >
-            <PlusIcon class="w-4 h-4" />
-            发起下一场锦标赛
-          </Button>
+      <div class="rounded-2xl border border-dashed border-border px-4 py-8 text-center">
+        <p class="text-heading font-semibold text-foreground">暂无活跃赛事</p>
+        {#if historyTournaments.length > 0}
+          <p class="mt-1 text-small text-muted-foreground">上次比赛：{relativeDay(eventDate(historyTournaments[0]))}</p>
         {/if}
       </div>
     {:else}
@@ -232,11 +215,8 @@
       {/if}
       {#if otherActive.length}
         <div class="space-y-3">
-          <div class="flex items-center gap-3">
-            <h2 class="text-sm font-bold text-muted-foreground uppercase tracking-wider">其他赛事</h2>
-            <div class="flex-1 h-px bg-border/60"></div>
-          </div>
-          {#if statusChips.length > 2}
+          <h2 class="text-heading font-bold text-foreground">其他赛事</h2>
+          {#if otherActive.length > 5 && statusChips.length > 2}
             <FilterBar>
               <FilterGroup
                 label="状态"
@@ -246,7 +226,7 @@
               />
             </FilterBar>
           {/if}
-          <div class="divide-y divide-border border border-border bg-card/30 rounded-2xl overflow-hidden shadow-sm">
+          <div class="divide-y divide-border border border-border bg-card rounded-2xl overflow-hidden">
             {#each shownActive as t (t.id)}
               <ActiveEventRow {t} {isAdmin} registered={mine.has(t.id)} ondelete={deleteTournament} />
             {/each}
@@ -258,36 +238,45 @@
 
     <!-- ── History Tournaments ────────────────────────────── -->
     {#if historyTournaments.length > 0}
-      <div class="pt-4">
-        <div class="flex items-center gap-3 mb-4">
-          <h2 class="text-sm font-bold text-muted-foreground uppercase tracking-wider">历史记录</h2>
-          <div class="flex-1 h-px bg-border/60"></div>
+      <div class="space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-heading font-bold text-foreground">历史记录</h2>
+          <button
+            type="button"
+            onclick={toggleFilters}
+            aria-expanded={filtersOpen}
+            aria-controls="history-filters"
+            class="-mr-2 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-small font-semibold hover:bg-muted/60 hover:text-foreground {filtersOpen ? 'text-brand-ink' : 'text-muted-foreground'}"
+          >
+            <FilterIcon class="h-4 w-4" />{filtersOpen ? "收起筛选" : "筛选"}
+          </button>
         </div>
-        <!-- Filter by event type and tier -->
-        <div class="mb-3">
-          <FilterBar>
-            <FilterGroup
-              label="类型"
-              value={historyPool}
-              onpick={(id) => ((historyPool = id), (historyLimit = HISTORY_PAGE))}
-              options={historyChips.map((c) => ({ id: c.id, label: c.name, count: c.count }))}
-            />
-            {#if tierChips.length > 2}
+        {#if filtersOpen}
+          <div id="history-filters">
+            <FilterBar>
               <FilterGroup
-                label="等级"
-                value={historyTier}
-                onpick={(id) => ((historyTier = id), (historyLimit = HISTORY_PAGE))}
-                options={tierChips.map((c) => ({ id: c.id, label: c.id && c.id !== "none" ? c.id : c.name, count: c.count, title: c.name }))}
+                label="类型"
+                value={historyPool}
+                onpick={(id) => ((historyPool = id), (historyLimit = HISTORY_PAGE))}
+                options={historyChips.map((c) => ({ id: c.id, label: c.name, count: c.count }))}
               />
-            {/if}
-          </FilterBar>
-        </div>
-        <div class="divide-y divide-border border border-border bg-card/15 rounded-2xl overflow-hidden shadow-sm">
+              {#if tierChips.length > 2}
+                <FilterGroup
+                  label="等级"
+                  value={historyTier}
+                  onpick={(id) => ((historyTier = id), (historyLimit = HISTORY_PAGE))}
+                  options={tierChips.map((c) => ({ id: c.id, label: c.id && c.id !== "none" ? c.id : c.name, count: c.count, title: c.name }))}
+                />
+              {/if}
+            </FilterBar>
+          </div>
+        {/if}
+        <div class="divide-y divide-border border border-border bg-card rounded-2xl overflow-hidden">
           {#each shownHistory as t (t.id)}
             <HistoryEventRow {t} {isAdmin} ondelete={deleteTournament} onexport={exportTournament} />
           {/each}
         </div>
-        <div class="pt-3">
+        <div>
           {@render more(filteredHistory.length, shownHistory.length, () => (historyLimit += HISTORY_PAGE), () => (historyLimit = Infinity), HISTORY_PAGE)}
         </div>
       </div>

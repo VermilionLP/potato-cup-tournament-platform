@@ -175,6 +175,13 @@ export function noticePayload(notice, site = DEFAULT_SITE) {
         description: `Starts at ${when(d.scheduled_time, 't')}.${d.checkin ? ' Check-in opens 30 minutes before the start: use `/checkin`.' : ''}`,
       };
       break;
+    case 'checkin':
+      embed = {
+        ...base,
+        title: `Check-in is open: ${d.event}`,
+        description: `Use \`/checkin\` or check in on the site${d.scheduled_time ? ` before the start at ${when(d.scheduled_time, 't')}` : ' before the start'}. Players who don't check in may be removed.`,
+      };
+      break;
     case 'final': {
       const rows = notice.data?.rows || [];
       const top = rows.slice(0, 8);

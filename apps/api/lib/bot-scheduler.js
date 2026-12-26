@@ -5,7 +5,8 @@
 
 import { reminderWindow } from './push.js';
 import { parseScheduledDateTime } from './calendar.js';
-import { botNoticesEnabled, clockOf, noticeText, queueBotNotice } from './bot-notices.js';
+import { botNoticesEnabled, claimCheckinNotice, clockOf, noticeText, queueBotNotice, queueCheckinOpen } from './bot-notices.js';
+import { checkinState, scheduledStart } from './checkin.js';
 import { normalizeRanking, revealsToAnnounce } from './season-top.js';
 import { beijingDate, currentPeriod, dateOfDay, dayNumber, vehicleOfDay } from '@potato-cup/shared/ladder-season.js';
 import { LadderSeasonRepo } from '../repositories/ladder-season-repo.js';
@@ -38,6 +39,22 @@ export async function queueEventReminders(db, now = Date.now(), log = console) {
       mention: players,
       data: { event: e.name, scheduled_time: e.scheduled_time || null, checkin: Boolean(e.checkin_enabled) },
     }, log)) queued += 1;
+  }
+  return queued;
+}
+
+/** Check-in opened by the clock (30 minutes before the start): one message per event, unless an admin opened it by hand. */
+export async function queueCheckinOpens(db, now = Date.now(), log = console) {
+  if (!botNoticesEnabled()) return 0;
+  const events = (await db.query(`
+    SELECT * FROM axsuck.tournaments
+    WHERE status = 'registration' AND checkin_enabled AND scheduled_time <> ''
+  `)).rows;
+  let queued = 0;
+  for (const e of events) {
+    if (!checkinState(e, now).open || !(now < scheduledStart(e.scheduled_time))) continue;
+    if (!(await claimCheckinNotice(db, e.id))) continue;
+    if (await queueCheckinOpen(db, e, log)) queued += 1;
   }
   return queued;
 }
@@ -107,6 +124,7 @@ export function startBotScheduler(fastify, { describeTop } = {}) {
     running = true;
     try {
       await queueEventReminders(fastify.db, Date.now(), fastify.log);
+      await queueCheckinOpens(fastify.db, Date.now(), fastify.log);
       await queueTopReveals(fastify.db, Date.now(), fastify.log, describeTop);
       await queueLadderDay(fastify.db, Date.now(), fastify.log);
     } catch (err) {

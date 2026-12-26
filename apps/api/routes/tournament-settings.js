@@ -181,7 +181,7 @@ export default async function tournamentSettingsRoutes(fastify) {
         throw fastify.httpErrors.badRequest('赛事已开始，不能再修改签到设置');
       }
       const res = await fastify.db.query(
-        'UPDATE axsuck.tournaments SET checkin_enabled = $2 WHERE id = $1 RETURNING *',
+        'UPDATE axsuck.tournaments SET checkin_enabled = $2, checkin_opened_at = NULL WHERE id = $1 RETURNING *',
         [req.params.id, Boolean(body.checkin_enabled)],
       );
       updated = res.rows[0];

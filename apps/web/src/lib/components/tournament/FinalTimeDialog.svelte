@@ -9,18 +9,18 @@
   import ClockIcon from "@lucide/svelte/icons/clock";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
-  import { formatVoteTime as formatTime } from "#lib/event/votes.js";
+  import { formatVoteTime as formatTime, rankedOptions } from "#lib/event/votes.js";
 
   let { tid, options = [], ensureAdmin, needsIdentity, onsaved } = $props();
 
   let open = $state(false);
   let value = $state("");
+  // Times still ahead: the most voted first, then the ones without votes.
+  let choices = $derived([...rankedOptions(options), ...options.filter((opt) => !opt.past && !opt.count)]);
 
   export function start() {
     if (needsIdentity()) return;
-    const future = options.filter((opt) => new Date(opt.proposed_time).getTime() >= Date.now());
-    const top = [...future].sort((a, b) => b.count - a.count)[0];
-    value = top ? formatTime(top.proposed_time) : "";
+    value = choices.length ? formatTime(choices[0].proposed_time) : "";
     open = true;
   }
 
@@ -64,11 +64,11 @@
         />
       </div>
 
-      {#if options.length > 0}
+      {#if choices.length > 0}
         <div class="space-y-2">
           <span class="text-xs font-bold text-muted-foreground block">根据投票结果快捷点选：</span>
           <div class="grid grid-cols-1 gap-2 max-h-40 overflow-y-auto pr-1">
-            {#each options as opt}
+            {#each choices as opt (opt.proposed_time)}
               {@const displayTime = formatTime(opt.proposed_time)}
               <button
                 type="button"

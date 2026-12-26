@@ -73,6 +73,7 @@ export function describeEntry(entry) {
       const forfeited = (d.forfeit || []).length;
       return removed || forfeited ? `开赛（移出 ${removed} 人，判弃权 ${forfeited} 人）` : "开赛";
     }
+    case "event.checkin_open": return "开始签到";
     case "event.swiss_rounds": return d.swiss_rounds === "auto" || d.swiss_rounds == null ? "瑞士轮轮数改为自动" : `瑞士轮轮数改为 ${d.swiss_rounds}`;
     case "event.playoffs_start": return "开始淘汰赛";
     case "event.playoffs_withdraw": return "撤回淘汰赛";

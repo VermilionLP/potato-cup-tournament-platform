@@ -5,10 +5,11 @@
 
 import {
   HELP, NOT_BOUND, findPlayer, formatAchievements, formatAnswered, formatCheckedIn, formatHeadToHead, formatLadder, formatOpenEvents,
-  formatPoints, formatRecap, formatRegistered, formatReported, formatSchedule, formatStats, formatTop, formatUnknown, parseScore, pickEvent,
+  formatPoints, formatRecap, formatRegistered, formatReported, formatSchedule, formatStats, formatTappedIn, formatTop, formatUnknown, parseScore, pickEvent,
   resolveLookup,
 } from './format.js';
 import { formatAccepted, formatPosted, formatSeason, pickChallenge } from './ladder-qq.js';
+import { acceptKeyboard, createButtonSender, eventsKeyboard, hearsClicks, tapFilter, tapOf } from './qq-buttons.js';
 
 /** At most `limit` tries per key in `windowMs` (binding codes are only 6 digits). */
 export function attemptLimiter(limit = 5, windowMs = 10 * 60_000, now = () => Date.now()) {
@@ -52,8 +53,9 @@ const failed = (err) => (err?.status && err.status < 500 ? err.message : '网站
 /**
  * `pictures`: { cards, h } to answer 帮助 / 报名 / 赛程 / 战绩 with PNG cards
  * (src/cards.js); without it, or if drawing fails, the replies are text.
+ * `buttons`: sends a card with buttons under it (src/qq-buttons.js).
  */
-export function registerCommands(ctx, site, logger = console, pictures = null) {
+export function registerCommands(ctx, site, logger = console, pictures = null, buttons = createButtonSender({ logger })) {
   const qq = ctx.platform('qq', 'discord');
   // A card for the reply, or the text when there are no cards or drawing fails.
   async function picture(draw, fallback) {
@@ -70,6 +72,25 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
   qq.middleware((session, next) => {
     const fixed = unglue(session.stripped?.content ?? session.content);
     return fixed ? session.execute(fixed) : next();
+  }, true);
+
+  // Who is bound by which openid in the group: the site needs it to @ them
+  // there. Told once per person (again after a restart), after the command: it may be the one that binds.
+  const seen = new Set();
+  async function noteSeen(session) {
+    if (session.platform !== 'qq' || session.isDirect || !session.userId || seen.has(session.userId)) return;
+    try {
+      if ((await site.seenInGroup(session.userId)).bound) seen.add(session.userId);
+    } catch (err) {
+      logger.warn?.(`[commands] noting a group member failed: ${err?.message || err}`);
+    }
+  }
+  qq.middleware(async (session, next) => {
+    try {
+      return await next();
+    } finally {
+      noteSeen(session);
+    }
   }, true);
 
   qq.command('帮助', '查看指令').alias('help').action(() => picture((cards) => cards.help(), () => HELP));
@@ -163,7 +184,13 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
   qq.command('报名 [event:text]', '报名赛事').alias('register').action(async ({ session }, arg) => {
     try {
       const data = await site.openEvents(userKey(session));
-      if (!arg?.trim()) return picture((cards) => cards.openEvents(data), () => formatOpenEvents(data));
+      if (!arg?.trim()) {
+        const list = () => picture((cards) => cards.openEvents(data), () => formatOpenEvents(data));
+        const keyboard = pictures && buttons.usable(session) ? eventsKeyboard(data.events, { callback: hearsClicks(session.bot) }) : null;
+        if (!keyboard) return list();
+        const png = await pictures.cards.openEvents(data).catch(() => null);
+        return png && (await buttons.sendCard(session, png, keyboard, '报名')) ? undefined : list();
+      }
       if (!data.player_id) return NOT_BOUND;
       const event = pickEvent(data.events, arg);
       if (!event) return `没有找到「${arg.trim()}」。发送「报名」查看正在报名的赛事和编号。`;
@@ -320,10 +347,69 @@ export function registerCommands(ctx, site, logger = console, pictures = null) {
 
   // ---- The ranked ladder (one pool with Discord's /queue: cards in src/ladder-cards.js, text in src/ladder-qq.js) ----
 
+  // The challenge with 接受挑战 under it in a group; the card alone when that
+  // cannot be sent, the text when the card cannot be drawn.
+  async function challengeReply(session, c) {
+    const plain = () => picture((cards) => cards.ladderChallenge(c), () => formatPosted(c));
+    if (!pictures || !buttons.usable(session)) return plain();
+    const callback = hearsClicks(session.bot);
+    let png;
+    try {
+      png = await pictures.cards.ladderChallenge(c, new Date(), callback ? 'tap' : 'fill');
+    } catch (err) {
+      logger.warn?.(`[commands] drawing a card failed, sending text: ${err?.message || err}`);
+      return formatPosted(c);
+    }
+    const sent = await buttons.sendCard(session, png, acceptKeyboard(c, { callback }), c.kind === 'practice' ? '练习房' : '排位挑战');
+    // Without the button the card must say what to type: drawn again.
+    return sent ? undefined : plain();
+  }
+
+  // A tap on a button (qq-buttons.js): the same as its command, for the one
+  // who tapped. (The adapter has already told QQ the tap arrived.) The
+  // replies name the player, and errors what was tapped: nothing in the
+  // group shows which tap they answer.
+  const TAPS = {
+    'ladder:accept': {
+      label: (id) => `接受挑战 #${id}`,
+      run: async (who, id) => {
+        const c = await site.ladderAccept(who, id, 'zh');
+        return picture((cards) => cards.ladderChallenge(c), () => formatAccepted(c));
+      },
+    },
+    'event:register': {
+      label: () => '报名',
+      run: async (who, id) => {
+        const r = await site.register(who, id);
+        return `${r.player_id} ${formatRegistered(r)}`;
+      },
+    },
+    'event:checkin': { label: () => '签到', run: async (who, id) => formatTappedIn((await site.checkin(who, id)).player_id) },
+    'match:confirm': { label: () => '确认比分', run: async (who, id) => formatAnswered(await site.confirm(who, undefined, Number(id))) },
+    'match:dispute': { label: () => '有异议', run: async (who, id) => formatAnswered(await site.dispute(who, undefined, Number(id))) },
+  };
+  const firstTap = tapFilter();
+  ctx.on('interaction/button', async (session) => {
+    if (session.platform !== 'qq') return;
+    const data = session.event?.button?.data;
+    const tap = tapOf(data);
+    if (!tap || !firstTap(`${session.userId}:${data}`)) return;
+    const { label, run } = TAPS[tap.action];
+    let reply;
+    try {
+      reply = await run(userKey(session), tap.id);
+    } catch (err) {
+      logger.warn?.(`[commands] ${tap.action} (button) failed: ${err?.message || err}`);
+      reply = `${label(tap.id)}：${failed(err)}`;
+    }
+    noteSeen(session);
+    await session.send(reply).catch((err) => logger.warn?.(`[commands] answering a button failed: ${err?.message || err}`));
+  });
+
   const post = (kind) => async ({ session }, vehicle) => {
     try {
       const c = await site.ladderPost(userKey(session), kind, 'zh', String(vehicle || '').trim());
-      return picture((cards) => cards.ladderChallenge(c), () => formatPosted(c));
+      return await challengeReply(session, c);
     } catch (err) {
       logger.warn?.(`[commands] ladder ${kind} failed: ${err?.message || err}`);
       return failed(err);

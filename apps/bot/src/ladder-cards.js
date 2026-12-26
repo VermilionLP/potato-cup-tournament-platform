@@ -89,8 +89,28 @@ const STATUS = {
   finished: ['已结束', 'neutral', false],
 };
 
-/** 排位 / 练习 / 接受, and the group notice of a challenge from Discord. `pics`: { vehicle }. */
-export function ladderChallengeCard(c, pics = {}, now = new Date(), assets = NO_ASSETS) {
+/** 怎么参加 on a card with a button under it: tap it (`button`: 'tap', or 'fill' when the tap only fills in the command). */
+function tapToJoin(ranked, button) {
+  const label = ranked ? '接受挑战' : '加入练习';
+  const then = button === 'fill' ? '，再点发送' : '';
+  return card({ flexDirection: 'column', gap: 8, padding: '14px 16px', border: '1px solid #fed7aa', background: '#fffaf5' }, [
+    box({ alignItems: 'center', justifyContent: 'space-between' }, [
+      box({ alignItems: 'center', gap: 8 }, [
+        icon('swords', 18, C.orangeInk),
+        text({ fontSize: 17, fontWeight: 700 }, `点下方「${label}」按钮${then}${ranked ? '，先到先得' : ''}`),
+      ]),
+      text({ fontSize: 12, color: C.muted }, '15 分钟内有效 · Discord 选手也能接'),
+    ]),
+    text({ fontSize: 13, color: C.muted }, `发起人想撤回：在群里 ${BOT} 发送「取消排位」`),
+  ]);
+}
+
+/**
+ * 排位 / 练习 / 接受, and the group notice of a challenge from Discord.
+ * `pics`: { vehicle }. `button`: the card is sent with a button under it
+ * ('tap' / 'fill', see tapToJoin); without one it shows the commands.
+ */
+export function ladderChallengeCard(c, pics = {}, now = new Date(), assets = NO_ASSETS, button = null) {
   const ranked = c.kind !== 'practice';
   const p = c.period || {};
   const [label, tone, dot] = STATUS[c.status] || STATUS.open;
@@ -110,7 +130,9 @@ export function ladderChallengeCard(c, pics = {}, now = new Date(), assets = NO_
   ]);
 
   let next;
-  if (open) {
+  if (open && button) {
+    next = tapToJoin(ranked, button);
+  } else if (open) {
     next = commands([
       [`接受 ${c.id}`, ranked ? '应战，先到先得' : '加入练习', true],
       ['取消排位', '发起人撤回'],

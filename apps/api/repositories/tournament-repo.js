@@ -1,5 +1,6 @@
 import { getPlayerDisplayName } from './player-repo.js';
 import { inTransaction } from '../lib/transaction.js';
+import { CHECKIN_NOTICE_KIND } from '../lib/bot-notices.js';
 import { isSameVoteTime, normalizeVoteTime } from '../lib/vote-time.js';
 import {
   normalizeEventPool,
@@ -193,14 +194,16 @@ export function TournamentRepo(db) {
     return getById(id);
   }
 
+  // A new time: check-in opens by the clock again, and is announced again.
   async function setScheduledTime(id, scheduledTime) {
     const res = await db.query(`
       UPDATE axsuck.tournaments
-      SET scheduled_time = $1, updated_at = NOW()
+      SET scheduled_time = $1, checkin_opened_at = NULL, updated_at = NOW()
       WHERE id = $2
       RETURNING id
     `, [scheduledTime, id]);
     if (!res.rowCount) return null;
+    await db.query('DELETE FROM axsuck.push_reminders WHERE tournament_id = $1 AND kind = $2', [id, CHECKIN_NOTICE_KIND]);
     return getById(id);
   }
 

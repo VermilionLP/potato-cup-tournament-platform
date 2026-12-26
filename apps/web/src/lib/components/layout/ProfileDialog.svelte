@@ -3,6 +3,7 @@
   // visitors (with QQ / Discord through the bots, BotLoginPanel; or by
   // hand: player ID plus a required QQ / Discord contact), profile editing
   // and the device key for signed-in players. Open it with openDialog().
+  import { WT_BIND_OPEN } from "#lib/player/wt-bind.js";
   import { normalizeStatsharkId } from "@potato-cup/shared/spaded.js";
   import { toast } from "svelte-sonner";
   import { API } from "#lib/api.js";
@@ -34,10 +35,7 @@
     { id: "key", label: "设备密钥", Icon: KeyRoundIcon },
   ];
   let tab = $state("basic");
-  // Self-service game-account binding needs WTApi's in-game code endpoint,
-  // which our key doesn't have (2026-12-24): players fill in the Statshark ID
-  // (= game UID) meanwhile; admins can still bind directly on the players page.
-  const WT_BIND_OPEN = false;
+  // Hidden while self-service binding is off (#lib/player/wt-bind.js).
   const loadWtAccount = lazy(() => import("#lib/components/players/WtAccountCard.svelte"));
 
   const needsLook = (id) => (id === "accounts" ? Boolean(spaded?.error) : id === "key" ? !userState.key : false);

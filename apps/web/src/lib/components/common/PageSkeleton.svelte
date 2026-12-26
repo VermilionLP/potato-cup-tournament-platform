@@ -31,7 +31,6 @@
     {@render bar("h-40 w-full rounded-2xl")}
     {#each Array(4) as _, i (i)}
       <div class="flex items-center gap-3 rounded-xl border border-border bg-card/40 p-3">
-        {@render bar("h-10 w-10 rounded-lg")}
         <div class="flex-1 space-y-2">{@render bar("h-4 w-1/2")}{@render bar("h-3 w-1/3")}</div>
         {@render bar("h-7 w-16")}
       </div>

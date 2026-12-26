@@ -18,13 +18,12 @@
   import { EventData } from "#lib/event/event-data.svelte.js";
   import { buildMatchOrder } from "#lib/bracket/bracket.js";
   import { overlayStages, pickStage } from "#lib/overlay/overlay.js";
-  import { suggestedVoteTimes, voteOptionsFrom } from "#lib/event/votes.js";
+  import { beijingClock, upcomingSuggestions, voteOptionsFrom } from "#lib/event/votes.js";
   import { activeTabOf, eventTabs, tabFromHash } from "#lib/event/event-tabs.js";
-  import { GROUP_FORMATS, startBlockedMessage } from "#lib/event/tournament.js";
+  import { startBlockedMessage } from "#lib/event/tournament.js";
   import {
     bracketMatchesOf,
     eventStandings,
-    eventStatusLabel,
     inPlayoffStage,
     isDoubleElimEvent,
     isTwoStageEvent,
@@ -36,7 +35,6 @@
   } from "#lib/event/event-view.js";
   import EventHeader from "#lib/components/tournament/EventHeader.svelte";
   import StatusControls from "#lib/components/tournament/StatusControls.svelte";
-  import PhaseStepper from "#lib/components/tournament/PhaseStepper.svelte";
   import MyMatchCard from "#lib/components/tournament/MyMatchCard.svelte";
   import PlayerActionBar from "#lib/components/tournament/PlayerActionBar.svelte";
   import EventTabBar from "#lib/components/tournament/EventTabBar.svelte";
@@ -97,7 +95,6 @@
   let bracketMatches = $derived(bracketMatchesOf(tournament));
   // Group stage played as brackets (not Swiss).
   let hasGroupBrackets = $derived(isTwoStage && tournament?.format !== "swiss");
-  let groupFormatLabel = $derived(GROUP_FORMATS.find((f) => f.id === tournament?.format)?.label || "瑞士轮");
   let isDoubleElim = $derived(isDoubleElimEvent(tournament));
   let isSwiss = $derived(tournament?.format === "swiss");
   let stageView = $state(null); // "group" | "playoff"; null follows the current stage
@@ -113,11 +110,6 @@
   let banpickEnabled = $derived(tournament?.banpick_enabled !== false);
   let isRegistered = $derived(tournament?.players?.some((p) => p.id === userState.id));
 
-  let swissRoundsLabel = $derived(
-    tournament?.swiss_rounds_auto
-      ? `${tournament?.swiss_rounds_effective ?? "?"} 轮（自动单循环）`
-      : `${tournament?.swiss_rounds ?? "?"} 轮`,
-  );
   let startBlocked = $derived(
     startBlockedMessage(
       tournament?.format,
@@ -129,9 +121,15 @@
     ) || assignedGroupsMessage(tournament),
   );
 
-  // Time vote: suggested times (moved by "顺延一周") merged with the votes cast.
-  let voteWeekOffset = $state(0);
-  let voteOptions = $derived(voteOptionsFrom(tournament?.votes || [], suggestedVoteTimes(data.playTimes, voteWeekOffset)));
+  // Time vote: suggested times merged with the votes cast. The clock ticks so a
+  // time that starts while the page is open can't be voted for any more.
+  let voteNow = $state.raw(beijingClock());
+  $effect(() => {
+    if (tournament?.status !== "voting") return;
+    const timer = setInterval(() => (voteNow = beijingClock()), 30_000);
+    return () => clearInterval(timer);
+  });
+  let voteOptions = $derived(voteOptionsFrom(tournament?.votes || [], upcomingSuggestions(data.playTimes, voteNow), voteNow));
 
   // Dialogs
   let finalTimeDialog = $state(null);
@@ -224,7 +222,7 @@
   });
 
   // Status, playoffs, Swiss rounds, live match, JSON (#lib/event/event-stage.js).
-  const { changeStatus, setCheckin, checkInFor, toggleActiveMatch, startPlayoffs, withdrawPlayoffs, editSwissRounds, downloadJson } = stageActions({
+  const { changeStatus, setCheckin, openCheckin, checkInFor, toggleActiveMatch, startPlayoffs, withdrawPlayoffs, editSwissRounds, downloadJson } = stageActions({
     tid: () => tid,
     tournament: () => data.tournament,
     setTournament: (t) => (data.tournament = t),
@@ -361,7 +359,6 @@
       {isSwiss}
       {isDoubleElim}
       {hasGroupBrackets}
-      {groupFormatLabel}
       {banpickEnabled}
       {matchOrder}
       {playerName}
@@ -380,17 +377,11 @@
 
   <div class="space-y-6">
     <!-- Header: title, tags, time; admin stage controls -->
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-5">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
       <EventHeader
         bind:tournament={data.tournament}
         {tid}
         {isAdmin}
-        statusText={eventStatusLabel(tournament.status)}
-        {isSwiss}
-        {isTwoStage}
-        {hasGroupBrackets}
-        {swissRoundsLabel}
-        {isRegistered}
         onreload={load}
         onedittime={() => timeEditDialog?.start()}
         oncheckinchange={setCheckin}
@@ -401,6 +392,8 @@
           {startBlocked}
           canStart={!startBlocked}
           consoleHref="/tournament/{encodeURIComponent(tid)}/console"
+          checkin={tournament.checkin}
+          oncheckin={openCheckin}
           onendvoting={() => finalTimeDialog?.start()}
           onstatus={onStatus}
         />
@@ -426,9 +419,6 @@
       onreload={load}
     />
 
-    <!-- Where the event is: the current step, and every step in its menu. -->
-    <PhaseStepper {tournament} />
-
     <EventTabBar
       {tabs}
       active={activeTab}
@@ -448,16 +438,14 @@
         unregisteredPlayers={data.unregisteredPlayers}
         {participants}
         {voteOptions}
-        bind:weekOffset={voteWeekOffset}
+        {voteNow}
         {podium}
         {standings}
         {isSwiss}
         {isTwoStage}
-        {isDoubleElim}
         {matchOrder}
         roundLabel={matchRoundLabel}
         {playerName}
-        {bracket}
         {roster}
         onregister={doRegister}
         onunregister={doUnregister}

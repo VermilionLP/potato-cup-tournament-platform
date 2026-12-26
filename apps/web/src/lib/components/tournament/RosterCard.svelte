@@ -9,8 +9,6 @@
   //   guests) and check-in; a contact is copied on click.
   import { toast } from "svelte-sonner";
   import { EmptyState } from "#lib/components/ui/empty-state/index.js";
-  import * as Card from "#lib/components/ui/card/index.js";
-  import { Badge } from "#lib/components/ui/badge/index.js";
   import Flag from "#lib/components/common/Flag.svelte";
   import { parseContact } from "#lib/player/contact.js";
   import { userState } from "#lib/player/user.svelte.js";
@@ -87,20 +85,14 @@
   {/if}
 {/snippet}
 
-<Card.Root class="border-border bg-card/40">
-  <Card.Header class="p-5 pb-3">
-    <Card.Title class="text-sm font-bold flex flex-wrap items-center gap-2">
-      <span class="mr-auto">选手名册</span>
-      <Badge variant="outline" class="text-small bg-primary/10 text-brand-ink border-primary/20">
-        {players.length} / {tournament.player_capacity}
-        人
-      </Badge>
-      {#if checkinShown}
-        <Badge variant="outline" class="text-small bg-emerald-500/10 text-emerald-500 border-emerald-500/20">已签到 {checkedCount} / {players.length}</Badge>
-      {/if}
-    </Card.Title>
-  </Card.Header>
-  <Card.Content class="p-5 pt-0">
+<section class="space-y-3 rounded-xl border border-border bg-card p-5">
+  <h2 class="flex flex-wrap items-baseline justify-between gap-x-3 text-heading font-bold">
+    <span>选手名册</span>
+    <span class="num text-small font-normal text-muted-foreground">
+      <span>{players.length} / {tournament.player_capacity} 人</span>{#if checkinShown}<span> · 已签到 {checkedCount} / {players.length}</span>{/if}
+    </span>
+  </h2>
+  <div>
     {#if detailed}
       <div class="mb-3 flex flex-wrap items-center gap-3">
         <label class="relative min-w-40 flex-1 sm:max-w-72">
@@ -127,7 +119,7 @@
           <tbody>
             {#each rows as { p, contact } (p.id)}
               <tr class="border-t border-border/60 transition-colors hover:bg-background/60">
-                <td class="num px-3 py-2 text-right font-bold {p.seed ? 'text-amber-500' : 'text-muted-foreground/50'}">{p.seed ? `#${p.seed}` : "—"}</td>
+                <td class="num px-3 py-2 text-right font-bold {p.seed ? 'text-muted-foreground' : 'text-muted-foreground/50'}">{p.seed ? `#${p.seed}` : "—"}</td>
                 <td class="max-w-56 px-3 py-2">
                   <div class="flex min-w-0 items-center gap-2">
                     <span class="shrink-0" title={p.flag ? p.flag.toUpperCase() : ""}><Flag code={p.flag} size={16} /></span>
@@ -157,7 +149,7 @@
       <div class={wide ? "grid gap-x-4 gap-y-0.5 sm:grid-cols-2 xl:grid-cols-3" : "max-h-100 space-y-0.5 overflow-y-auto pr-1"}>
         {#each players as p (p.id)}
           <div class="group flex h-8 items-center gap-2 rounded-md px-2 transition-colors hover:bg-background/80">
-            <span class="num w-7 shrink-0 text-right text-small font-bold {p.seed ? 'text-amber-500' : 'text-muted-foreground/50'}">{p.seed ? `#${p.seed}` : "—"}</span>
+            <span class="num w-7 shrink-0 text-right text-small font-bold {p.seed ? 'text-muted-foreground' : 'text-muted-foreground/50'}">{p.seed ? `#${p.seed}` : "—"}</span>
             <span class="shrink-0" title={p.flag ? p.flag.toUpperCase() : ""}><Flag code={p.flag} size={16} /></span>
             <a href="/player/{encodeURIComponent(p.id)}" title={p.display_name} class="min-w-0 truncate text-xs font-semibold hover:text-brand-ink hover:underline" data-no-i18n>{p.display_name}</a>
             {#if p.team}
@@ -181,5 +173,5 @@
         </button>
       {/if}
     {/if}
-  </Card.Content>
-</Card.Root>
+  </div>
+</section>

@@ -11,7 +11,7 @@ import { LadderRepo } from '../repositories/ladder-repo.js';
 import { CONTACT_REQUIRED, contactOk } from './contact.js';
 import { checkinState } from './checkin.js';
 import { hasLadderLimit, ladderLimitProblem } from './ladder-limit.js';
-import { queueDiscordRole } from './bot-notices.js';
+import { claimCheckinNotice, queueCheckinOpen, queueDiscordRole } from './bot-notices.js';
 import { normalizeEventPool } from './tournament-config.js';
 
 async function eventOr404(fastify, tournamentId) {
@@ -89,6 +89,22 @@ export async function unregisterPlayer(fastify, { tournamentId, playerId, onlyOp
     if (!other.rows.length) await queueDiscordRole(fastify.db, { playerId, eventType, event: t, remove: true }, fastify.log);
   }
   return was.rows.length > 0;
+}
+
+/** An admin opens check-in (before its time too) and calls the players who have not checked in; again when it is open already. */
+export async function openCheckin(fastify, tournamentId) {
+  const t = await eventOr404(fastify, tournamentId);
+  if (!t.checkin_enabled) throw fastify.httpErrors.badRequest('这场赛事不需要签到');
+  if (t.status !== 'registration') throw fastify.httpErrors.badRequest('只有报名阶段的赛事可以开始签到');
+  const alreadyOpen = checkinState(t).open;
+  if (!alreadyOpen) {
+    await fastify.db.query('UPDATE axsuck.tournaments SET checkin_opened_at = NOW(), updated_at = NOW() WHERE id = $1', [tournamentId]);
+    fastify.tournamentEvents.emit(`update:${tournamentId}`, { type: 'checkin_opened' });
+  }
+  // The automatic message (lib/bot-scheduler.js) is not sent on top of this one.
+  await claimCheckinNotice(fastify.db, tournamentId);
+  const notified = await queueCheckinOpen(fastify.db, t, fastify.log);
+  return { already_open: alreadyOpen, notified };
 }
 
 /** Checks the player in (or takes it back). Players only while check-in is open; admins any time during registration. */

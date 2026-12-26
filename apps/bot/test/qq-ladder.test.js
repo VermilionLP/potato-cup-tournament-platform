@@ -68,6 +68,11 @@ test('QQ ladder cards are in Chinese, with the vehicle and the command to send',
   const open = words(ladderChallengeCard({ ...challenge, from: 'discord' }));
   for (const w of ['排位挑战 #12', 'Alice', 'MMR 3100 · 钻石 I', 'P-51D-5', 'BR 4.0', '接受 12', '取消排位', '等待应战']) assert.ok(open.includes(w), w);
   assert.match(open, /S1 Prop · BO5 RB 螺旋桨 · 来自 Discord/);
+  const tap = words(ladderChallengeCard(challenge, {}, new Date(), undefined, 'tap'));
+  assert.match(tap, /点下方「接受挑战」按钮，先到先得/);
+  assert.match(tap, /取消排位/);
+  assert.ok(!tap.includes('接受 12'));
+  assert.match(words(ladderChallengeCard({ ...challenge, kind: 'practice' }, {}, new Date(), undefined, 'fill')), /点下方「加入练习」按钮，再点发送/);
   const done = words(ladderChallengeCard({ ...challenge, status: 'accepted', opponent: 'Bob', match_id: 100, lobby_error: 'x' }));
   for (const w of ['比赛开始', 'Bob', '没能自动开好', '报分 3:1', '比赛编号 #100']) assert.ok(done.includes(w), w);
   assert.ok(words(ladderChallengeCard({ ...challenge, kind: 'practice', best_of: null })).includes('练习房 #12'));

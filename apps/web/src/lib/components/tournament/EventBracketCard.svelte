@@ -35,7 +35,6 @@
     isSwiss = false,
     isDoubleElim = false,
     hasGroupBrackets = false,
-    groupFormatLabel = "",
     banpickEnabled = false,
     matchOrder,
     playerName,
@@ -129,44 +128,20 @@
   }
 </script>
 
-<Card.Root class="border-border bg-card/40">
-  <Card.Header class="p-4 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:gap-4 border-b border-border/40 pb-3 sm:pb-4">
+<Card.Root class="gap-0 border-border bg-card py-0">
+  <Card.Header class="flex flex-wrap items-center justify-between gap-2 p-4 pb-0 sm:p-5 sm:pb-0">
     <div>
-      <Card.Title class="text-base font-bold flex items-center gap-2">
-        <ShieldCheckIcon class="w-5 h-5 text-amber-500" />
+      <Card.Title class="text-heading font-bold">
         {#if tournament.status === "registration"}
           对阵图预览
         {:else}
           赛事对阵图 · {eventFormatLabel(tournament)}
         {/if}
       </Card.Title>
-      <!-- Phones: the explanation is in the 说明 tab; the bracket comes first. -->
-      <Card.Description class="hidden text-xs sm:block">
-        {#if tournament.status === "registration"}
-          基于当前报名的选手和种子排名实时生成的对阵预览（调整上方种子排序会自动刷新）。
-          {#if hasGroupBrackets}
-            <span class="block mt-1 text-muted-foreground/80"
-              >按「管理小组」的分组，每组打{groupFormatLabel}淘汰，每组前 {tournament.advance_per_group} 名进入{tournament.playoff_format === "double_elim" ? "双败" : "单败"}淘汰赛。</span
-            >
-          {:else if isDoubleElim}
-            <span class="block mt-1 text-muted-foreground/80">双败淘汰至少需要 4 名选手；种子会依次填入胜者组。</span>
-          {:else if isSwiss}
-            <span class="block mt-1 text-muted-foreground/80">瑞士轮第 1 轮按种子上半区对下半区配对；之后每轮按积分榜重新配对，不会重复交手。</span>
-          {/if}
-          <span class="sm:hidden block mt-1 text-muted-foreground/80">左右滑动查看本组对阵。</span>
-        {:else if tournament.status === "in_progress"}
-          点击包含两位选手的待赛卡片可以填报比分或进行弃权处理。
-          {#if groupBracketsShown}
-            <span class="block mt-1 text-muted-foreground/80">各组比赛独立进行；所有小组打完后，管理员在上方确认晋级名单进入淘汰赛。</span>
-          {:else if isDoubleElim}
-            <span class="block mt-1 text-muted-foreground/80">胜者组败者落入败者组；败者组再败即淘汰；总决赛按需加赛。</span>
-          {:else if isSwiss}
-            <span class="block mt-1 text-muted-foreground/80">一轮全部打完后自动生成下一轮对阵；最后一轮结束后积分榜第一即为冠军。</span>
-          {/if}
-        {:else}
-          赛事已结束，此对阵图当前为只读。
-        {/if}
-      </Card.Description>
+      <!-- How the format works is in the 说明 tab; here only what to do. -->
+      {#if tournament.status === "in_progress"}
+        <Card.Description class="hidden text-small sm:block">点击包含两位选手的待赛卡片可以填报比分或进行弃权处理。</Card.Description>
+      {/if}
     </div>
     {#if myMatch && !(isMobileViewport && eliminationShown)}
       <Button variant="outline" size="sm" onclick={locateMe} class="h-8 shrink-0 gap-1.5 text-xs font-semibold" title="跳到你的下一场（没有就是最近一场）">

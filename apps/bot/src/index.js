@@ -1,5 +1,6 @@
 // Potato Cup bots: one Koishi process that runs the official QQ bot
-// (front desk, answers when @ed), the community NapCat bot (announcer) and
+// (answers when @ed, posts the group's notices), the community NapCat bot
+// (posts the notices the official bot cannot; optional) and
 // the Discord bot (both: commands and notices). Each adapter starts only
 // when its credentials are in apps/bot/.env, so any bot can be brought up
 // on its own; the Discord bot runs on its own server outside the mainland
@@ -16,6 +17,8 @@ import { createSite, pingSite } from './site.js';
 import { registerCommands } from './commands.js';
 import { createRenderer } from './cards.js';
 import { startNoticeLoop } from './notices.js';
+import { guardInteractions } from './qq-buttons.js';
+import { createOfficialPoster } from './official-notices.js';
 import { registerDiscord } from './discord/commands.js';
 import { noticePayload } from './discord/text.js';
 import { sendToChannel } from './discord/rest.js';
@@ -63,6 +66,11 @@ if (config.qq) {
     intents: config.qq.intents,
     protocol: 'websocket',
   });
+  // Runs before the bot connects: without the button intent if QQ refuses it, never offline for it.
+  app.on('ready', () => {
+    const bot = app.bots.find((b) => b.platform === 'qq' && b.adapter);
+    if (bot) guardInteractions(bot);
+  });
 }
 
 if (config.onebot) {
@@ -94,7 +102,9 @@ if (config.qq || config.onebot) {
     .action(async ({ session }) => {
       const site = await pingSite(config.siteUrl);
       const who = session.platform === 'qq' ? '官方机器人' : '社区机器人';
-      return `${who}在线。网站 API：${site.ok ? '正常' : `无法连接（${site.error}）`}`;
+      // The id QQ_GROUP_OPENID wants (only the official bot can use it).
+      const group = session.platform === 'qq' && !session.isDirect ? `\n本群 openid：${session.channelId}` : '';
+      return `${who}在线。网站 API：${site.ok ? '正常' : `无法连接（${site.error}）`}${group}`;
     });
 }
 
@@ -121,10 +131,13 @@ if (config.botToken) {
   if (config.discord) {
     registerDiscord(app, { site, siteUrl: config.siteUrl, publicUrl, render: pictures?.cards.render || null, logger: discordLog, ladderRole: config.discord.ladderRole });
   }
-  if (config.onebot) {
-    // The online OneBot bot, or null while NapCat is down or logging in.
+  // The QQ group's notices: the official bot posts them (QQ_GROUP_OPENID), the community bot what it cannot.
+  if (config.onebot || config.qq?.group) {
+    // The online OneBot bot, or null while NapCat is down or logging in, or without one.
     const getBot = () => app.bots.find((b) => b.platform === 'onebot' && b.status === Universal.Status.ONLINE) || null;
-    startNoticeLoop({ site, getBot, groupId: config.onebot.noticeGroup, h, cards: pictures?.cards || null });
+    const officialBot = () => app.bots.find((b) => b.platform === 'qq' && b.adapter && b.status === Universal.Status.ONLINE) || null;
+    const first = config.qq?.group ? createOfficialPoster({ getBot: officialBot, group: config.qq.group, cards: pictures?.cards || null }) : null;
+    startNoticeLoop({ site, getBot, groupId: config.onebot?.noticeGroup, h, cards: pictures?.cards || null, first });
   }
   if (config.discord?.noticeChannel) {
     const getBot = discordBot;
@@ -205,8 +218,8 @@ if (config.botToken) {
 
 await app.start();
 console.log(`[bot] started: ${[
-  config.qq && 'official QQ bot',
-  config.onebot && `community bot (notices to ${config.onebot.noticeGroup})`,
+  config.qq && `official QQ bot${config.qq.group ? ' (posts the group notices)' : ''}`,
+  config.onebot && `community bot (${config.qq?.group ? 'stands in for notices' : 'notices'} to ${config.onebot.noticeGroup})`,
   config.discord && `Discord bot (${config.discord.noticeChannel ? `notices to channel ${config.discord.noticeChannel}` : 'no notice channel'})`,
 ].filter(Boolean).join(', ')}`);
 // The log channel says the bot (re)started: a restart in the middle of a match shows there.

@@ -10,6 +10,7 @@
   import { API } from "#lib/api.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import { WT_BIND_OPEN } from "#lib/player/wt-bind.js";
 
   let { playerId, admin = false } = $props();
 
@@ -101,12 +102,16 @@
     {#if statshark}
       <p class="text-win">已按 Statshark ID 使用游戏 UID {statshark}，比赛时可以直接开房；不对的话请改 Statshark ID，或在下面绑定。</p>
     {/if}
-    <p class="text-muted-foreground">
-      绑定后，比赛时管理员可以一键开房，机器人在游戏里直接邀请你。先登录游戏，再输入你的游戏 UID（一串数字），验证码会以游戏私聊发给你（发送者是 WTAPI BOT 一类的账号）。
-    </p>
+    {#if WT_BIND_OPEN}
+      <p class="text-muted-foreground">
+        绑定后，比赛时管理员可以一键开房，机器人在游戏里直接邀请你。先登录游戏，再输入你的游戏 UID（一串数字），验证码会以游戏私聊发给你（发送者是 WTAPI BOT 一类的账号）。
+      </p>
+    {/if}
     <div class="flex gap-2">
       <Input bind:value={nick} placeholder={admin ? "游戏 UID（或昵称，仅直接绑定）" : "游戏 UID，例如 67556271"} inputmode={admin ? undefined : "numeric"} class="flex-1 bg-background" />
-      <Button variant="outline" size="sm" onclick={sendCode} disabled={busy || !isUid(nick)}>发送验证码</Button>
+      {#if WT_BIND_OPEN}
+        <Button variant="outline" size="sm" onclick={sendCode} disabled={busy || !isUid(nick)}>发送验证码</Button>
+      {/if}
     </div>
     {#if statshark && !nick.trim()}
       <button type="button" class="text-brand-ink underline-offset-2 hover:underline cursor-pointer" onclick={() => (nick = statshark)}>填入我的 Statshark ID（{statshark}）</button>
@@ -119,7 +124,7 @@
         <li>官网录像：在 <a href="https://warthunder.com/en/tournament/replay/" target="_blank" rel="noopener noreferrer" class="text-brand-ink underline">warthunder.com 的录像页</a> 按昵称找一场自己打过的对局，玩家列表里有 ID。</li>
       </ul>
     </details>
-    {#if sentTo}
+    {#if WT_BIND_OPEN && sentTo}
       <div class="flex gap-2">
         <Input bind:value={code} placeholder="游戏私聊里收到的验证码" inputmode="numeric" class="flex-1 bg-background" />
         <Button size="sm" onclick={verify} disabled={busy || !code.trim()}>绑定</Button>
@@ -127,7 +132,7 @@
       <p class="text-muted-foreground/70">已发给 {sentTo.nick}（UID {sentTo.uid}），10 分钟内有效。</p>
     {/if}
     {#if admin}
-      <div class="flex items-center justify-between gap-2 border-t border-border pt-2">
+      <div class="flex items-center justify-between gap-2 {WT_BIND_OPEN ? 'border-t border-border pt-2' : ''}">
         <span class="text-muted-foreground/70">管理员可以不验证，直接按昵称或 UID 绑定。</span>
         <Button variant="ghost" size="sm" class="h-7 text-xs" onclick={bindDirect} disabled={busy || nick.trim().length < 2}>直接绑定</Button>
       </div>
