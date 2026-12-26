@@ -334,13 +334,13 @@ test('room rules: manual (like the hand-made room) by default, full or the map o
   const { withRoomRules, roomSettings } = await import('../lib/wtapi/lobby-rules.js');
   const req = createRequest({ event: { name: 'Cup', game_mode: 'rb' }, p1: { wt_uid: '1' }, p2: { wt_uid: '2' }, mission: { mission_url: 'u' }, slotbar: { country_usa: [] } });
   const manual = withRoomRules(req);
-  assert.deepEqual(Object.keys(manual.session_settings).sort(), ['difficulty', 'keep_dead', 'mission_url', 'slotbar', 'spawn_limit', 'time_limit_minutes']);
+  assert.deepEqual(Object.keys(manual.session_settings).sort(), ['difficulty', 'is_limited_ammo', 'is_limited_fuel', 'keep_dead', 'mission_url', 'slotbar', 'spawn_limit', 'time_limit_minutes']);
   assert.equal(manual.lobby_settings.allow_jip, false);
   const full = withRoomRules(req, 'full');
   assert.equal(full.session_settings.personal_spawn_points, false);
   assert.equal(full.session_settings.allow_empty_teams, true);
   const map = withRoomRules(req, 'map');
-  assert.deepEqual(Object.keys(map.session_settings).sort(), ['difficulty', 'mission_url', 'slotbar']);
+  assert.deepEqual(Object.keys(map.session_settings).sort(), ['difficulty', 'is_limited_ammo', 'is_limited_fuel', 'mission_url', 'slotbar']);
   assert.equal(map.lobby_settings.allow_jip, undefined);
   assert.deepEqual(roomSettings('nope'), { spawn_limit: -2, keep_dead: true, time_limit_minutes: 360 });
   assert.equal(cleanPreset({ room_rules: 'full' }).room_rules, 'full');
@@ -354,7 +354,31 @@ test('room rules: manual (like the hand-made room) by default, full or the map o
   const row = await bot.create({ tournamentId: 't9', matchId: 1, request: req, roster: {} });
   assert.equal(socket.sent[0].data.session_settings.spawn_limit, undefined);
   await bot.setVehicle(row, { name: 'X' }, { country_usa: [] });
-  assert.deepEqual(Object.keys(socket.sent.at(-1).data.session_settings), ['slotbar']);
+  assert.deepEqual(Object.keys(socket.sent.at(-1).data.session_settings), ['slotbar', 'is_limited_ammo', 'is_limited_fuel']);
+});
+
+test('limited ammunition and fuel: on by default, off when the event unticks them, on create and on a vehicle change', async () => {
+  const { withRoomRules } = await import('../lib/wtapi/lobby-rules.js');
+  const req = createRequest({ event: { name: 'Cup', game_mode: 'ab' }, p1: { wt_uid: '1' }, p2: { wt_uid: '2' }, mission: { mission_url: 'u' } });
+  assert.equal(withRoomRules(req).session_settings.is_limited_ammo, true);
+  assert.equal(withRoomRules(req).session_settings.is_limited_fuel, true);
+  const off = withRoomRules(req, 'map', { limitedAmmo: false, limitedFuel: false }).session_settings;
+  assert.equal(off.is_limited_ammo, false);
+  assert.equal(off.is_limited_fuel, false);
+  assert.deepEqual([cleanPreset({}).limited_ammo, cleanPreset({}).limited_fuel], [true, true]);
+  assert.deepEqual([cleanPreset({ limited_ammo: false }).limited_ammo, cleanPreset({ limited_fuel: false }).limited_fuel], [false, false]);
+
+  const repo = memoryRepo();
+  repo.presets.t9 = { limited_fuel: false };
+  const socket = fakeSocket({ create: { lobby_id: '991', invites: [] } });
+  const bot = createLobbyBot({ repo, socket, log: {} });
+  const row = await bot.create({ tournamentId: 't9', matchId: 1, request: req, roster: {} });
+  assert.equal(socket.sent[0].data.session_settings.is_limited_ammo, true);
+  assert.equal(socket.sent[0].data.session_settings.is_limited_fuel, false);
+  assert.equal(socket.sent[0].data.session_settings.spawn_limit, -2);
+  await bot.setVehicle(row, { name: 'X' }, { country_usa: [] });
+  assert.equal(socket.sent.at(-1).data.session_settings.is_limited_ammo, true);
+  assert.equal(socket.sent.at(-1).data.session_settings.is_limited_fuel, false);
 });
 
 test('routes: binding by code and opening a lobby', async () => {
@@ -405,7 +429,7 @@ test('routes: binding by code and opening a lobby', async () => {
   const saved = await inject({ method: 'PUT', url: presetUrl, headers: ADMIN, body: preset });
   assert.equal(saved.statusCode, 200, saved.error?.message);
   assert.deepEqual(saved.payload.data, {
-    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false, auto_score: true, auto_start: true, start_minutes: 0, room_rules: 'manual',
+    mission_id: 'joust', mission_custom: '', spectate: false, give_vehicle: false, auto_score: true, auto_start: true, start_minutes: 0, room_rules: 'manual', limited_ammo: true, limited_fuel: true,
     spectators: [{ uid: '11', name: 'Ace', player_id: 'A' }, { uid: '55', name: 'Caster', player_id: null }],
   });
   const listed = await inject({ method: 'GET', url: '/tournaments/t1/lobbies' });
